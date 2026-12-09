@@ -1273,7 +1273,8 @@
     const card = CF.forge.get(id);
     if (!card) return;
     const had = !!card.slab;
-    const sl = { grade: 10, cert: CF.forge.newCert(), label: "", series: "", ...(card.slab || {}) };
+    const prev = card.slab || card.slabPrev || {};
+    const sl = { grade: 10, cert: CF.forge.newCert(), label: "", series: card.from || "", ...prev };
     openSheet((body, sh) => {
       body.append(el("h2", "sheet-h", had ? "评级盒" : "装进评级盒"));
       const pv = el("div", "slab-pv");
@@ -1343,7 +1344,7 @@
       const ceCell = el("div", "cell");
       const ceV = el("span", "v ph", sl.cert);
       ceCell.append(el("span", "k", "编号"), ceV, btn(null, "refresh", "icon sm re", () => ((sl.cert = CF.forge.newCert()), (ceV.textContent = sl.cert), paint())));
-      // 壳：透明（默认）或白色（作者要的：两种都留着，可以切换）
+      // 壳：透明（默认）或白色（两种都留着，可以切换）
       const lkCell = el("label", "cell");
       const lkSel = el("select");
       for (const [v, t] of [["", "透明"], ["white", "白色"]]) lkSel.append(Object.assign(el("option", null, t), { value: v, selected: v === (sl.look || "") }));
@@ -1359,14 +1360,18 @@
       body.append(cells);
       body.append(btn(had ? "存好" : "装进去", "award", "primary wide", () => {
         const now = CF.forge.get(id);
-        CF.forge.put(CF.forge.normalize({ ...now, slab: { ...sl } }, now));
+        const keepFrom = sl.series || now.from || "";
+        const nextMeta = { ...now, ...(keepFrom ? { from: keepFrom } : {}) };
+        CF.forge.put(CF.forge.normalize({ ...nextMeta, slab: { ...sl }, slabPrev: { ...sl } }, nextMeta));
         sh.close();
         toast(had ? "存好了" : "装进去了");
         setTimeout(() => render(0), 300);
       }));
       if (had) body.append(btn("拿出来", "x", "ghost slab-out", () => {
         const now = CF.forge.get(id);
-        CF.forge.put(CF.forge.normalize({ ...now, slab: null }, now));
+        const keepFrom = now.slab?.series || now.from || "";
+        const nextMeta = { ...now, ...(keepFrom ? { from: keepFrom } : {}) };
+        CF.forge.put(CF.forge.normalize({ ...nextMeta, slab: null, slabPrev: { ...(now.slab || sl) } }, nextMeta));
         sh.close();
         toast("拿出来了");
         setTimeout(() => render(0), 300);

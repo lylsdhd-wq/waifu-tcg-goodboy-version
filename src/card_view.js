@@ -904,9 +904,10 @@ CF.view = (() => {
         let stx = 0, sty = 0;
         if (facing >= 0) {
           if (spatialMode === "drag") {
-            // 手指把玩模式：完全同步卡面的 3D 倾角（拖动与松手回弹全程同步，不跟陀螺仪）
-            stx = Math.max(-1, Math.min(1, Math.sin(rad(ay)) * 1.65));
-            sty = Math.max(-1, Math.min(1, -Math.sin(rad(ax)) * 1.65));
+            // 手指把玩模式：高灵敏 S 曲线同步卡面 3D 倾角，轻轻晃动即可产生明显自然的纵深视差，松手回弹全程同步
+            const dy = (((ay % 360) + 540) % 360) - 180;
+            stx = Math.tanh(dy / 16) * 1.65;
+            sty = Math.tanh(-ax / 12) * 1.65;
           } else if (touch) {
             stx = Math.max(-1, Math.min(1, Math.sin(rad(ay)) * 1.45));
             sty = Math.max(-1, Math.min(1, -Math.sin(rad(ax)) * 1.45));
@@ -916,11 +917,12 @@ CF.view = (() => {
             stx = hx; sty = hy;
           }
         }
-        const sk = (touch || spatialMode === "drag") ? 0.3 : 0.13, sd = (touch || spatialMode === "drag") ? 0.62 : 0.74;
+        const sk = (touch || spatialMode === "drag") ? 0.34 : 0.13, sd = (touch || spatialMode === "drag") ? 0.58 : 0.74;
+        const lim = spatialMode === "drag" ? 1.65 : 1;
         svx = (svx + (stx - spx) * sk) * sd;
         svy = (svy + (sty - spy) * sk) * sd;
-        spx = Math.max(-1, Math.min(1, spx + svx));
-        spy = Math.max(-1, Math.min(1, spy + svy));
+        spx = Math.max(-lim, Math.min(lim, spx + svx));
+        spy = Math.max(-lim, Math.min(lim, spy + svy));
         spSettled = !gyroActive && !touch && Math.abs(stx - spx) + Math.abs(sty - spy) + Math.abs(svx) + Math.abs(svy) < 0.004;
         if (spSettled) (spx = stx), (spy = sty), (svx = 0), (svy = 0);
       }

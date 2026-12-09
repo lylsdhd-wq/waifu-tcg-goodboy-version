@@ -269,6 +269,7 @@ CF.forge = (() => {
       ...((f) => (f ? { signFit: f } : {}))("signFit" in c ? fitOk(c.signFit) : fitOk(meta.signFit)),
       ...((x) => (x ? { spatial: x } : {}))("spatial" in c ? spatialOk(c.spatial) : spatialOk(meta.spatial)),
       ...((x) => (x ? { slab: x } : {}))("slab" in c ? slabOk(c.slab) : slabOk(meta.slab)),
+      ...((x) => (x ? { slabPrev: x } : {}))("slabPrev" in c ? slabOk(c.slabPrev) : slabOk(meta.slabPrev)),
       ...((x) => (x ? { pre: x } : {}))(preOk("pre" in meta ? meta.pre : c.pre)),
       ...((x) => (x ? { from: x } : {}))(U.str("from" in meta ? meta.from : c.from, 40)),
       ...((x) => (x ? { back: x } : {}))(["def", "eva00", "eva", "eva02", "own"].includes("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""),
@@ -425,7 +426,7 @@ CF.forge = (() => {
   }
 
   const bare = (c) => {
-    const { id, created, source, art, format, v, pre, from, slab, price, artFit, bgFit, signFit, spatial, back, foil, ...body } = c;
+    const { id, created, source, art, format, v, pre, from, slab, slabPrev, price, artFit, bgFit, signFit, spatial, back, foil, ...body } = c;
     return { ...body, work: source?.work || "" };
   };
 
