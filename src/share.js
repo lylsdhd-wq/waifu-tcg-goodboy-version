@@ -28,7 +28,11 @@ CF.share = (() => {
   const img = (src) => new Promise((res) => {
     if (!src) return res(null);
     const i = new Image();
-    i.onload = () => res(i);
+    const ok = async () => {
+      if (typeof i.decode === "function") await i.decode().catch(() => {});
+      res(i.naturalWidth > 0 && i.naturalHeight > 0 ? i : null);
+    };
+    i.onload = ok;
     i.onerror = () => res(null);
     i.src = src;
   });
@@ -561,28 +565,40 @@ CF.share = (() => {
       `900 96px "Noto Serif SC"`, `${CF.fonts.cur()[3]} 96px ${CF.fonts.cur()[2].split(",")[0]}`, `500 40px "Noto Sans SC"`, `600 40px "Noto Sans SC"`, `700 40px "Noto Sans SC"`, `800 40px "Noto Sans SC"`, `900 40px "Noto Sans SC"`,
       `700 40px "Unbounded"`, `900 80px "Unbounded"`, `400 40px "Smiley Sans"`, `700 40px "Barlow Condensed"`, `800 40px "Barlow Condensed"`,
     ].map((f) => document.fonts?.load(f, text).catch(() => {}))), 4000);
-    const artUrl = card.id ? await within(CF.art.url(card.id), 6000, null) : null;
-    const im = await within(img(artUrl), 6000, null);
-    const signIm = card.id ? await within((async () => img(await CF.art.url(CF.view.SIGN(card.id))))(), 6000, null) : null;
-    const bgIm = card.id ? await within((async () => img(await CF.art.url(CF.view.BG(card.id))))(), 6000, null) : null;
-    const spList = [];
-    if (card.spatial?.on && card.spatial.layers?.length && card.id) {
-      for (const l of card.spatial.layers) {
-        const lim = await within((async () => img(await CF.art.url(CF.view.SP(card.id, l.id))))(), 6000, null);
-        if (lim) spList.push({ l, im: lim });
-      }
-    }
+    const loadKey = async (k) => {
+      const u = await within(CF.art.url(k), 12000, null);
+      if (!u) return { u: null, im: null };
+      const im = await within(img(u), 12000, null);
+      return { u, im };
+    };
+    const [artR, signR, bgR, spR] = card.id
+      ? await Promise.all([
+          loadKey(card.id),
+          loadKey(CF.view.SIGN(card.id)),
+          loadKey(CF.view.BG(card.id)),
+          card.spatial?.on && card.spatial.layers?.length
+            ? Promise.all(card.spatial.layers.map(async (l) => ({ l, ...(await loadKey(CF.view.SP(card.id, l.id))) })))
+            : Promise.resolve([]),
+        ])
+      : [{ u: null, im: null }, { u: null, im: null }, { u: null, im: null }, []];
+    const { u: artUrl, im } = artR;
+    const signIm = signR.im;
+    const bgIm = bgR.im;
+    const spList = spR.filter((x) => x.im).map(({ l, im: lim }) => ({ l, im: lim }));
+    const incomplete = (!!artUrl && !im) || (!!bgR.u && !bgIm) || (!!signR.u && !signIm) || spR.some((x) => !!x.u && !x.im);
     // 出框还是铺满、人物外框，和卡页用同一份量法（fitOf），位置照 artRect
-    const f = im ? await within(CF.view.fitOf(card.id + "|" + artUrl, artUrl, im), 6000, null) : null;
-    if (im || bgIm || signIm || spList.length) {
-      return { im, clear: im ? (f ? !!f.pop : clear(im)) : false, at: im && f ? CF.view.artRect(card, f) : null, bg: bgIm, sign: signIm, sp: spList };
+    const f = im ? await within(CF.view.fitOf(card.id + "|" + artUrl, artUrl, im), 12000, null) : null;
+    if (im || bgIm || signIm || spList.length || incomplete) {
+      return { im, clear: im ? (f ? !!f.pop : clear(im)) : false, at: im && f ? CF.view.artRect(card, f) : null, bg: bgIm, sign: signIm, sp: spList, incomplete };
     }
     return null;
   }
-  // 收藏的静态小图（节能模式用；作者：打开完整的卡以后截一张当缩图）：照分享图同一套画法只画卡（或评级盒），宽 cw；
+  // 收藏的静态小图（节能模式用）：照分享图同一套画法只画卡（或评级盒），宽 cw；
   //   出框的卡上面多留一截给伸出去的头。回传 { blob, top }（top 是上面多留的那截占整张图高的比例）
   async function thumb(card, cw = 320) {
     const art = await prep(card);
+    // 立绘/背景/签名/空间图层只要有一张实际存在却解码失败，就不保存残缺小图（避免把丢立绘的小图缓存下来）
+    if (art?.incomplete) return null;
     const deco = await slabDeco(card);
     const mm = cw / 63.5;
     const pad = !card.slab && art?.clear ? Math.round(0.3 * cw * 1.4) : 0;

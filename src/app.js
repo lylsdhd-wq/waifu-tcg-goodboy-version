@@ -431,7 +431,7 @@
     if (!eco() && !force) return;
     const spStamps = await Promise.all((c.spatial?.layers || []).map((l) => CF.art.stamp(CF.view.SP(c.id, l.id))));
     const [a, b, g] = await Promise.all([CF.art.stamp(c.id), CF.art.stamp(CF.view.BG(c.id)), CF.art.stamp(CF.view.SIGN(c.id))]);
-    const sig = hash(JSON.stringify(["auto1", c, CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0], a, b, g, spStamps]));
+    const sig = hash(JSON.stringify(["auto2", c, CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0], a, b, g, spStamps]));
     // 手动重画的（卡页「⋯」里那一行）一直留着，自动的不盖掉；只有再按一次手动重画才换（作者要的）
     if (!force && (thumbs()[c.id]?.manual || thumbs()[c.id]?.sig === sig)) return;
     const r = await CF.share.thumb(c).catch(() => null);
@@ -1506,8 +1506,9 @@
       body.append(grid, list);
     });
     w.append(flip, ...(gyroBtn ? [gyroBtn] : []), file, bgFile, signFile, backFile);
-    // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用）
-    (window.requestIdleCallback || setTimeout)(() => ensureThumb(card), { timeout: 2000 });
+    // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用；Safari 无 requestIdleCallback，等转场与立绘解码完再画）
+    if (window.requestIdleCallback) window.requestIdleCallback(() => ensureThumb(card), { timeout: 2000 });
+    else setTimeout(() => ensureThumb(card), 700);
     return w;
   }
 
