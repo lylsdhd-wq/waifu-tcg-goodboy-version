@@ -43,18 +43,11 @@ CF.util = (() => {
 
   // ── 抽卡时玩家选的（存在卡的 source.opts，补齐、改稿、改写都照它） ──
   //   prof 档案稀有度：off 不标、canon 照原作、up 拔高；role 她是你的谁；feel 她对你的感情；parts 一定要写的外貌特征
-  const PICK_PARTS = ["头发", "眼睛", "鼻子", "容貌", "嘴唇", "身姿", "手", "服饰"];
+  const PICK_PARTS = [];
   const SEX_PARTS = [];
   const KINKS = [];
-  const ROLES = [
-    ["家人", ["姐姐", "妹妹", "义姐", "义妹", "表姐", "表妹", "小姨", "姑姑"]],
-    ["师门", ["师尊", "师父", "师姐", "师妹", "徒弟"]],
-    ["学校", ["老师", "班主任", "校医", "学生会长", "学姐", "学妹", "同学"]],
-    ["工作", ["上司", "同事", "下属", "秘书", "女仆", "侍女", "护卫"]],
-    ["身边", ["青梅竹马", "邻居", "房东", "房客", "好友", "搭档"]],
-    ["羁绊", ["领主", "女王", "公主", "契约者", "使魔", "宿敌"]],
-  ];
-  const FEELS = ["敌视", "陌生", "友善", "欣赏", "信赖", "羁绊"];
+  const ROLES = [];
+  const FEELS = [];
   const THEMES = [["sakura", "夜樱", "SAKURA NIGHT"], ["chrome", "液态铬", "LIQUID CHROME"], ["acid", "酸性", "ACID"], ["noir", "黑金", "NOIR GOLD"], ["cream", "奶霜", "CREAM"], ["glacier", "冰川", "GLACIER"]];
   const OPTS = { prof: "canon", heat: 0, role: "", feel: "", parts: [], want: [], avoid: [], fig: null };
   const CUPS = [];
@@ -80,8 +73,8 @@ CF.util = (() => {
       prof: ["off", "canon", "up"].includes(x.prof) ? x.prof : OPTS.prof,
       heat: 0,
       role: str(x.role, 20),
-      feel: FEELS.includes(x.feel) ? x.feel : "",
-      parts: list(x.parts).filter((p) => !isSexPart(p)),
+      feel: str(x.feel, 20),
+      parts: list(x.parts),
       want: [],
       avoid: [],
       fig: figOk(x.fig),

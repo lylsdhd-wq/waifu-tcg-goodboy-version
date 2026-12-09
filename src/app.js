@@ -672,7 +672,7 @@
         on.oninput = () => ((draft.oname = on.value), saveDraft());
         const nb = el("div", "name-in");
         nb.append(preIn(), el("span", null, "·"), on);
-        const ws = area(draft.wish, "想要什么样的她", 6);
+        const ws = area(draft.wish, "想要什么样的", 6);
         ws.oninput = () => ((draft.wish = ws.value), saveDraft());
         // 导入文本（作者要的）：txt、md、json 都收，读进心愿；GBK 存的中文 txt 也认
         const tf = Object.assign(el("input"), { type: "file", accept: "text/*,.txt,.md,.json", hidden: true });
@@ -909,21 +909,17 @@
       [[draft.mode === "canon" ? "照原作" : "照心愿", false], ["自己定", true]].forEach(([label, on]) => figSeg.append(btn(label, null, "", () => ((o.fig = on ? { ...mem } : null), paintFig(), changed()))));
       paintFig();
       sec("体格", figSeg, figBox);
-      // 和你
+      // 和你：只开放自定义输入（留空照原作/照心愿）
       const keep = draft.mode === "canon" ? "照原作" : "照心愿";
       const cells = el("div", "cells");
-      const roleBtn = btn(null, null, "cell", () => openRoles(() => (paintRole(), changed())));
-      const paintRole = () => roleBtn.replaceChildren(el("span", "k", "她是你的"), el("span", o.role ? "v" : "v ph", o.role || keep), icon("right"));
-      paintRole();
-      const feelCell = el("label", "cell");
-      const feel = el("select");
-      for (const f of ["", ...U.FEELS]) feel.append(Object.assign(el("option", null, f || keep), { value: f, selected: f === o.feel }));
-      const feelV = el("span");
-      const paintFeel = () => feelV.replaceChildren(el("span", o.feel ? "v" : "v ph", o.feel || keep), icon("down"));
-      feel.onchange = () => ((o.feel = feel.value), paintFeel(), changed());
-      paintFeel();
-      feelCell.append(el("span", "k", "她对你"), feelV, feel);
-      cells.append(roleBtn, feelCell);
+      const textCell = (label, key) => {
+        const c = el("label", "cell");
+        const i = Object.assign(el("input", "v"), { value: o[key] || "", placeholder: keep, maxLength: 20, enterKeyHint: "done", autocomplete: "off" });
+        i.oninput = () => ((o[key] = i.value.trim()), changed());
+        c.append(el("span", "k", label), i);
+        return c;
+      };
+      cells.append(textCell("她是你的", "role"), textCell("她对你", "feel"));
       sec("和你", cells);
       const addChip = (box, onAdd) => {
         const a = btn("自己写", "plus", "chip add", () => {
@@ -946,30 +942,27 @@
         box.append(a);
         return a;
       };
-      // 一定要写的外貌特征
+      // 一定要写的外貌特征：只开放自定义输入
       const parts = el("div", "chips");
-      const partChip = (p, mine) => {
-        const c = btn(p, null, "chip" + (o.parts.includes(p) ? " on" : "") + (mine ? " mine" : ""), () => {
+      const partChip = (p) => {
+        const c = btn(p, null, "chip on mine", () => {
           const i = o.parts.indexOf(p);
-          i >= 0 ? o.parts.splice(i, 1) : o.parts.push(p);
-          if (mine && i >= 0) return (c.classList.add("gone"), setTimeout(() => c.remove(), 280), changed());
-          c.classList.toggle("on", i < 0);
+          if (i >= 0) o.parts.splice(i, 1);
+          c.classList.add("gone");
+          setTimeout(() => c.remove(), 280);
           changed();
         });
         return c;
       };
-      for (const p of U.PICK_PARTS) parts.append(partChip(p, false));
-      for (const p of o.parts.filter((x) => !U.PICK_PARTS.includes(x))) parts.append(partChip(p, true));
+      for (const p of o.parts) parts.append(partChip(p));
       const addPart = addChip(parts, (v) => {
-        const have = [...parts.querySelectorAll(".chip:not(.add) span")].find((x) => x.textContent === v)?.parentElement;
-        if (!o.parts.includes(v)) o.parts.push(v);
-        if (have) have.classList.add("on");
-        else {
-          const c = partChip(v, true);
-          c.classList.add("on", "new");
+        if (!o.parts.includes(v)) {
+          o.parts.push(v);
+          const c = partChip(v);
+          c.classList.add("new");
           addPart.before(c);
+          changed();
         }
-        changed();
       });
       sec("一定要写的外貌", parts);
       body.append(btn("恢复默认", "undo", "ghost sm reset", () => {
@@ -981,35 +974,6 @@
       }));
     };
     openSheet(build, { onClose });
-  }
-
-  // 「和你」的身份：分组挑一个，也能自己写
-  function openRoles(onClose) {
-    const o = draft.opts;
-    openSheet((body, sh) => {
-      const pick = (v) => ((o.role = v), sh.close());
-      const own = el("form", "own");
-      const i = input(CF.util.ROLES.some(([, l]) => l.includes(o.role)) || o.role === "陌生人" ? "" : o.role, "自己写……");
-      i.maxLength = 20;
-      own.append(icon("search"), i);
-      own.onsubmit = (e) => (e.preventDefault(), i.value.trim() && pick(i.value.trim()));
-      i.addEventListener("change", () => i.value.trim() && pick(i.value.trim()));
-      body.append(own);
-      const group = (label, list) => {
-        const s = el("section", "opt");
-        const box = el("div", "chips");
-        for (const [v, text] of list) {
-          const c = btn(null, null, "chip" + (o.role === v ? " pick" : ""), () => pick(v));
-          if (o.role === v) c.append(icon("check"));
-          c.append(el("span", null, text));
-          box.append(c);
-        }
-        s.append(el("h3", null, label), box);
-        body.append(s);
-      };
-      group("不改", [["", draft.mode === "canon" ? "照原作" : "照心愿"], ["陌生人", "陌生人"]]);
-      for (const [label, list] of CF.util.ROLES) group(label, list.map((x) => [x, x]));
-    }, { onClose });
   }
 
   // 整理过的原作资料存起来（作者要的）：同一部作品、同一个角色、同样的侧重，下次直接用，不用再等它搜一遍。
