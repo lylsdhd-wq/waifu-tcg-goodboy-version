@@ -1630,7 +1630,7 @@
     bolt.setAttribute("aria-label", "显示或隐藏技能");
     w.append(header(CF.view.fullName(card), { right: [bolt, eye, btn(null, "more", "icon", () => menu())] }));
     w.classList.add("cardview");
-    const flip = el("div", "flip" + (fresh ? " fresh" : ""));
+    const flip = el("div", "flip" + (fresh && !sealed ? " fresh" : "") + (sealed ? " is-sealed" : ""));
     const inner = el("div", "flip-in");
     const frontEl = card.slab ? CF.view.slab(card) : CF.view.front(card);
     let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
@@ -1643,57 +1643,67 @@
     if (sealed) {
       const stage = el("div", "pack-stage");
       const rk = String(card.rarity || "sr").toLowerCase();
-      stage.style.setProperty("--pk-rc", `var(--r-${rk}, var(--gold))`);
+      stage.style.setProperty("--pk-rc", `var(--r-${rk}, #e6d7b8)`);
       const foil = el("div", "pack-foil");
       const top = el("div", "pack-top");
-      const prog = el("div", "pack-tear-prog");
-      top.append(el("div", "pack-tear-line"), prog);
+      top.append(el("i", "pack-notch"));
+      const seam = el("div", "pack-seam");
+      seam.append(el("div", "pack-slit"));
       const body = el("div", "pack-body");
       const ser = CF.forge.seriesOf(card);
-      body.append(el("div", "pack-emblem", "WAIFU TCG"));
+      body.append(el("i", "pack-crest"), el("div", "pack-emblem", "WAIFU TCG"));
       if (ser) body.append(el("div", "pack-series", ser));
-      body.append(el("div", "pack-hint", "← 滑动或轻点撕开卡包 →"));
-      const flash = el("div", "pack-flash");
-      foil.append(flash, top, body);
+      body.append(el("div", "pack-meta", "COLLECTOR PACK · 1 CARD"), el("div", "pack-hint", "向右滑动或轻点撕开"));
+      foil.append(top, seam, body);
       stage.append(foil);
       let ripped = false, drag = null;
       const rip = () => {
         if (ripped) return;
         ripped = true;
+        stage.classList.remove("dragging");
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
         CF.sfx?.tear();
         unsealCard(card.id);
         setTimeout(() => {
-          flip.classList.add("fresh");
+          stage.classList.add("done");
+          flip.classList.remove("is-sealed");
+          flip.classList.add("emerge");
+        }, 220);
+        setTimeout(() => {
           CF.sfx?.reveal(card.rarity);
           held.spin(-180);
           ensureThumb(card);
-        }, 260);
-        setTimeout(() => stage.classList.add("done"), 520);
-        setTimeout(() => stage.remove(), 980);
+        }, 520);
+        setTimeout(() => stage.remove(), 760);
       };
       foil.addEventListener("pointerdown", (e) => {
         if (ripped) return;
         drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false };
+        stage.classList.add("dragging");
         foil.setPointerCapture(e.pointerId);
       });
       foil.addEventListener("pointermove", (e) => {
         if (!drag || ripped) return;
         const dx = Math.abs(e.clientX - drag.x);
         if (dx > 8) drag.moved = true;
-        const p = Math.min(1, dx / (drag.w * 0.52));
+        const p = Math.min(1, dx / (drag.w * 0.55));
         stage.style.setProperty("--tear", p.toFixed(3));
-        if (p >= 0.85) rip();
+        if (p >= 0.82) rip();
       });
       foil.addEventListener("pointerup", () => {
         if (!drag || ripped) return;
         const wasTap = !drag.moved;
         drag = null;
+        stage.classList.remove("dragging");
         if (wasTap) rip();
         else stage.style.setProperty("--tear", "0");
       });
-      foil.addEventListener("pointercancel", () => { drag = null; if (!ripped) stage.style.setProperty("--tear", "0"); });
+      foil.addEventListener("pointercancel", () => {
+        drag = null;
+        stage.classList.remove("dragging");
+        if (!ripped) stage.style.setProperty("--tear", "0");
+      });
       w.append(stage);
     }
     // iPhone Safari 陀螺仪模式需要用户点一次按钮才能授权访问陀螺仪；手指把玩模式不弹此按钮
