@@ -555,12 +555,15 @@ CF.view = (() => {
     const img = Object.assign(el("img", "rev-img"), { alt: "", src: (fixed || BACKS[0]).src, decoding: "async" });
     face.append(img);
     c.append(face);
-    // 没指定（或指定自己的）：上传过自己的就换成那张
-    if (!fixed) CF.art?.url?.(BACK_KEY).then((u) => {
-      if (!u) return;
-      c.classList.add("own");
-      img.src = u;
-    });
+    // 没指定（或指定自己的）：优先用这张卡自带的自定义卡背（id#back），再回退到全局自定义卡背（__back__）
+    if (!fixed) {
+      const ownP = card?.id && !k ? CF.art?.url?.(card.id + "#back") : Promise.resolve(null);
+      Promise.resolve(ownP).then((u) => u || CF.art?.url?.(BACK_KEY)).then((u) => {
+        if (!u) return;
+        c.classList.add("own");
+        img.src = u;
+      });
+    }
     return c;
   }
 

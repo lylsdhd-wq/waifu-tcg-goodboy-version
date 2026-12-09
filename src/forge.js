@@ -29,6 +29,7 @@ CF.forge = (() => {
     CF.art.del(id + "#bg").catch(() => {}); // 出框卡的背景
     CF.art.del(id + "#thumb").catch(() => {}); // 收藏的静态小图
     CF.art.del(id + "#sign").catch(() => {}); // 烫金签名
+    CF.art.del(id + "#back").catch(() => {}); // 单卡自定义卡背
     for (const l of old?.spatial?.layers || []) CF.art.del(id + "#sp:" + l.id).catch(() => {}); // 空间场景的独立图层
   }
   function removeAll() {
@@ -39,6 +40,7 @@ CF.forge = (() => {
       CF.art?.del(old.id + "#bg").catch(() => {});
       CF.art?.del(old.id + "#thumb").catch(() => {});
       CF.art?.del(old.id + "#sign").catch(() => {});
+      CF.art?.del(old.id + "#back").catch(() => {});
       for (const l of old?.spatial?.layers || []) CF.art?.del(old.id + "#sp:" + l.id).catch(() => {});
     }
     U.store.del("cf.thumbs");
@@ -596,7 +598,7 @@ CF.forge = (() => {
     const src = U.clone(c);
     if (src.slab) src.slab = { ...src.slab, cert: newCert() };
     const n = normalize(src, { ...c, id: U.uid(), created: Date.now() });
-    const keys = ["", "#bg", "#sign", ...(c.spatial?.layers || []).map((l) => "#sp:" + l.id)];
+    const keys = ["", "#bg", "#sign", "#back", ...(c.spatial?.layers || []).map((l) => "#sp:" + l.id)];
     for (const k of keys) { // 立绘、背景、烫金签名、空间图层
       const u = CF.art?.url && (await CF.art.url(id + k));
       if (u) await CF.art.put(n.id + k, await (await fetch(u)).blob());
@@ -752,29 +754,28 @@ CF.forge = (() => {
     if (!list.length) throw new Error("没有可导出的卡");
     const cards = list.map((c) => anonymizePlayer(cleanCard(c)));
     const entries = [], assets = [];
-    let needBack = false;
+    const globalBack = await readArtBytes("__back__");
     for (const c of cards) {
-      if (c.back === "own" || !c.back) needBack = true;
       const slots = [
         ["", "art"],
         ["#bg", "bg"],
         ["#sign", "sign"],
+        ["#back", "back"],
         ...(c.spatial?.layers || []).map((l) => ["#sp:" + l.id, "sp_" + l.id]),
       ];
+      let hasOwnBack = false;
       for (const [sfx, tag] of slots) {
         const got = await readArtBytes(c.id + sfx);
         if (!got) continue;
+        if (sfx === "#back") hasOwnBack = true;
         const path = `assets/${c.id}/${tag}.${extOf(got.type)}`;
         entries.push({ name: path, data: got.u8 });
         assets.push({ cardId: c.id, sfx, path, type: got.type });
       }
-    }
-    if (needBack) {
-      const got = await readArtBytes("__back__");
-      if (got) {
-        const path = `assets/__back__.${extOf(got.type)}`;
-        entries.push({ name: path, data: got.u8 });
-        assets.push({ cardId: "__back__", sfx: "", path, type: got.type });
+      if (!hasOwnBack && (c.back === "own" || !c.back) && globalBack) {
+        const path = `assets/${c.id}/back.${extOf(globalBack.type)}`;
+        entries.push({ name: path, data: globalBack.u8 });
+        assets.push({ cardId: c.id, sfx: "#back", path, type: globalBack.type });
       }
     }
     const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets };
@@ -805,7 +806,7 @@ CF.forge = (() => {
         if (!data) continue;
         const b = new Blob([data], { type: a.type || "application/octet-stream" });
         if (a.cardId === "__back__") {
-          // 只有本地还没有自定义卡背时才顺带写入，避免覆盖玩家自己的默认卡背
+          for (const c of imported) if (c.back === "own" || !c.back) await CF.art.put(c.id + "#back", b);
           const cur = CF.art.url && (await CF.art.url("__back__").catch(() => null));
           if (!cur) await CF.art.put("__back__", b);
           continue;
