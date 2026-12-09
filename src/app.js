@@ -1408,7 +1408,7 @@
     let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
     // 评级盒的厚度照实测 6.3 mm、圆角 3.5 mm（盒宽 80.3 mm）；卡本身薄到看不出来
     const spOn = !!card.spatial?.on;
-    const spMode = card.spatial?.mode === "drag" ? "drag" : "gyro";
+    const spMode = store.get("cf.spMode") === "drag" ? "drag" : "gyro";
     const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
@@ -2121,7 +2121,6 @@
     if (!card) return (w.append(header("找不到这张卡")), w);
     const sp = {
       on: !!card.spatial?.on,
-      mode: card.spatial?.mode === "drag" ? "drag" : "gyro",
       art: { z: 0.25, p: 1, blur: 0, ...(card.spatial?.art || {}) },
       bg: { z: -0.65, p: 1, blur: 0, ...(card.spatial?.bg || {}) },
       layers: clone(card.spatial?.layers || []),
@@ -2176,20 +2175,7 @@
       btn("试视差", null, "", () => ((testMode = true), paintMode()))
     );
     paintMode();
-    // 驱动方式：陀螺仪（随手机倾斜）或 手指把玩（与手指拖动旋转完全同步，不跟陀螺仪）
-    const driveSeg = el("div", "seg sp-mode");
-    driveSeg.style.setProperty("--n", 2);
-    const paintDrive = () => [...driveSeg.querySelectorAll("button")].forEach((b, i) => {
-      const on = (i === 1) === (sp.mode === "drag");
-      b.classList.toggle("on", on);
-      if (on) driveSeg.style.setProperty("--i", i);
-    });
-    driveSeg.append(
-      btn("陀螺仪", "compass", "", () => ((sp.mode = "gyro"), paintDrive())),
-      btn("手指把玩", "move", "", () => ((sp.mode = "drag"), paintDrive()))
-    );
-    paintDrive();
-    stageWrap.append(stage, modeSeg, driveSeg);
+    stageWrap.append(stage, modeSeg);
 
     const resetTilt = () => {
       if (!cv) return;
@@ -2509,19 +2495,6 @@
     }
     paintRefs();
     f.append(el("h3", null, "档案显示资料来源"), refs);
-    const anySeg = el("div", "seg");
-    const paintAny = () => anySeg.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === !!store.get("cf.anyKind"); b.classList.toggle("on", on); if (on) anySeg.style.setProperty("--i", i); });
-    for (const [v, label] of [["0", "关"], ["1", "开"]]) {
-      const b = btn(label, null, "", () => {
-        store.set("cf.anyKind", v === "1");
-        if (v === "0" && draft.cast) (draft.cast = ""), saveDraft();
-        paintAny();
-      });
-      b.dataset.v = v;
-      anySeg.append(b);
-    }
-    paintAny();
-    f.append(el("h3", null, "允许生成男性 / 人外角色"), anySeg);
     const backRow = el("div", "back-row");
     const backPv = el("div", "back-pv");
     const paintBack = () => backPv.replaceChildren(CF.view.reverse({ mini: true }));
@@ -2792,6 +2765,60 @@
     return w;
   }
 
+  function setPlayPage() {
+    const w = el("div");
+    w.append(header("把玩与交互"));
+    const f = el("div", "form");
+    const spSeg = el("div", "seg");
+    const paintSp = () => spSeg.querySelectorAll("button").forEach((b, i) => {
+      const on = b.dataset.v === (store.get("cf.spMode") === "drag" ? "drag" : "gyro");
+      b.classList.toggle("on", on);
+      if (on) spSeg.style.setProperty("--i", i);
+    });
+    for (const [v, label, ic] of [["gyro", "陀螺仪", "compass"], ["drag", "手指把玩", "move"]]) {
+      const b = btn(label, ic, "", () => { store.set("cf.spMode", v); CF.rev = (CF.rev || 0) + 1; paintSp(); });
+      b.dataset.v = v;
+      spSeg.append(b);
+    }
+    paintSp();
+    f.append(
+      el("h3", null, "空间场景驱动方式"),
+      spSeg,
+      el("p", "hint", "「陀螺仪」随手机倾斜自动产生纵深视差；「手指把玩」不启陀螺仪，空间纵深与手指拖动旋转 1:1 实时同步。")
+    );
+    w.append(f);
+    return w;
+  }
+
+  function setDrawPage() {
+    const w = el("div");
+    w.append(header("抽卡偏好"));
+    const f = el("div", "form");
+    const anySeg = el("div", "seg");
+    const paintAny = () => anySeg.querySelectorAll("button").forEach((b, i) => {
+      const on = (b.dataset.v === "1") === !!store.get("cf.anyKind");
+      b.classList.toggle("on", on);
+      if (on) anySeg.style.setProperty("--i", i);
+    });
+    for (const [v, label] of [["0", "关"], ["1", "开"]]) {
+      const b = btn(label, null, "", () => {
+        store.set("cf.anyKind", v === "1");
+        if (v === "0" && draft.cast) (draft.cast = ""), saveDraft();
+        paintAny();
+      });
+      b.dataset.v = v;
+      anySeg.append(b);
+    }
+    paintAny();
+    f.append(
+      el("h3", null, "允许生成男性 / 人外角色"),
+      anySeg,
+      el("p", "hint", "默认关闭。开启后，抽一张新卡页面会出现「角色类型」选择（女性 / 男性 / 人外·怪兽）。")
+    );
+    w.append(f);
+    return w;
+  }
+
   function settings() {
     const s = CF.gemini.settings();
     const w = el("div", "set-home");
@@ -2833,6 +2860,8 @@
     const curTheme = (CF.util.THEMES.find((x) => x[0] === themeNow()) || CF.util.THEMES[0])[1];
     const curFace = (store.get("cf.face") || "full") === "name" ? "只留名字" : "完整";
     const curFont = CF.fonts.cur()[1];
+    const spModeText = store.get("cf.spMode") === "drag" ? "手指把玩" : "陀螺仪";
+    const anyKindText = store.get("cf.anyKind") ? "含男性 / 人外" : "默认";
     const keyCount = Object.values(s.keys || {}).filter(Boolean).length;
     const writeSlot = s.write || {};
     const hasWriteKey = !!s.keys?.[writeSlot.p];
@@ -2844,6 +2873,10 @@
         row("palette", "pink", "主题外观", curTheme, () => show(setThemePage)),
         row("image", "purple", "卡面与显示", `${curFace}${eco() ? " · 节能" : ""}`, () => show(setCardPage)),
         row("pencil", "blue", "字体与离线缓存", curFont, () => show(setFontPage)),
+      ]),
+      group("把玩与抽卡", [
+        row("compass", "blue", "空间场景驱动", spModeText, () => show(setPlayPage)),
+        row("users", "purple", "抽卡偏好", anyKindText, () => show(setDrawPage)),
       ]),
       group("模型与接口", [
         row("sparkle", "amber", "生成模型", modelSummary, () => show(setModelPage)),
