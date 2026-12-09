@@ -74,9 +74,9 @@
 
   // 生成中的遮罩：步骤、已收到的字数、模型正在写的最后几行（看得出它在干什么）、可以取消
   //   一次请求失败重来时字数会归零，标「第 2 次」；往上捲就停在那里看，捲回底下才继续跟着最新的字
-  function busy(title) {
-    // 看得到它在干什么（作者：光转圈想急死我吗）：步骤、秒数、字数；搜了哪些词、找到几个网页；
-    //   还没开始写正文时显示它的思考摘要，开始写了就显示正文的最后一段；补齐、改稿时可以打开已经写好的卡先看
+  function busy(title, { onKeep = null } = {}) {
+    // 看得到它在干什么：步骤、秒数、字数；搜了哪些词、找到几个网页；
+    //   还没开始写正文时显示它的思考摘要，开始写了就显示正文的最后一段；补齐、改稿时可以打开已经写好的卡先看，满意就直接「就用这版」中止后续耗 token 步骤
     const ctl = new AbortController();
     const o = el("div", "busy");
     const box = el("div", "busy-box");
@@ -84,7 +84,7 @@
     const n = el("small", null, "");
     const what = el("small", "busy-what", "");
     const tail = el("pre", "busy-tail");
-    let len = 0, tries = 1, pending = "", raf = 0, stick = true, thinking = "", latest = null, peek = null;
+    let len = 0, tries = 1, pending = "", raf = 0, stick = true, thinking = "", latest = null, peek = null, kept = false;
     tail.addEventListener("scroll", () => (stick = tail.scrollTop + tail.clientHeight >= tail.scrollHeight - 8), { passive: true });
     const t0 = Date.now();
     const tick = setInterval(() => (n.textContent = `${Math.round((Date.now() - t0) / 1000)} 秒${len ? ` · ${len} 字` : thinking ? " · 在想" : ""}${tries > 1 ? ` · 第 ${tries} 次` : ""}`), 500);
@@ -96,24 +96,37 @@
       tail.classList.toggle("think", !pending && !!thinking);
       if (stick) tail.scrollTop = tail.scrollHeight;
     };
-    // 已经写好的卡：一层盖在上面，照档案的样子排，可以捲；收起回到转圈
+    const keepNow = () => {
+      if (!latest || !onKeep || kept) return;
+      kept = true;
+      ctl.abort();
+      onKeep(latest);
+    };
+    // 已经写好的卡：一层盖在上面，照档案的样子排，可以捲；满意就直接「就用这版」敲定保存
     const look = btn("看看写好的", "book", "ghost", () => {
       if (!latest) return;
       peek = el("div", "busy-peek");
       const bar = el("div", "busy-peek-bar");
-      bar.append(el("b", null, latest.name || "写好的部分"), btn("收起", null, "ghost", () => (peek.remove(), (peek = null))));
+      bar.append(
+        el("b", null, latest.name || "写好的部分"),
+        ...(onKeep ? [btn("就用这版", "check", "primary sm", keepNow)] : []),
+        btn("收起", null, "ghost sm", () => (peek.remove(), (peek = null)))
+      );
       peek.append(bar, CF.view.back(latest));
       o.append(peek);
     });
     look.hidden = true;
+    const keepBtn = onKeep ? btn("就用这版", "check", "primary", keepNow) : null;
+    if (keepBtn) keepBtn.hidden = true;
     const acts = el("div", "busy-acts");
-    acts.append(look, btn("取消", null, "ghost", () => ctl.abort()));
+    acts.append(look, ...(keepBtn ? [keepBtn] : []), btn("取消", null, "ghost", () => ctl.abort()));
     box.append(el("span", "spin"), step, n, what, tail, acts);
     o.append(box);
     document.body.append(o);
     requestAnimationFrame(() => o.classList.add("on"));
     return {
       signal: ctl.signal,
+      kept: () => kept,
       step: (s) => {
         step.textContent = s;
         (len = 0), (tries = 1), (pending = ""), (thinking = ""), (stick = true);
@@ -136,6 +149,7 @@
       card: (c) => {
         latest = c;
         look.hidden = false;
+        if (keepBtn) keepBtn.hidden = false;
         if (peek) {
           peek.querySelector(".cb")?.replaceWith(CF.view.back(c));
           peek.querySelector(".busy-peek-bar b").textContent = c.name || "写好的部分";
@@ -1167,20 +1181,27 @@
     input.opts = CF.util.opts(draft.opts);
     const ref = draft.ref && CF.forge.get(draft.ref);
     if (ref) input.ref = ref;
-    const b = busy(input.search ? "联网搜索" : "写卡");
+    const finish = (card, kept = false) => {
+      const saved = CF.forge.anonymizePlayer ? CF.forge.anonymizePlayer(card) : card;
+      CF.forge.put(saved);
+      b.done();
+      if (kept) toast("已敲定并保存当前版本");
+      // 抽卡、核对页不留在堆栈里：堆栈变成「收藏 → 这张卡」，按返回直接回收藏
+      stack.length = 1;
+      stack.push(() => cardPage(saved.id, { fresh: true }));
+      render();
+    };
+    const b = busy(input.search ? "联网搜索" : "写卡", { onKeep: (c) => finish(c, true) });
     try {
       // 原创卡开了联网搜索：先照心愿搜世界观、用词（名字也带上，玩家写的名字可能就是要搜的）
       if (input.mode === "original" && input.search) input.world = await CF.forge.world({ wish: [input.lock?.name, input.wish].filter(Boolean).join("\n") }, hooks(b));
       const card = await CF.forge.make(input, hooks(b));
-      CF.forge.put(card);
-      b.done();
-      // 抽卡、核对页不留在堆栈里：堆栈变成「收藏 → 这张卡」，按返回直接回收藏
-      stack.length = 1;
-      stack.push(() => cardPage(card.id, { fresh: true }));
-      render();
+      if (!b.kept()) finish(card);
     } catch (e) {
-      b.done();
-      if (e.name !== "AbortError") toast("没生成好：" + e.message);
+      if (!b.kept()) {
+        b.done();
+        if (e.name !== "AbortError") toast("没生成好：" + e.message);
+      }
     }
   }
 

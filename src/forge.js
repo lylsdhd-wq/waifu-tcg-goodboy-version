@@ -818,5 +818,5 @@ CF.forge = (() => {
     return imported;
   }
 
-  return { all, get, put, remove, removeAll, replacePlayerName, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  return { all, get, put, remove, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();
