@@ -212,4 +212,36 @@ await test("lossless .wtcg.zip export & import preserves full-res art, bg, sign,
   await checkBytes(got.id + "#sp:fg1", spBytes);
 });
 
+await test("exportJSON & exportZip replace sharer player name with 玩家 without mutating local card", async () => {
+  store.clear();
+  arts.clear();
+  CF.gemini = { settings: () => ({ user: "分享者ID" }) };
+  const card = sampleCard();
+  card.id = "anon-1";
+  card.persona = "【性情】沉稳。\n【对玩家】她信任分享者ID，愿意和分享者ID同行。";
+  card.bio = "她曾与分享者ID相遇。";
+  card.speech.callYou = ["分享者ID", "你"];
+  card.speech.lines = ["分享者ID，准备出发了。"];
+  card.profile[1].s.push({ t: "她在分享者ID面前从不慌乱。", canon: true });
+  F.put(card);
+
+  const exportedJson = F.exportJSON([card.id]).cards[0];
+  assert.ok(!exportedJson.persona.includes("分享者ID"));
+  assert.ok(exportedJson.persona.includes("她信任玩家，愿意和玩家同行。"));
+  assert.ok(!exportedJson.bio.includes("分享者ID"));
+  assert.deepEqual(plain(exportedJson.speech.callYou), ["玩家", "你"]);
+  assert.ok(exportedJson.speech.lines[0].startsWith("玩家"));
+  assert.ok(exportedJson.profile[1].s[1].t.includes("在玩家面前"));
+
+  const zipBlob = await F.exportZip([card.id]);
+  store.clear();
+  const [imported] = await F.importZip(new Uint8Array(await zipBlob.arrayBuffer()));
+  assert.ok(!imported.persona.includes("分享者ID"));
+  assert.ok(imported.persona.includes("她信任玩家"));
+
+  // Local card was not mutated
+  assert.ok(card.persona.includes("分享者ID"));
+  delete CF.gemini;
+});
+
 console.log(`\nAll ${passed} tests passed.`);

@@ -458,8 +458,26 @@ CF.forge = (() => {
     return lift(await review(c, { onStep, onText, signal, onThought, onRetry }), false);
   }
 
+  // 导出/分享时把分享者自己的玩家名换回「玩家」，避免导出卡残留分享者称呼
+  function anonymizePlayer(card) {
+    const u = player();
+    if (!u || u === "玩家") return U.clone(card);
+    const c = U.clone(card);
+    const sub = (t) => (typeof t === "string" ? t.split(u).join("玩家") : t);
+    for (const k of ["title", "bio", "persona"]) if (c[k]) c[k] = sub(c[k]);
+    if (c.speech) {
+      if (Array.isArray(c.speech.callYou)) c.speech.callYou = c.speech.callYou.map(sub);
+      if (c.speech.habits) c.speech.habits = sub(c.speech.habits);
+      if (Array.isArray(c.speech.lines)) c.speech.lines = c.speech.lines.map(sub);
+    }
+    for (const x of c.skills || []) if (x?.d) x.d = sub(x.d);
+    for (const x of c.feats || []) if (x?.d) x.d = sub(x.d);
+    for (const g of c.profile || []) for (const s of g?.s || []) if (s?.t) s.t = sub(s.t);
+    return c;
+  }
+
   // 导出、导入（只有自己的 JSON；立绘不在里面）
-  const exportJSON = (ids) => ({ format: "card-forge", v: 2, t: Date.now(), cards: all().filter((c) => !ids || ids.includes(c.id)) });
+  const exportJSON = (ids) => ({ format: "card-forge", v: 2, t: Date.now(), cards: all().filter((c) => !ids || ids.includes(c.id)).map(anonymizePlayer) });
   function importJSON(o) {
     const list = Array.isArray(o) ? o : o?.cards || (o?.name ? [o] : null);
     if (!list) throw new Error("没找到卡");
@@ -515,7 +533,7 @@ CF.forge = (() => {
         if (lu) ((sp ||= {}), (sp[l.id] = await shrinkArt(await (await fetch(lu)).blob())));
       }
     }
-    const raw = new TextEncoder().encode(JSON.stringify({ f: "card-forge", v: 1, card, art: pic, ...(bg ? { bg } : {}), ...(sign ? { sign } : {}), ...(sp ? { sp } : {}) }));
+    const raw = new TextEncoder().encode(JSON.stringify({ f: "card-forge", v: 1, card: anonymizePlayer(card), art: pic, ...(bg ? { bg } : {}), ...(sign ? { sign } : {}), ...(sp ? { sp } : {}) }));
     const z = await zip(raw, "c");
     return PREFIX + (z === raw ? "0" : "1") + b64(z);
   }
@@ -700,7 +718,7 @@ CF.forge = (() => {
   async function exportZip(ids) {
     const list = all().filter((c) => !ids || ids.includes(c.id));
     if (!list.length) throw new Error("没有可导出的卡");
-    const cards = list.map(cleanCard);
+    const cards = list.map((c) => anonymizePlayer(cleanCard(c)));
     const entries = [], assets = [];
     let needBack = false;
     for (const c of cards) {
