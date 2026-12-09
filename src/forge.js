@@ -149,7 +149,7 @@ CF.forge = (() => {
     const c = U.str(g?.c, 6) || "性格";
     return { c, n: U.str(g?.n, 24), ...(r && r !== "N" ? { r } : {}), s };
   }
-  // 同一类同一个组名的合成一组（同时只保留全年龄分类）
+  // 同一类同一个组名的合成一组
   function merge(list) {
     const out = [];
     for (const g of list) {
@@ -467,7 +467,7 @@ CF.forge = (() => {
     const have = all();
     for (const raw of list) {
       if (!raw || typeof raw !== "object" || !raw.name) continue;
-      const c = sanitizeSFW(raw);
+      const c = cleanCard(raw);
       const card = normalize(c, { id: have.some((x) => x.id === c.id) ? U.uid() : c.id || U.uid(), created: c.created, source: c.source });
       put(card);
       n++;
@@ -555,7 +555,7 @@ CF.forge = (() => {
   }
   async function receive({ card, art, bg, sign, sp }) {
     const have = all();
-    const clean = sanitizeSFW(card);
+    const clean = cleanCard(card);
     const c = normalize(clean, { id: have.some((x) => x.id === clean.id) ? U.uid() : clean.id || U.uid(), created: clean.created, source: clean.source });
     if (art && CF.art?.put) await CF.art.put(c.id, await (await fetch(art)).blob());
     if (bg && CF.art?.put) await CF.art.put(c.id + "#bg", await (await fetch(bg)).blob());
@@ -569,9 +569,8 @@ CF.forge = (() => {
   }
 
   // ── 无损卡牌包（.wtcg.zip，标准 ZIP STORE 模式，零依赖）：原图立绘、背景、签名、空间场景全部分层原样打包，零压缩、零缩水 ──
-  //   自动保留全年龄（SFW）档案分类与体格字段，兼容其他版本导出的卡牌包
   const SAFE_NOTE_CATS = new Set(["身份", "外貌", "体型", "身材", "性格", "能力与招式", "经历", "人际关系", "说话方式", "喜好与厌恶", "其他"]);
-  function sanitizeSFW(card) {
+  function cleanCard(card) {
     const c = U.clone(card);
     if (Array.isArray(c.profile)) c.profile = c.profile.filter((g) => ALLOWED_CATS.has(g?.c || ""));
     if (c.figure) c.figure = figure(c.figure);
@@ -698,10 +697,10 @@ CF.forge = (() => {
     const b = await (await fetch(u)).blob();
     return { u8: new Uint8Array(await b.arrayBuffer()), type: b.type || "application/octet-stream" };
   }
-  async function exportZip(ids, { sfw = true } = {}) {
+  async function exportZip(ids) {
     const list = all().filter((c) => !ids || ids.includes(c.id));
     if (!list.length) throw new Error("没有可导出的卡");
-    const cards = sfw ? list.map(sanitizeSFW) : list.map((c) => U.clone(c));
+    const cards = list.map(cleanCard);
     const entries = [], assets = [];
     let needBack = false;
     for (const c of cards) {
@@ -728,11 +727,11 @@ CF.forge = (() => {
         assets.push({ cardId: "__back__", sfx: "", path, type: got.type });
       }
     }
-    const manifest = { format: "card-forge-bundle", v: 1, ...(sfw ? { sfw: true } : {}), t: Date.now(), cards, assets };
+    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets };
     entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) });
     return new Blob([makeZip(entries)], { type: "application/zip" });
   }
-  async function importZip(buf, { sfw = true } = {}) {
+  async function importZip(buf) {
     const files = await readZip(buf);
     const mfBytes = files.get("manifest.json");
     if (!mfBytes) throw new Error("这不是 Waifu TCG 的卡牌包");
@@ -743,7 +742,7 @@ CF.forge = (() => {
     const imported = [];
     for (const raw of mf.cards) {
       if (!raw || typeof raw !== "object" || !raw.name) continue;
-      const src = sfw ? sanitizeSFW(raw) : raw;
+      const src = cleanCard(raw);
       const newId = have.some((x) => x.id === src.id) || imported.some((x) => x.id === src.id) ? U.uid() : src.id || U.uid();
       idMap.set(raw.id, newId);
       const card = normalize(src, { id: newId, created: src.created, source: src.source });
@@ -768,5 +767,5 @@ CF.forge = (() => {
     return imported;
   }
 
-  return { all, get, put, remove, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, sanitizeSFW, exportZip, importZip };
+  return { all, get, put, remove, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();

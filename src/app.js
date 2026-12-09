@@ -1610,7 +1610,7 @@
         ready.replaceChildren();
         status.textContent = "正在无损打包原图与图层…";
         try {
-          const b = await CF.forge.exportZip([card.id], { sfw: true });
+          const b = await CF.forge.exportZip([card.id]);
           const fname = `${CF.view.fullName(card) || "card"}.wtcg.zip`;
           status.textContent = `${fname} · ${kb(b.size)}`;
           try {

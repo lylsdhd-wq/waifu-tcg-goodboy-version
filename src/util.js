@@ -32,12 +32,12 @@ CF.util = (() => {
   const str = (v, n = 4000) => (typeof v === "string" ? v : v == null ? "" : String(v)).trim().slice(0, n);
   // 稀有度从低到高；也能在编辑页自己写别的
   const RARITY = ["N", "R", "SR", "SSR", "UR", "LR", "SP", "SSP", "SEC"];
-  // 八项属性：所有角色同一套（全年龄纯净版，第八项为幸运 LUCK）
+  // 八项属性：所有角色同一套
   const STATS = [
     ["str", "力量"], ["agi", "敏捷"], ["con", "体质"], ["int", "智力"],
     ["spi", "精神"], ["pow", "异能"], ["cha", "魅力"], ["luck", "幸运"],
   ];
-  // 档案的分类（全年龄纯净版），照这个顺序排
+  // 档案的分类，照这个顺序排
   const SECTIONS = ["外貌", "性格", "能力", "习惯", "喜好", "厌恶", "关系"];
   const HOT = ["外貌"];
 

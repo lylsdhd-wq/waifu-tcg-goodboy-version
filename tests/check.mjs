@@ -72,30 +72,46 @@ function loadEnv() {
 const CF = loadEnv();
 const C = CF.check;
 const F = CF.forge;
-const demoCard = () => F.normalize(CF.mock.card({}), { id: "demo-1", source: { kind: "original", work: "", ask: "示范" } });
-let passed = 0;
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const sampleCard = () => F.normalize({
+  rarity: "R",
+  name: "测试角色",
+  title: "测试称号",
+  job: "旅人",
+  tags: ["测试"],
+  stats: { str: 30, agi: 40, con: 35, int: 50, spi: 45, pow: 0, cha: 40, luck: 50 },
+  skills: [{ n: "基础技能", t: "主动", r: "R", canon: true, d: "她能迅速判断周围环境并做出反应。" }],
+  feats: [],
+  figure: { h: 165, kg: 52 },
+  profile: [
+    { c: "外貌", n: "头发", s: [{ t: "她的黑发齐肩。", canon: true }] },
+    { c: "性格", n: "沉稳", s: [{ t: "她做事有条理。", canon: true }] },
+  ],
+  speech: { self: ["我"], callYou: ["你"], habits: "语速平缓。", lines: ["准备好了就出发。"] },
+  bio: "她常年在外旅行。",
+  persona: "【性情】沉稳。\n【对玩家】友好。",
+}, { id: "t-1", source: { kind: "original", work: "", ask: "" } });
 
+let passed = 0;
 async function test(name, fn) {
   await fn();
   passed++;
   console.log("  ok:", name);
 }
 
-console.log("Waifu TCG · Goodboy Version tests");
+console.log("Waifu TCG tests");
 
-await test("mock demo card passes all SFW checks cleanly", () => {
-  const card = demoCard();
-  assert.equal(C.gaps(card).missing.length, 0);
-  assert.equal(C.bannedHits(card).length, 0);
-  assert.equal(C.dupFigure(card).length, 0);
-  assert.equal(C.gameTerms(card).length, 0);
-  assert.equal(card.stats.length, 8);
-  assert.equal(card.stats[7].k, "幸运");
-  assert.deepEqual(Object.keys(card.figure).filter((k) => !["guess", "fan"].includes(k)).sort(), ["h", "kg"]);
+await test("local mock returns a blank card without preset content", () => {
+  const blank = CF.mock.card({});
+  assert.equal(blank.name, "");
+  assert.equal(blank.bio, "");
+  assert.equal(blank.persona, "");
+  assert.equal(blank.skills.length, 0);
+  assert.equal(blank.profile.length, 0);
 });
 
-await test("bannedHits & scrubCard remove AI-slop clichés", () => {
-  const card = demoCard();
+await test("bannedHits & scrubCard remove clichés", () => {
+  const card = sampleCard();
   card.bio = "她嘴角露出一丝不易察觉的微笑，随后走向灯塔。";
   assert.ok(C.bannedHits(card).length > 0);
   const scrubbed = C.scrubCard(card);
@@ -104,17 +120,16 @@ await test("bannedHits & scrubCard remove AI-slop clichés", () => {
 });
 
 await test("gaps detects missing height/weight and required sections", () => {
-  const card = demoCard();
+  const card = sampleCard();
+  assert.equal(C.gaps(card).missing.length, 0);
   card.figure = { h: 165 };
   assert.ok(C.gaps(card).missing.some((m) => m.includes("体重")));
   card.profile = card.profile.filter((g) => g.c !== "外貌");
   assert.ok(C.gaps(card).missing.includes("外貌"));
 });
 
-const plain = (x) => JSON.parse(JSON.stringify(x));
-
 await test("dupFigure & gameTerms & playerGroups checks work", () => {
-  const card = demoCard();
+  const card = sampleCard();
   card.profile.push({ c: "外貌", n: "身姿", s: [{ t: "她身高 165 cm。", canon: false }] });
   assert.equal(C.dupFigure(card).length, 1);
   card.skills.push({ n: "斩击", t: "主动", r: "R", canon: false, d: "消耗 20 点法力值，造成 150 点伤害。" });
@@ -123,7 +138,7 @@ await test("dupFigure & gameTerms & playerGroups checks work", () => {
   assert.deepEqual(plain(C.playerGroups(card)), ["玩家"]);
 });
 
-await test("sanitizeSFW & normalize strip non-SFW categories, extra figure fields, and map 8th stat", () => {
+await test("cleanCard & normalize filter unknown categories, extra figure fields, and map 8th stat", () => {
   const incoming = {
     id: "ext-1",
     name: "测试角色",
@@ -135,13 +150,13 @@ await test("sanitizeSFW & normalize strip non-SFW categories, extra figure field
     figure: { h: 168, kg: 52, b: 90, w: 60, hip: 92, cup: "D", guess: ["h", "b"] },
     profile: [
       { c: "外貌", n: "头发", s: [{ t: "她的长发垂到腰际。", canon: true }] },
-      { c: "非全年龄分类", n: "测试", s: [{ t: "应被过滤。", canon: false }] },
+      { c: "未知分类", n: "测试", s: [{ t: "应被过滤。", canon: false }] },
     ],
     speech: { self: ["我"], callYou: ["你"], habits: "平缓", lines: ["你好。"] },
     bio: "来自远方。",
     persona: "【性情】冷静。",
   };
-  const clean = F.normalize(F.sanitizeSFW(incoming), incoming);
+  const clean = F.normalize(F.cleanCard(incoming), incoming);
   assert.equal(clean.profile.length, 1);
   assert.equal(clean.profile[0].c, "外貌");
   assert.deepEqual(plain(clean.figure), { h: 168, kg: 52, guess: ["h"] });
@@ -152,14 +167,14 @@ await test("sanitizeSFW & normalize strip non-SFW categories, extra figure field
 await test("lossless .wtcg.zip export & import preserves full-res art, bg, sign, spatial layers and slab", async () => {
   store.clear();
   arts.clear();
-  const card = demoCard();
+  const card = sampleCard();
   card.id = "zip-card-1";
-  card.slab = { grade: 10, cert: "12345678", label: "MIST HARBOR", series: "DEMO" };
+  card.slab = { grade: 10, cert: "12345678", label: "TEST CARD", series: "SET1" };
   card.spatial = {
     on: true,
     art: { z: 0.3, p: 1.1, blur: 0 },
     bg: { z: -0.7, p: 1.0, blur: 1.5 },
-    layers: [{ id: "fg1", name: "前景雾气", z: 0.6, x: 0.05, y: -0.02, s: 1.08, blur: 2, p: 1.2 }],
+    layers: [{ id: "fg1", name: "前景层", z: 0.6, x: 0.05, y: -0.02, s: 1.08, blur: 2, p: 1.2 }],
   };
   F.put(card);
 
@@ -175,7 +190,6 @@ await test("lossless .wtcg.zip export & import preserves full-res art, bg, sign,
   const zipBlob = await F.exportZip([card.id]);
   assert.ok(zipBlob.size > 100);
 
-  // Import into a clean collection
   store.clear();
   arts.clear();
   const imported = await F.importZip(new Uint8Array(await zipBlob.arrayBuffer()));
