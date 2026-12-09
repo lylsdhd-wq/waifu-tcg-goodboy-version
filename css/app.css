@@ -455,17 +455,9 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 /*   卡面里的彩箔外层有透明度、里面的混色只和透明的底混，等于直接叠一层淡色；这层以前用 color-dodge 和人物混，浅色头发会被冲成白的、看不出来（作者：我的卡没生效），改成和卡面一样直接叠 */
 .cv-pop-fx { position: absolute; overflow: hidden; pointer-events: none; animation: none; mix-blend-mode: overlay;
   -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; }
-.cv-pop-fx i { position: absolute; inset: -65%; background-image: var(--foil-etch), var(--holo); background-size: auto, 140% 140%;
-  opacity: calc(var(--foil, 0.24) + var(--lit, 0) * 0.42); transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 38%), calc((0.5 - var(--my, 0.5)) * 28%), 0); }
-.cv-pop-fx i::before { content: ""; position: absolute; inset: 0; background-image: var(--holo); background-size: 160% 160%; animation: holo 8s ease-in-out infinite alternate; opacity: 0.55; }
+/* 出框镀膜直接复用 .cv-pop-card 内的 .cv-foil（与卡面 .cv-face > .cv-foil 像素级同坐标同比例），overflow: visible 让图案无缝延伸到卡上缘之外，彻底消除交界接缝 */
+.cv-pop-card .cv-foil { inset: var(--bw); overflow: visible; mix-blend-mode: normal; -webkit-mask-image: none; mask-image: none; }
 .cv.mini .cv-pop-fx { mix-blend-mode: normal; }
-.cv.mini .cv-pop-fx i { opacity: calc(var(--foil, 0.22) * 0.45); transform: none; }
-.cv.mini .cv-pop-fx i::before { animation: none; }
-.cv.r-sp .cv-pop-fx i { background-image: var(--foil-etch), var(--holo-gold); }
-.cv.r-sp .cv-pop-fx i::before { background-image: var(--holo-gold); }
-.cv.r-ssp .cv-pop-fx i { background-image: var(--foil-cross), var(--holo); }
-.cv.r-sec .cv-pop-fx i { background-image: var(--foil-cross), var(--holo-sec); }
-.cv.r-sec .cv-pop-fx i::before { background-image: var(--holo-sec); }
 
 /* 玩家自定义镭射镀膜图案（放在 .cv-pop-fx 稀有度默认规则之后，确保同时覆盖卡面 .cv-foil 与出框 .cv-pop-fx，以及选择面板预览块 .foil-sw） */
 .cv[class*=" f-"]:not(.f-none) { --foil: 0.34; }

@@ -236,15 +236,26 @@ CF.view = (() => {
         fx.style.aspectRatio = String(f.ar);
         fx.style.setProperty("--m", `url("${u}")`);
         fx._glare = el("div", "cv-pop-card");
-        fx._glare.append(el("div", "cv-glare"));
-        // 扫光（作者：隔一下「刷——」过来的那道光，出框那截也要有）：和卡面里那道对齐时间，一起扫过去
+        const popFoil = el("div", "cv-foil");
+        const popFoilI = el("i");
+        popFoil.append(popFoilI);
+        fx._glare.append(popFoil, el("div", "cv-glare"));
+        const faceFoilI = cv.querySelector(".cv-face .cv-foil i");
+        if (faceFoilI) {
+          requestAnimationFrame(() => {
+            const [a] = faceFoilI.getAnimations?.({ subtree: true }) || [];
+            const [m] = popFoilI.getAnimations?.({ subtree: true }) || [];
+            if (a && m && a.currentTime != null) m.currentTime = a.currentTime;
+          });
+        }
+        // 扫光（隔一下「刷——」过来的那道光，出框那截也要有）：和卡面里那道对齐时间，一起扫过去
         const sheen = cv.querySelector(".cv-face .cv-sheen");
         if (sheen) {
           const mine = el("div", "cv-sheen");
           fx._glare.append(mine);
           requestAnimationFrame(() => { const [a] = sheen.getAnimations?.() || [], [m] = mine.getAnimations?.() || []; if (a && m && a.currentTime != null) m.currentTime = a.currentTime; });
         }
-        fx.append(el("i"), fx._glare);
+        fx.append(fx._glare);
         applyFit(fx, base, card.artFit);
         pop.append(fx);
       }
