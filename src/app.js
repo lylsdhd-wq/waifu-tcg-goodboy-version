@@ -169,12 +169,12 @@
   // ── 页面堆栈 ──
   // 每一层离开时捲到哪里，回来时照原样
   const scrolls = [];
-  function show(view, { replace = false, from = null } = {}) {
+  function show(view, { replace = false, from = null, still = false } = {}) {
     scrolls[stack.length - 1] = cur ? cur.scrollTop : 0;
     if (replace) stack.pop();
     stack.push(view);
     if (!replace) history.pushState({ d: stack.length }, "");
-    render(replace ? 0 : 1, { from });
+    render(replace ? 0 : 1, { from, still });
   }
   function back() {
     if (stack.length > 1) history.back();
@@ -309,7 +309,8 @@
     page.style.zIndex = "";
     const old = cur;
     cur = page;
-    if (old && dir > 0) kept[stack.length - 2] = { page: old, view: stack.at(-2), rev: CF.rev };
+    // 重型全图卡页不留在 kept 里，防止进出调整/空间页时两张全分辨率卡同时占满 Safari 显存
+    if (old && dir > 0 && !still && !old.querySelector(".flip, .art-stage, .sp-page")) kept[stack.length - 2] = { page: old, view: stack.at(-2), rev: CF.rev };
     // 每一页自己是一个能捲的框（整个视窗不捲），两页叠着动，各自记得捲到哪里
     const to = dir < 0 ? scrolls[stack.length - 1] || 0 : 0;
     if (!old || (!dir && !swap) || still || reduce()) {
@@ -1361,38 +1362,44 @@
     }
     const acts = el("div", "acts");
     const file = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
-    // 换了图：位置、大小回到预设，直接进「调整立绘」
+    // 换了图：超大图先自动瘦身再存，位置大小回到预设，直接进「调整立绘」（无叠页动画省内存）
     file.onchange = async () => {
       const f = file.files[0];
+      file.value = "";
       if (!f) return;
-      await CF.art.put(card.id, f);
+      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      await CF.art.put(card.id, b);
       const c = CF.forge.get(card.id);
       delete c.artFit;
       CF.forge.put(c);
-      show(() => artPage(card.id));
+      show(() => artPage(card.id), { still: true });
     };
     // 立绘：还没有就直接选图；有了就问要换一张、调位置还是拿掉
     // 出框卡的背景（作者要的：人物自己抠好，背景另外上传）：铺满卡里面，人物照样出框
     const bgFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
     bgFile.onchange = async () => {
       const f = bgFile.files[0];
+      bgFile.value = "";
       if (!f) return;
-      await CF.art.put(CF.view.BG(card.id), f);
+      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      await CF.art.put(CF.view.BG(card.id), b);
       const c = CF.forge.get(card.id);
       delete c.bgFit; // 换了背景：位置、大小回到预设
       CF.forge.put(c); // 收藏记一笔改过（留着的旧页重新搭）
-      show(() => artPage(card.id, { mode: "bg" })); // 直接进调整，切在「背景」
+      show(() => artPage(card.id, { mode: "bg" }), { still: true }); // 直接进调整，切在「背景」
     };
     // 烫金签名（作者要的：自己做好的签名图盖在卡面上）：另外上传，规则和背景一样，换了直接进调整、切在「签名」
     const signFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
     signFile.onchange = async () => {
       const f = signFile.files[0];
+      signFile.value = "";
       if (!f) return;
-      await CF.art.put(CF.view.SIGN(card.id), f);
+      const b = CF.art.slim ? await CF.art.slim(f, { max: 1200 }) : f;
+      await CF.art.put(CF.view.SIGN(card.id), b);
       const c = CF.forge.get(card.id);
       delete c.signFit; // 换了签名：位置、大小回到预设
       CF.forge.put(c);
-      show(() => artPage(card.id, { mode: "sign" }));
+      show(() => artPage(card.id, { mode: "sign" }), { still: true });
     };
     const artBtn = () => Promise.all([CF.art.url(card.id), CF.view.artKind(card), CF.art.url(CF.view.BG(card.id)), CF.art.url(CF.view.SIGN(card.id))]).then(([u, kind, bg, sign]) => {
       if (!u) return file.click();
@@ -1400,8 +1407,8 @@
         const row = el("div", "art-menu");
         row.append(
           btn("换一张", "image", "", () => (file.click(), s.close())),
-          btn("调位置和大小", "move", "", () => (s.close(), setTimeout(() => show(() => artPage(card.id)), 300))),
-          btn(card.spatial?.on ? "空间场景（已开启）" : "空间场景", "layers", "", () => (s.close(), setTimeout(() => show(() => spatialPage(card.id)), 300))),
+          btn("调位置和大小", "move", "", () => (s.close(), setTimeout(() => show(() => artPage(card.id), { still: true }), 260))),
+          btn(card.spatial?.on ? "空间场景（已开启）" : "空间场景", "layers", "", () => (s.close(), setTimeout(() => show(() => spatialPage(card.id), { still: true }), 260))),
           ...(kind === "pop" ? [btn(bg ? "换背景" : "加背景", "image", "", () => (bgFile.click(), s.close()))] : []),
           ...(bg ? [btn("拿掉背景", "trash", "ghost", async () => {
             await CF.art.del(CF.view.BG(card.id));
@@ -1454,8 +1461,10 @@
     };
     backFile.onchange = async () => {
       const f = backFile.files[0];
+      backFile.value = "";
       if (!f) return;
-      await CF.art.put(CF.view.BACK_KEY, f);
+      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      await CF.art.put(CF.view.BACK_KEY, b);
       useBack("own");
     };
     const backSheet = async () => {
@@ -2199,7 +2208,8 @@
       if (!f) return;
       if (sp.layers.length >= 12) return toast("最多添加 12 个独立图层");
       const lid = "l" + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
-      await CF.art.put(CF.view.SP(id, lid), f);
+      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      await CF.art.put(CF.view.SP(id, lid), b);
       addedBlobs.add(lid);
       sp.on = true;
       onToggle.textContent = "已开启";
@@ -2216,14 +2226,15 @@
       const f = pickRep.files[0];
       pickRep.value = "";
       if (!f) return;
+      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
       if (repTarget === "art") {
-        await CF.art.put(id, f);
+        await CF.art.put(id, b);
         Object.assign(fits.art, { x: 0, y: 0, s: 1 });
       } else if (repTarget === "bg") {
-        await CF.art.put(CF.view.BG(id), f);
+        await CF.art.put(CF.view.BG(id), b);
         Object.assign(fits.bg, { x: 0, y: 0, s: 1 });
       } else if (repTarget) {
-        await CF.art.put(CF.view.SP(id, repTarget), f);
+        await CF.art.put(CF.view.SP(id, repTarget), b);
       }
       rebuildCard();
       paintChips();
@@ -2429,8 +2440,10 @@
     const backFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
     backFile.onchange = async () => {
       const fl = backFile.files[0];
+      backFile.value = "";
       if (!fl) return;
-      await CF.art.put(CF.view.BACK_KEY, fl);
+      const b = CF.art.slim ? await CF.art.slim(fl, { max: 2048 }) : fl;
+      await CF.art.put(CF.view.BACK_KEY, b);
       paintBack();
       toast("卡背换好了");
     };

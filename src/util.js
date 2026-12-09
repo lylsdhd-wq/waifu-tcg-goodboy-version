@@ -117,9 +117,58 @@ CF.art = (() => {
     });
   };
   const urls = new Map();
+  const dropUrl = (id) => {
+    const old = urls.get(id);
+    urls.delete(id);
+    if (old && typeof URL !== "undefined" && URL.revokeObjectURL) setTimeout(() => URL.revokeObjectURL(old), 1500);
+  };
+  // 超大图按长边缩放到上限以内，防止 iPhone Safari 同时解码多张 4K/8K 原图时爆显存崩溃；未超限的图片原样返回（无损）
+  async function slim(blob, { max = 2048 } = {}) {
+    if (!blob || typeof document === "undefined" || !blob.type?.startsWith("image/") || blob.type === "image/svg+xml") return blob;
+    let src = null, isBm = false, u = null;
+    try {
+      if (typeof createImageBitmap === "function") {
+        src = await createImageBitmap(blob);
+        isBm = true;
+      } else {
+        u = URL.createObjectURL(blob);
+        src = await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = rej;
+          im.src = u;
+        });
+      }
+      const w = src.width || src.naturalWidth || 0;
+      const h = src.height || src.naturalHeight || 0;
+      if (!w || !h || Math.max(w, h) <= max) return blob;
+      const k = max / Math.max(w, h);
+      const nw = Math.max(1, Math.round(w * k));
+      const nh = Math.max(1, Math.round(h * k));
+      const cv = Object.assign(document.createElement("canvas"), { width: nw, height: nh });
+      const g = cv.getContext("2d");
+      if (!g) return blob;
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(src, 0, 0, nw, nh);
+      // 先释放源图再编码输出，压低峰值内存
+      if (isBm) { src.close?.(); src = null; }
+      if (u) { URL.revokeObjectURL(u); u = null; }
+      const mime = blob.type === "image/jpeg" ? "image/jpeg" : "image/png";
+      const out = await new Promise((res) => cv.toBlob(res, mime, mime === "image/jpeg" ? 0.92 : undefined));
+      cv.width = cv.height = 0;
+      return out || blob;
+    } catch {
+      return blob;
+    } finally {
+      if (isBm && src) src.close?.();
+      if (u) URL.revokeObjectURL(u);
+    }
+  }
   return {
-    put: (id, blob) => (urls.delete(id), CF.rev++, tx("readwrite", (s) => s.put(blob, id))),
-    del: (id) => (urls.delete(id), CF.rev++, tx("readwrite", (s) => s.delete(id))),
+    slim,
+    put: (id, blob) => (dropUrl(id), CF.rev++, tx("readwrite", (s) => s.put(blob, id))),
+    del: (id) => (dropUrl(id), CF.rev++, tx("readwrite", (s) => s.delete(id))),
     // 存的图多大（没有是 0）：静态小图拿它判断立绘换过没有
     stamp: (id) => tx("readonly", (s) => s.get(id)).then((b) => b?.size || 0, () => 0),
     peek: (id) => urls.get(id), // 已经拿过的网址（同步），没拿过是 undefined

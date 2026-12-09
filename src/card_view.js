@@ -122,7 +122,7 @@ CF.view = (() => {
       const cv = Object.assign(document.createElement("canvas"), { width: W, height: H });
       const g = cv.getContext("2d", { willReadFrequently: true });
       g.drawImage(src, 0, 0, W, H);
-      return { W, H, g, ar: nw / nh };
+      return { W, H, cv, g, ar: nw / nh };
     };
     const viaBitmap = async () => {
       const bm = await createImageBitmap(await (await fetch(url)).blob(), { resizeWidth: 96, resizeQuality: "low" });
@@ -137,8 +137,12 @@ CF.view = (() => {
       im.onerror = no;
       im.src = url;
     });
-    const p = (typeof createImageBitmap === "function" ? viaBitmap().catch(viaImg) : viaImg()).then(({ W, H, g, ar }) => {
-      {
+    const load = () => {
+      if (given && given.naturalWidth > 0 && given.naturalHeight > 0) return Promise.resolve(measure(given, given.naturalWidth, given.naturalHeight));
+      return typeof createImageBitmap === "function" ? viaBitmap().catch(viaImg) : viaImg();
+    };
+    const p = load().then(({ W, H, cv, g, ar }) => {
+      try {
         let d;
         try { d = g.getImageData(0, 0, W, H).data; } catch { return { pop: false, ar }; }
         const a = (x, y) => d[(y * W + x) * 4 + 3];
@@ -150,8 +154,11 @@ CF.view = (() => {
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (a(x, y) > 40) (x < x0 && (x0 = x), x > x1 && (x1 = x), y < y0 && (y0 = y), y > y1 && (y1 = y));
         const pop = clear / edge > 0.1 && x1 > x0 && y1 > y0;
         return { pop, ar, box: pop ? [x0 / W, y0 / H, (x1 - x0 + 1) / W, (y1 - y0 + 1) / H] : null };
+      } finally {
+        cv.width = cv.height = 0;
       }
     }).catch(() => ({ pop: false, ar: 1 }));
+    if (fits.size > 80) fits.delete(fits.keys().next().value);
     fits.set(id, p);
     return p;
   }
