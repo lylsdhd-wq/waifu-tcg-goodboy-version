@@ -44,7 +44,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 #app { z-index: 1; }
 
 /* ── 玻璃（模糊、上缘一道亮边、淡影子） ── */
-.glass { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line), 0 12px 32px -14px var(--shadow); }
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line), 0 12px 32px -14px var(--shadow); }
 
 /* ── 一页 ──
    整个视窗不捲：#app 钉满画面，每一页是一个自己能捲的框（叠在一起），换页时两页一起动、各自记得捲到哪里。
@@ -63,7 +63,7 @@ body { overflow: hidden; }
 /* 顶栏：一开始透明，往下捲才变成玻璃 */
 .hd { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -20px 6px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; transition: background-color 0.35s var(--ease), box-shadow 0.35s var(--ease); }
 .hd::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--glass); box-shadow: inset 0 -1px 0 var(--line); opacity: 0; transition: opacity 0.35s var(--ease); }
-.hd.stuck::before { opacity: 1; -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); } /* 模糊只在变成玻璃时才算 */
+.hd.stuck::before { opacity: 1; -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); } /* 模糊只在变成玻璃时才算 */
 .hd h1 { margin: 0; font: 700 17px var(--sans); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd .btn.icon.primary { background: var(--cta); color: var(--on-accent); box-shadow: 0 10px 24px -12px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 .hd .btn.icon { width: 42px; min-height: 42px; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line); }
@@ -226,9 +226,10 @@ body.bare .eco-top { display: none; }
 /* 有出框的卡：头会冒出卡的上缘，上面多留一点空 */
 .grid:has(.has-pop) { row-gap: 24px; padding-top: 12px; }
 /* 进收藏时卡一张接一张浮上来（返回时不浮） */
-/* 换页动画播的时候（#app.nav），卡上一直在转的光、扫光、彩箔先停，滑完再继续 */
-#app.nav .cv-ring, #app.nav .cv-glow, #app.nav .cv-sheen { animation-play-state: paused; }
-#app.nav .cv-foil i::before { animation-play-state: paused; }
+/* 换页动画（#app.nav）或打开底部面板（body.sheet-open）时，底下的卡面循环动画先停，防止 Safari 在毛玻璃后面 60fps 重算模糊 */
+#app.nav .cv-ring, #app.nav .cv-glow, #app.nav .cv-sheen, #app.nav .cv-foil i::before, #app.nav .cv-pop-fx i::before,
+body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, body.sheet-open .cv-foil i::before, body.sheet-open .cv-pop-fx i::before { animation-play-state: paused; }
+.grid > .mini { contain: layout style; }
 .rise { animation: rise 0.7s var(--ease) backwards; animation-delay: calc(var(--d, 0) * 45ms + 60ms); }
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.96); } }
 
@@ -484,7 +485,7 @@ body.bare .eco-top { display: none; }
 .cv.r-sec .cv-burst { background: radial-gradient(circle, color-mix(in srgb, var(--shine) 90%, transparent), color-mix(in srgb, var(--gold) 60%, transparent) 24%, color-mix(in srgb, var(--r-ur) 40%, transparent) 40%, transparent 66%); }
 
 /* 不在画面里就暂停 */
-.cv.is-off .cv-ring, .cv.is-off .cv-glow, .cv.is-off .cv-foil i::before, .cv.is-off .cv-sheen { animation-play-state: paused; }
+.cv.is-off .cv-ring, .cv.is-off .cv-glow, .cv.is-off .cv-foil i::before, .cv.is-off .cv-pop-fx i::before, .cv.is-off .cv-sheen { animation-play-state: paused; }
 
 /* ── 卡面的版式 ──
    边距一律 4.5cqw；上排两颗一样高（7.4cqw）、在同一条中线上；下面一块从下往上排，每块之间 1.8cqw。
@@ -492,17 +493,17 @@ body.bare .eco-top { display: none; }
 .cv-move { position: absolute; inset: calc(-1 * var(--bw)); z-index: 0; isolation: isolate; transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 2.4cqw), calc((0.5 - var(--my, 0.5)) * 2.4cqw), 0); }
 .cv.is-spatial .cv-move { transform: none; } /* 空间场景开启时由各图层按深度独立位移，不再整块平移 */
 .cv-art { position: absolute; inset: 0; }
-.cv-bg, .cv-sp { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; will-change: transform;
+.cv-bg, .cv-sp { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
   transform: translate3d(calc(var(--tx, 0%) + var(--spx, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--ty, 0%) + var(--spy, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), 0) scale(var(--sc, 1));
   filter: var(--bl, none); } /* 背景与空间景深图层：铺满卡面，叠合位置/缩放与空间视差 */
+.cv.is-spatial .cv-bg, .cv.is-spatial .cv-sp { will-change: transform; }
 .cv-art:has(.cv-bg) .cv-ph, .cv-art:has(.cv-sp:not([hidden])) .cv-ph { display: none; }
 .cv-sign { position: absolute; z-index: 1; height: auto; transform-origin: 50% 50%; pointer-events: none; } /* 烫金签名：压在立绘和字底的暗色上面、字（2）下面 */
 /* 立绘的位置、大小由 card_view 的 applyFit 算（left / top / width，以整张卡为准），高照比例 */
 .cv-img { position: absolute; height: auto; max-width: none; animation: fade 0.5s var(--out) backwards; }
 .cv.is-spatial .cv-img { will-change: transform;
   transform: translate3d(calc(var(--spx, 0) * var(--art-dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--spy, 0) * var(--art-dz, 0) * var(--sp-max, 3.4cqw)), 0); }
-.cv.is-spatial .cv-art .cv-img { filter: var(--art-bl, none); }
-.cv.is-spatial .cv-pop > img { filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.15)) var(--art-bl, ); }
+.cv.is-spatial .cv-art .cv-img, .cv.is-spatial .cv-pop > img { filter: var(--art-bl, none); }
 .cv-img.now { animation: none; } /* 以前就解过、当场放进去的立绘不再淡入（不然换页、飞卡的时候图像是不见了又出来） */
 @keyframes fade { from { opacity: 0; } }
 /* 没有立绘：名字的第一个字，稀有度颜色由上往下淡，后面一圈光 */
@@ -513,7 +514,6 @@ body.bare .eco-top { display: none; }
 .cv-popwrap { z-index: 4; pointer-events: none; } /* 压在装饰线（3）上面、上排两颗（5）下面 */
 .cv-pop { position: absolute; inset: var(--bw); clip-path: inset(-30% -3% calc(100% - 5cqw) -3%); }
 .cv-pop img { position: absolute; }
-.cv-pop img { filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.15)); }
 /* 出框那截的镀膜：和人物一样大的一层，人物这张图当遮罩；彩箔、反光照卡面里的算法（跟着 --mx --my --lit 动） */
 /*   卡面里的彩箔外层有透明度、里面的混色只和透明的底混，等于直接叠一层淡色；这层以前用 color-dodge 和人物混，浅色头发会被冲成白的、看不出来（作者：我的卡没生效），改成和卡面一样直接叠 */
 .cv-pop-fx { position: absolute; overflow: hidden; pointer-events: none; animation: none; mix-blend-mode: overlay;
@@ -840,7 +840,7 @@ body.sheet-open { overflow: hidden; }
 .sheet-wrap::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--shade) 62%, transparent); opacity: 0; transition: opacity 0.42s var(--ease); }
 .sheet-wrap.on::before { opacity: 1; transition-duration: 0.6s; }
 /* 面板：玻璃，打开 0.6 秒（前快后慢、慢慢停），收起 0.42 秒先慢后快滑出 */
-.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; max-height: 90vh; margin: 0 auto; display: flex; flex-direction: column; border-radius: 30px 30px 0 0; background: color-mix(in srgb, var(--bg2) 90%, transparent); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line), 0 -20px 60px -20px var(--shadow); transform: translate3d(0, 104%, 0); transition: transform 0.6s var(--ease); will-change: transform; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; max-height: 90vh; margin: 0 auto; display: flex; flex-direction: column; border-radius: 30px 30px 0 0; background: color-mix(in srgb, var(--bg2) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line), 0 -20px 60px -20px var(--shadow); transform: translate3d(0, 104%, 0); transition: transform 0.6s var(--ease); will-change: transform; }
 .sheet-wrap.on .sheet { transform: none; }
 .sheet-wrap.off .sheet { transition: transform 0.42s var(--ease-in); }
 /* 面板里的东西一段一段浮上来 */

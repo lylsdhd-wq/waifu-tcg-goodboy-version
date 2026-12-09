@@ -854,6 +854,8 @@ CF.view = (() => {
     // ── 空间场景（Spatial Scene）的陀螺仪 / 触摸 / 鼠标视差状态（只在开启 spatial 的卡页运行）──
     let spx = 0, spy = 0, svx = 0, svy = 0, gx = 0, gy = 0, hx = 0, hy = 0;
     let gyroActive = false, baseB = null, baseG = null, seen = false;
+    const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv");
+    let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "";
     const rad = (d) => (d * Math.PI) / 180;
     const paint = () => {
       if (hold.isConnected) seen = true;
@@ -866,19 +868,19 @@ CF.view = (() => {
       const facing = Math.cos(rad(ry)) * Math.cos(rad(rx));
       f.style.visibility = facing >= 0 ? "visible" : "hidden";
       r.style.visibility = facing >= 0 ? "hidden" : "visible";
-      // 反光、彩箔跟着角度走（以正面看到的方向算）
-      const c = f.querySelector(".cv");
-      if (c) {
+      // 反光、彩箔跟着角度走（仅在数值变化时写 CSS 变量，减少 Safari 样式重算）
+      if (cvEl) {
         const spMag = spatial ? Math.min(1, Math.hypot(spx, spy)) : 0;
-        const mx = micro ? 0.5 + spx * 0.36 : 0.5 + Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9));
-        const my = micro ? 0.5 + spy * 0.36 : 0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(rx)) * 0.9));
-        const effLit = Math.max(lit, micro ? spMag * 0.42 : 0);
-        c.style.setProperty("--mx", mx.toFixed(3));
-        c.style.setProperty("--my", my.toFixed(3));
-        c.style.setProperty("--lit", effLit.toFixed(3));
+        const mx = (micro ? 0.5 + spx * 0.36 : 0.5 + Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
+        const my = (micro ? 0.5 + spy * 0.36 : 0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(rx)) * 0.9))).toFixed(3);
+        const effLit = Math.max(lit, micro ? spMag * 0.42 : 0).toFixed(3);
+        if (mx !== pMx) (cvEl.style.setProperty("--mx", mx), (pMx = mx));
+        if (my !== pMy) (cvEl.style.setProperty("--my", my), (pMy = my));
+        if (effLit !== pLit) (cvEl.style.setProperty("--lit", effLit), (pLit = effLit));
         if (spatial) {
-          c.style.setProperty("--spx", spx.toFixed(4));
-          c.style.setProperty("--spy", spy.toFixed(4));
+          const sx = spx.toFixed(4), sy = spy.toFixed(4);
+          if (sx !== pSpx) (cvEl.style.setProperty("--spx", sx), (pSpx = sx));
+          if (sy !== pSpy) (cvEl.style.setProperty("--spy", sy), (pSpy = sy));
         }
       }
     };
@@ -988,13 +990,13 @@ CF.view = (() => {
     };
     hold.addEventListener("pointerdown", (e) => {
       if (e.button > 0) return;
-      touch = { x: e.clientX, y: e.clientY, ay: ty, ax: tx, t: performance.now(), moved: false };
+      touch = { x: e.clientX, y: e.clientY, ay: ty, ax: tx, t: performance.now(), moved: false, w: hold.offsetWidth || 300 };
       kick();
     });
     hold.addEventListener("pointermove", (e) => {
       if (!touch) {
         // 桌面端鼠标悬停备选方案：轻扫卡面即可体验空间纵深
-        if (spatial && !still && e.pointerType === "mouse") {
+        if (useGyro && !still && e.pointerType === "mouse") {
           const rect = hold.getBoundingClientRect();
           if (rect.width && rect.height) {
             hx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width - 0.5) * 1.8));
@@ -1004,7 +1006,7 @@ CF.view = (() => {
         }
         return;
       }
-      const w = hold.getBoundingClientRect().width || 1;
+      const w = touch.w;
       const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
       if (Math.hypot(dx, dy) > 8) touch.moved = true;
       ty = touch.ay + (dx / w) * 180;
