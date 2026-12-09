@@ -653,7 +653,8 @@ body.bare .eco-top { display: none; }
 /* 装进评级盒的面板 */
 .slab-pv { display: grid; place-items: center; margin: 4px 0 14px; }
 .slab-pv .slab { width: 150px; }
-.sheet-h { margin: 2px 0 12px; font: 900 22px var(--sans); }
+.sheet-h { margin: 2px 0 16px; font: 900 22px var(--sans); }
+.sheet-body .btn.wide + .grid { margin-top: 16px; }
 .cells .cell input.v { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; text-align: right; font: 600 16px var(--sans); color: var(--text); }
 .cells .re { flex: none; display: grid; place-items: center; width: 34px; min-height: 34px; padding: 0; border-radius: 50%; }
 .slab-out { width: 100%; margin-top: 8px; }
