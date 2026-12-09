@@ -20,6 +20,7 @@ CF.view = (() => {
     { k: "prism", n: "棱镜拉丝" },
     { k: "cross", n: "星格十字" },
     { k: "cosmos", n: "宇宙星尘" },
+    { k: "cosmos-lite", n: "宇宙星尘·轻" },
     { k: "cracked", n: "碎冰晶面" },
     { k: "sunburst", n: "放射星芒" },
     { k: "hex", n: "蜂巢晶格" },
