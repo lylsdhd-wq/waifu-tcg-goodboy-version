@@ -1,0 +1,87 @@
+/* 主题：六套，只换变量（版面不动）。<html data-theme="…">，设置里选，存在 localStorage 的 cf.theme；
+   index.html 开头的小脚本在第一格就套上，不会先闪一下别的颜色。
+   卡本身是实物，卡面上的颜色（--ink、--face、稀有度色）不跟主题换。
+   每套要有：底色 --bg --bg2 --card --line、字 --text --muted --faint、强调 --accent --accent2、
+   按钮上的字 --on-accent、主要按钮 --cta、标题字的渐层 --brand、玻璃 --glass --glass-hi、影子 --shadow、
+   背景三团光 --blob1..3、遮罩 --shade、浏览器顶栏的颜色 --chrome（给 meta theme-color）。 */
+
+/* 1. 夜樱 · SAKURA NIGHT：深邃黑醋栗墨紫 + 霞粉玫瑰 + 雾紫 */
+:root, [data-theme="sakura"] {
+  --bg: #0e0914; --bg2: #171022; --card: #201630; --line: rgba(242, 224, 255, 0.11); --line2: rgba(242, 224, 255, 0.22);
+  --text: #f7f1fc; --muted: #b5a3ca; --faint: #77668e;
+  --accent: #f48fb1; --accent2: #b794f6; --on-accent: #240815;
+  --hot: rgba(244, 143, 177, 0.18); --hot-line: rgba(244, 143, 177, 0.45);
+  --blob1: #e0528c; --blob2: #6d4aff; --blob3: #d97a96;
+  --brand: linear-gradient(100deg, #ffe0ec, #f48fb1 38%, #c4a3ff 78%, #f0e4ff);
+  --cta: linear-gradient(125deg, #f48fb1, #b794f6);
+  --glass: rgba(30, 20, 46, 0.64); --glass-hi: rgba(255, 240, 255, 0.14); --shadow: rgba(4, 2, 10, 0.62);
+  --shade: #06030a; --warn-bg: rgba(255, 179, 122, 0.11); --chrome: #0e0914; color-scheme: dark;
+}
+
+/* 2. 液态铬 · LIQUID CHROME：深曜石冷黑 + 钛银拉丝 + 冰铂青 */
+[data-theme="chrome"] {
+  --bg: #080a0f; --bg2: #11151d; --card: #181e29; --line: rgba(214, 228, 255, 0.11); --line2: rgba(214, 228, 255, 0.24);
+  --text: #f0f4fa; --muted: #98a4b8; --faint: #606b7f;
+  --accent: #8ad8ff; --accent2: #c5d4eb; --on-accent: #070b12;
+  --hot: rgba(138, 216, 255, 0.15); --hot-line: rgba(138, 216, 255, 0.45);
+  --blob1: #3b82f6; --blob2: #94a3b8; --blob3: #38bdf8;
+  --brand: linear-gradient(100deg, #8896ad, #ffffff 28%, #b9c8dc 52%, #ffffff 74%, #8896ad);
+  --cta: linear-gradient(125deg, #eef3fa, #b8c6db 42%, #ffffff 68%, #9fb3cf);
+  --glass: rgba(22, 27, 37, 0.62); --glass-hi: rgba(235, 244, 255, 0.18); --shadow: rgba(0, 3, 10, 0.68);
+  --shade: #030508; --warn-bg: rgba(255, 179, 122, 0.11); --chrome: #080a0f; color-scheme: dark;
+}
+
+/* 3. 酸性 · ACID STUDIO：碳黑机能 + 电压青柠 + 冷青 */
+[data-theme="acid"] {
+  --bg: #070809; --bg2: #0f1213; --card: #161b1c; --line: rgba(200, 255, 90, 0.11); --line2: rgba(200, 255, 90, 0.24);
+  --text: #f3f7ee; --muted: #94a096; --faint: #5b665d;
+  --accent: #c8ff2e; --accent2: #38f2c2; --on-accent: #070a04; --gold: #d9ff70;
+  --hot: rgba(200, 255, 46, 0.13); --hot-line: rgba(200, 255, 46, 0.45);
+  --blob1: #9eff1f; --blob2: #00d4aa; --blob3: #38bdf8;
+  --brand: linear-gradient(100deg, #d8ff66, #c8ff2e 45%, #38f2c2 90%);
+  --cta: linear-gradient(125deg, #c8ff2e, #48f5c4);
+  --glass: rgba(20, 25, 26, 0.64); --glass-hi: rgba(216, 255, 130, 0.14); --shadow: rgba(0, 0, 0, 0.68);
+  --shade: #020303; --warn-bg: rgba(255, 179, 122, 0.11); --chrome: #070809; color-scheme: dark;
+}
+
+/* 4. 黑金 · NOIR GOLD：纯黑曜石 + 珠宝香槟金 */
+[data-theme="noir"] {
+  --bg: #09090b; --bg2: #121114; --card: #1b1917; --line: rgba(242, 214, 158, 0.12); --line2: rgba(242, 214, 158, 0.26);
+  --text: #f6f0e4; --muted: #b0a38e; --faint: #706555;
+  --accent: #e6c17a; --accent2: #f5deb3; --on-accent: #181206;
+  --hot: rgba(230, 193, 122, 0.15); --hot-line: rgba(230, 193, 122, 0.46);
+  --blob1: #c4933f; --blob2: #4c3514; --blob3: #e6c17a;
+  --brand: linear-gradient(100deg, #9a6d24, #f7e2a8 32%, #d4a349 56%, #fff1c9 78%, #b98630);
+  --cta: linear-gradient(125deg, #c6953e, #f7e3ab 50%, #d8a94e);
+  --glass: rgba(26, 23, 20, 0.66); --glass-hi: rgba(255, 236, 194, 0.15); --shadow: rgba(0, 0, 0, 0.7);
+  --shade: #040303; --warn-bg: rgba(255, 179, 122, 0.11); --chrome: #09090b; color-scheme: dark;
+}
+
+/* 5. 奶霜 · CREAM：暖瓷燕麦拿铁 + 陶土玫瑰 + 浓缩咖棕字 */
+[data-theme="cream"] {
+  --bg: #f6f1eb; --bg2: #ece4da; --card: #ffffff; --line: rgba(66, 42, 32, 0.1); --line2: rgba(66, 42, 32, 0.18);
+  --text: #241916; --muted: #76615a; --faint: #a8958e;
+  --accent: #d95b72; --accent2: #e58a62; --on-accent: #ffffff; --gold: #b87b14; --warn: #c45b1a;
+  --hot: rgba(217, 91, 114, 0.12); --hot-line: rgba(217, 91, 114, 0.38);
+  --blob1: #f5b4c0; --blob2: #f7cda6; --blob3: #d8c2f0;
+  --brand: linear-gradient(100deg, #c94b63, #e58a62 55%, #b8425a);
+  --cta: linear-gradient(125deg, #d95b72, #e58a62);
+  --glass: rgba(255, 253, 250, 0.74); --glass-hi: rgba(255, 255, 255, 0.96); --shadow: rgba(90, 50, 35, 0.14);
+  --shade: #241916; --warn-bg: rgba(196, 91, 26, 0.1); --chrome: #f6f1eb; color-scheme: light;
+}
+
+/* 6. 冰川 · GLACIER：北欧冰雾灰蓝 + 钴蓝极光 + 深海靛蓝字 */
+[data-theme="glacier"] {
+  --bg: #edf2f8; --bg2: #e1e9f4; --card: #ffffff; --line: rgba(18, 38, 78, 0.1); --line2: rgba(18, 38, 78, 0.18);
+  --text: #101c33; --muted: #566682; --faint: #8f9eb8;
+  --accent: #2f6bff; --accent2: #7c6cff; --on-accent: #ffffff; --gold: #ad7b14; --warn: #bd5e16;
+  --hot: rgba(47, 107, 255, 0.11); --hot-line: rgba(47, 107, 255, 0.36);
+  --blob1: #93c0ff; --blob2: #c9baff; --blob3: #9be8ff;
+  --brand: linear-gradient(100deg, #255ce6, #5c8dff 48%, #7c6cff 88%);
+  --cta: linear-gradient(125deg, #2f6bff, #7c6cff);
+  --glass: rgba(255, 255, 255, 0.74); --glass-hi: rgba(255, 255, 255, 0.98); --shadow: rgba(20, 48, 108, 0.15);
+  --shade: #101c33; --warn-bg: rgba(189, 94, 22, 0.1); --chrome: #edf2f8; color-scheme: light;
+}
+
+/* 亮色主题：背景光柔和通透 */
+[data-theme="cream"] .bg-glow i, [data-theme="glacier"] .bg-glow i { opacity: 0.45; }

@@ -1,0 +1,2837 @@
+// 画面：收藏 → 抽卡（原作 / 原创）→ 原作资料核对 → 生成 → 卡（点卡翻面看卡背，「⋯」里打开档案那一页）→ 编辑 / 改写 / 立绘 / 导出；设置。
+//   用一个很小的页面堆栈（push / back），手机的返回手势用 history 接上。
+(() => {
+  const { el, store, str, clone } = CF.util;
+  const icon = CF.icon;
+  const $app = document.getElementById("app");
+  const stack = [];
+  let TABS = []; // 收藏、设置（函数宣告完才填）
+
+  // 稀有度小牌（SEC、SR……）的字上下置中：字体自带的上下空白不一样多，大写字母会偏上或偏下。
+  //   量一次这个字体的上下空白（fontBoundingBox）和大写字母实际的高度，算出要在下面（或上面）垫多少，写进 --cap-b / --cap-t；
+  //   字体载好、换了以后再量（作者说了好多次没对齐，靠 text-box 在 iPhone 上还是偏）
+  function capFix() {
+    const fam = getComputedStyle(document.documentElement).getPropertyValue("--sans").trim() || "sans-serif";
+    const g = document.createElement("canvas").getContext("2d");
+    g.font = `800 100px ${fam}`;
+    const m = g.measureText("SECNURLP");
+    if (!m.fontBoundingBoxAscent) return;
+    const fix = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent)) / 100;
+    document.documentElement.style.setProperty("--cap-b", Math.max(0, fix).toFixed(3));
+    document.documentElement.style.setProperty("--cap-t", Math.max(0, -fix).toFixed(3));
+  }
+  capFix();
+  document.fonts?.ready.then(capFix);
+  document.fonts?.addEventListener?.("loadingdone", capFix);
+
+  // ── 小工具 ──
+  function toast(msg) {
+    const t = el("div", "toast", msg);
+    document.body.append(t);
+    requestAnimationFrame(() => t.classList.add("on"));
+    setTimeout(() => (t.classList.remove("on"), setTimeout(() => t.remove(), 300)), 2400);
+  }
+  const btn = (label, ic, cls, on) => {
+    const b = el("button", "btn" + (cls ? " " + cls : ""));
+    b.type = "button";
+    if (ic) b.append(icon(ic));
+    if (label) b.append(el("span", null, label));
+    if (on) b.addEventListener("click", on);
+    return b;
+  };
+  // 按下回弹：iPhone 上 :active 不可靠，按下时加 .is-pressed，放开后留 120 毫秒
+  document.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("button, .tap");
+    if (!b) return;
+    // 手指按的地方亮一下（.btn::after 读 --px --py）；Android 轻震一下（iPhone 的 Safari 不给网页震）
+    const r = b.getBoundingClientRect();
+    b.style.setProperty("--px", `${e.clientX - r.left}px`);
+    b.style.setProperty("--py", `${e.clientY - r.top}px`);
+    b.classList.add("is-pressed");
+    navigator.vibrate?.(6);
+    const t0 = performance.now();
+    const up = () => {
+      setTimeout(() => b.classList.remove("is-pressed"), Math.max(0, 120 - (performance.now() - t0)));
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+    };
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+  });
+  const field = (label, input) => {
+    const f = el("label", "fld");
+    f.append(el("span", null, label), input);
+    return f;
+  };
+  const input = (value = "", ph = "") => Object.assign(el("input"), { value, placeholder: ph });
+  const area = (value = "", ph = "", rows = 3) => {
+    const t = Object.assign(el("textarea"), { value, placeholder: ph, rows });
+    const fit = () => ((t.style.height = "auto"), (t.style.height = t.scrollHeight + 2 + "px"));
+    t.addEventListener("input", fit);
+    requestAnimationFrame(fit);
+    return t;
+  };
+
+  // 生成中的遮罩：步骤、已收到的字数、模型正在写的最后几行（看得出它在干什么）、可以取消
+  //   一次请求失败重来时字数会归零，标「第 2 次」；往上捲就停在那里看，捲回底下才继续跟着最新的字
+  function busy(title) {
+    // 看得到它在干什么（作者：光转圈想急死我吗）：步骤、秒数、字数；搜了哪些词、找到几个网页；
+    //   还没开始写正文时显示它的思考摘要，开始写了就显示正文的最后一段；补齐、改稿时可以打开已经写好的卡先看
+    const ctl = new AbortController();
+    const o = el("div", "busy");
+    const box = el("div", "busy-box");
+    const step = el("b", null, title);
+    const n = el("small", null, "");
+    const what = el("small", "busy-what", "");
+    const tail = el("pre", "busy-tail");
+    let len = 0, tries = 1, pending = "", raf = 0, stick = true, thinking = "", latest = null, peek = null;
+    tail.addEventListener("scroll", () => (stick = tail.scrollTop + tail.clientHeight >= tail.scrollHeight - 8), { passive: true });
+    const t0 = Date.now();
+    const tick = setInterval(() => (n.textContent = `${Math.round((Date.now() - t0) / 1000)} 秒${len ? ` · ${len} 字` : thinking ? " · 在想" : ""}${tries > 1 ? ` · 第 ${tries} 次` : ""}`), 500);
+    const paint = () => {
+      raf = 0;
+      const show = pending || thinking;
+      tail.textContent = show;
+      tail.classList.toggle("on", !!show);
+      tail.classList.toggle("think", !pending && !!thinking);
+      if (stick) tail.scrollTop = tail.scrollHeight;
+    };
+    // 已经写好的卡：一层盖在上面，照档案的样子排，可以捲；收起回到转圈
+    const look = btn("看看写好的", "book", "ghost", () => {
+      if (!latest) return;
+      peek = el("div", "busy-peek");
+      const bar = el("div", "busy-peek-bar");
+      bar.append(el("b", null, latest.name || "写好的部分"), btn("收起", null, "ghost", () => (peek.remove(), (peek = null))));
+      peek.append(bar, CF.view.back(latest));
+      o.append(peek);
+    });
+    look.hidden = true;
+    const acts = el("div", "busy-acts");
+    acts.append(look, btn("取消", null, "ghost", () => ctl.abort()));
+    box.append(el("span", "spin"), step, n, what, tail, acts);
+    o.append(box);
+    document.body.append(o);
+    requestAnimationFrame(() => o.classList.add("on"));
+    return {
+      signal: ctl.signal,
+      step: (s) => {
+        step.textContent = s;
+        (len = 0), (tries = 1), (pending = ""), (thinking = ""), (stick = true);
+        raf ||= requestAnimationFrame(paint);
+      },
+      text: (t) => {
+        if (t.length < len) tries++;
+        len = t.length;
+        pending = t.slice(-6000);
+        raf ||= requestAnimationFrame(paint);
+      },
+      think: (t) => {
+        thinking = t.slice(-6000);
+        raf ||= requestAnimationFrame(paint);
+      },
+      search: ({ queries = [], sources = [] }) => {
+        what.textContent = [queries.length ? `搜索：${queries.slice(-3).join("、")}` : "在搜索", sources.length ? `找到 ${sources.length} 个网页` : ""].filter(Boolean).join(" · ");
+      },
+      retry: (msg) => (what.textContent = `出错了，重来：${String(msg).slice(0, 60)}`),
+      card: (c) => {
+        latest = c;
+        look.hidden = false;
+        if (peek) {
+          peek.querySelector(".cb")?.replaceWith(CF.view.back(c));
+          peek.querySelector(".busy-peek-bar b").textContent = c.name || "写好的部分";
+        }
+      },
+      done() {
+        clearInterval(tick);
+        cancelAnimationFrame(raf);
+        o.classList.remove("on");
+        setTimeout(() => o.remove(), 250);
+      },
+    };
+  }
+  // 生成时要传下去的回馈（busy 的各个口）
+  const hooks = (b) => ({ signal: b.signal, onText: b.text, onStep: b.step, onThought: b.think, onSearch: b.search, onRetry: b.retry, onCard: b.card });
+
+  // ── 页面堆栈 ──
+  // 每一层离开时捲到哪里，回来时照原样
+  const scrolls = [];
+  function show(view, { replace = false, from = null } = {}) {
+    scrolls[stack.length - 1] = cur ? cur.scrollTop : 0;
+    if (replace) stack.pop();
+    stack.push(view);
+    if (!replace) history.pushState({ d: stack.length }, "");
+    render(replace ? 0 : 1, { from });
+  }
+  function back() {
+    if (stack.length > 1) history.back();
+  }
+  addEventListener("popstate", () => {
+    if (sheets.length) return dropSheet(); // 开着面板时，返回先收面板
+    // iPhone 从边缘滑回去：Safari 自己已经播过滑回的动画，这里不再播第二次，只换回上一页、照原样捲好
+    if (stack.length > 1) (stack.pop(), render(-1, { still: swiped() }));
+  });
+  // 边缘滑动：手指从左右边缘 28px 内按下、横着滑开，1.5 秒内的返回算是手势
+  let edge = null, swipeAt = 0;
+  addEventListener("touchstart", (e) => {
+    const x = e.touches[0].clientX;
+    edge = x < 28 || x > innerWidth - 28 ? { x, t: performance.now() } : null;
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (edge && Math.abs(e.touches[0].clientX - edge.x) > 12) (swipeAt = performance.now()), (edge = null);
+  }, { passive: true });
+  const swiped = () => performance.now() - swipeAt < 1500 && ((swipeAt = 0), true);
+
+  // ── 底部面板：从下面滑上来，点外面、按返回收起；可以叠一层（选项 → 身份） ──
+  const sheets = [];
+  function openSheet(build, { onClose } = {}) {
+    const o = el("div", "sheet-wrap");
+    const panel = el("div", "sheet");
+    // 顶上一条：中间的小横条、右边「完成」，不跟着里面捲（作者：面板很长时很难回上一层）
+    const head = el("div", "sheet-head");
+    const grab = el("button", "grab");
+    grab.type = "button";
+    grab.setAttribute("aria-label", "收起");
+    grab.onclick = () => history.back();
+    head.append(grab, btn("完成", null, "sm done", () => history.back()));
+    const body = el("div", "sheet-body");
+    panel.append(head, body);
+    // 往下拖就收起：拖顶上那一条，或里面已经捲到最上面时往下拖；拖超过 90px（或甩得快）就收，不然弹回去
+    let y0 = 0, t0 = 0, dy = 0, fromHead = false, dragging = false, noDrag = false;
+    panel.addEventListener("touchstart", (e) => {
+      noDrag = !!e.target.closest?.(".no-drag"); // 在滑动条上按下的不算拖面板
+      y0 = e.touches[0].clientY;
+      t0 = performance.now();
+      dy = 0;
+      fromHead = head.contains(e.target);
+      dragging = false;
+    }, { passive: true });
+    panel.addEventListener("touchmove", (e) => {
+      if (noDrag) return;
+      dy = e.touches[0].clientY - y0;
+      if (!dragging && dy > 6 && (fromHead || body.scrollTop <= 0)) dragging = true;
+      if (!dragging) return;
+      e.preventDefault();
+      panel.style.transition = "none";
+      panel.style.transform = `translate3d(0, ${Math.max(0, dy)}px, 0)`;
+    }, { passive: false });
+    panel.addEventListener("touchend", () => {
+      if (!dragging) return;
+      dragging = false;
+      panel.style.transition = "";
+      const fast = dy / Math.max(1, performance.now() - t0) > 0.6;
+      if (dy > 90 || (fast && dy > 30)) {
+        panel.style.transform = "translate3d(0, 104%, 0)";
+        history.back();
+      } else panel.style.transform = "";
+    });
+    o.append(panel);
+    o.addEventListener("click", (e) => e.target === o && history.back());
+    const s = { o, body, onClose, close: () => history.back() };
+    build(body, s);
+    document.body.append(o);
+    document.body.classList.add("sheet-open");
+    requestAnimationFrame(() => requestAnimationFrame(() => o.classList.add("on")));
+    sheets.push(s);
+    history.pushState({ sheet: sheets.length }, "");
+    return s;
+  }
+  function dropSheet() {
+    const s = sheets.pop();
+    s.o.classList.remove("on");
+    s.o.classList.add("off");
+    setTimeout(() => s.o.remove(), 460); // 收起 0.42 秒，滑完才拿掉
+    if (!sheets.length) document.body.classList.remove("sheet-open");
+    s.onClose?.();
+  }
+  // ── 换页 ──
+  //   推进来（dir 1）：新的一页从右边滑进来（0.62 秒），旧的往左退三成、变暗；返回（dir -1）：上面那页滑出去（0.52 秒），底下那页从左边回来。
+  //   从收藏点一张卡（from 是那张小卡）：卡从格子里放大飞到大卡的位置，返回时飞回去。
+  //   旧的那页先钉在原地（fixed、照它捲到的位置），新的照常排；动作只动 transform / opacity。减少动态效果时直接换。
+  let cur = null, zoomId = null, navDir = 0; // navDir：这一次是推进来、返回还是原地重画（收藏页只有不是返回时才让卡一张张浮上来）
+  const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+  // 动画先停在第一格，等新的一页排好、画出来（两格以后）才开始播：不然搭页面那一下会吃掉动画的前几格，一开始就跳
+  let pending = [], navN = 0;
+  // 推进新的一页时，旧的那页不丢：返回时直接拿回来用，不重新搭（重新搭的话小卡要重新放立绘，会闪一下、也比较卡）。
+  //   收藏改过（CF.rev 变了）就不用，重新搭
+  const kept = [];
+  const anim = (node, kf, ms, extra = {}) => {
+    const a = node.animate(kf, { duration: ms, easing: EASE, fill: "both", ...extra });
+    a.pause();
+    pending.push(a);
+    return a.finished.catch(() => {});
+  };
+  const go = () => {
+    const list = pending;
+    pending = [];
+    requestAnimationFrame(() => requestAnimationFrame(() => list.forEach((a) => a.play())));
+    // 换页动画播的时候，卡上一直在转的光、扫光先停（不然两页叠着动、每张小卡的特效也在算，手机上一顿一顿）
+    if (list.length) {
+      $app.classList.add("nav");
+      const n = ++navN;
+      Promise.all(list.map((a) => a.finished.catch(() => {}))).then(() => n === navN && $app.classList.remove("nav"));
+    }
+  };
+  function render(dir = 0, { from = null, still = false, swap = false } = {}) {
+    const v = stack.at(-1);
+    navDir = dir;
+    // 底栏：只在分页（收藏、设置）出现；亮着的是现在这一个，底色滑过去
+    const ti = stack.length === 1 ? TABS.indexOf(v) : -1;
+    dock.classList.toggle("away", ti < 0);
+    if (ti >= 0) {
+      dock.style.setProperty("--t", ti);
+      dock.querySelectorAll(".tab").forEach((b, i) => b.classList.toggle("on", i === ti));
+    }
+    const k = dir < 0 && kept[stack.length - 1];
+    kept.length = stack.length - 1;
+    let page;
+    if (k && k.rev === CF.rev && k.view === v) page = k.page;
+    else {
+      page = el("div", "page" + (v === home ? " solo" : ""));
+      page.append(v());
+      if (page.querySelector(".flip, .grid")) page.classList.add("solo"); // 卡页、系列页也透出背景的光
+    }
+    page.classList.remove("leaving", "coming", "under");
+    page.style.zIndex = "";
+    const old = cur;
+    cur = page;
+    if (old && dir > 0) kept[stack.length - 2] = { page: old, view: stack.at(-2), rev: CF.rev };
+    // 每一页自己是一个能捲的框（整个视窗不捲），两页叠着动，各自记得捲到哪里
+    const to = dir < 0 ? scrolls[stack.length - 1] || 0 : 0;
+    if (!old || (!dir && !swap) || still || reduce()) {
+      $app.replaceChildren(page);
+      page.scrollTop = to;
+      return stuck();
+    }
+    old.classList.add("leaving");
+    $app.append(page);
+    page.scrollTop = to;
+    stuck();
+    // 动完：拿掉旧的；新的这页如果已经又被换走（连按返回），就不去动它
+    const done = () => {
+      old.getAnimations().forEach((a) => a.cancel()); // 留着的旧页下次还要用，不能带着动画停在退出去的位置
+      old.style.zIndex = "";
+      old.remove();
+      if (page !== cur) return;
+      page.getAnimations().forEach((a) => a.cancel());
+      page.classList.remove("coming", "under");
+    };
+    // 切分页：原地淡入淡出（0.22 秒），不滑
+    if (swap) {
+      anim(old, [{ opacity: 1 }, { opacity: 0 }], 160, { easing: "linear" });
+      anim(page, [{ opacity: 0 }, { opacity: 1 }], 220, { easing: "ease-out" }).then(done);
+      go();
+      return;
+    }
+    const heroOf = (p) => p.querySelector(".tilt");
+    const cardIn = (p, id) => id && p.querySelector(`.grid [data-id="${CSS.escape(id)}"]`);
+    // 卡页和收藏页一样是透明的（透出背景的光）；放大、缩回的时候只有卡在飞，其他的东西淡进淡出
+    const rest = (p) => [...p.querySelectorAll(".page > div > *")].filter((x) => !x.classList.contains("flip"));
+    const fade = (nodes, a, b, ms, delay = 0) => nodes.forEach((x) => anim(x, [{ opacity: a }, { opacity: b }], ms, { easing: "linear", delay }));
+    if (dir > 0 && from && heroOf(page)) {
+      // 放大：卡从格子飞到大卡（FLIP）；收藏页缩小一点、淡掉；卡页其他的东西随后淡进来
+      zoomId = from.dataset.id;
+      page.classList.add("coming");
+      const hero = heroOf(page), a = from.getBoundingClientRect(), b = hero.getBoundingClientRect();
+      const s = a.width / b.width;
+      from.style.opacity = 0;
+      fade(rest(page), 0, 1, 360, 200);
+      Promise.all([
+        anim(hero, [{ transform: `translate3d(${a.left - b.left}px, ${a.top - b.top}px, 0) scale(${s})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], 560),
+        anim(old, [{ transform: "none", opacity: 1 }, { transform: "scale(0.94)", opacity: 0 }], 560),
+      ]).then(() => (hero.getAnimations().forEach((x) => x.cancel()), done()));
+      go();
+      return;
+    }
+    if (dir < 0 && heroOf(old) && cardIn(page, zoomId)) {
+      // 缩回去：大卡飞回它在收藏里的那一格；卡页其他的东西先淡掉，收藏页从后面浮回来
+      const hero = heroOf(old), slot = cardIn(page, zoomId), a = slot.getBoundingClientRect(), b = hero.getBoundingClientRect();
+      const s = a.width / b.width;
+      old.style.zIndex = 4;
+      slot.style.opacity = 0;
+      zoomId = null;
+      fade(rest(old), 1, 0, 220);
+      Promise.all([
+        anim(hero, [{ transform: "none", transformOrigin: "0 0" }, { transform: `translate3d(${a.left - b.left}px, ${a.top - b.top}px, 0) scale(${s})`, transformOrigin: "0 0" }], 480),
+        anim(page, [{ transform: "scale(0.94)", opacity: 0 }, { transform: "none", opacity: 1 }], 480),
+      ]).then(() => ((slot.style.opacity = ""), done()));
+      go();
+      return;
+    }
+    if (dir > 0) {
+      page.classList.add("coming");
+      Promise.all([
+        anim(page, [{ transform: "translate3d(100%, 0, 0)" }, { transform: "none" }], 500), // 只动 transform：带别的属性（阴影）整段动画就不能交给显示卡
+        // 旧的那页淡到全透明：系列页、卡页是透明底，旧页只淡到一半的话会从新页后面透出来、一闪一闪（作者截图）
+        //   新页还在右边的时候（前三成时间）就淡完，两页不会叠在一起
+        anim(old, [{ transform: "none", opacity: 1 }, { transform: "translate3d(-9%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "translate3d(-30%, 0, 0)", opacity: 0 }], 500),
+      ]).then(done);
+    } else {
+      page.classList.add("under");
+      old.style.zIndex = 4;
+      Promise.all([
+        // 返回：上面那页滑出去、一路淡掉；底下那页从全透明淡回来。两页都是透明底时才不会叠在一起透出来
+        //   上面那页前三成时间就淡完，底下那页等它淡完才出来：两页不会叠在一起
+        anim(old, [{ transform: "none", opacity: 1 }, { transform: "translate3d(30%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "translate3d(100%, 0, 0)", opacity: 0 }], 420, { easing: "cubic-bezier(0.4, 0, 0.2, 1)" }),
+        anim(page, [{ transform: "translate3d(-30%, 0, 0)", opacity: 0 }, { transform: "translate3d(-21%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "none", opacity: 1 }], 420, { easing: "cubic-bezier(0.4, 0, 0.2, 1)" }),
+      ]).then(done);
+    }
+    go();
+  }
+  // 底栏：收藏｜抽｜设置。放在页面外面（页面换页时会缩放、移动，底栏写在页面里会跟着跑掉），只在收藏页出现，其他页滑下去藏起来
+  //   收藏、设置是分页：点了原地切过去（不进返回记录），再点一次同一个就捲回最上面
+  const dock = el("nav", "dock glass away");
+  const tab = (view) => {
+    if (stack.length === 1 && stack[0] === view) return cur?.scrollTo({ top: 0, behavior: "smooth" });
+    stack.length = 0;
+    kept.length = 0;
+    stack.push(view);
+    history.replaceState({ d: 1 }, "");
+    render(0, { swap: true });
+  };
+  dock.append(el("span", "ind"), btn("收藏", "grid", "tab", () => tab(home)), btn(null, "sparkle", "draw", () => show(draw)), btn("设置", "settings", "tab", () => tab(settings)));
+  dock.querySelector(".draw").setAttribute("aria-label", "抽一张");
+  document.body.append(dock);
+  // 顶栏：往下捲了才变成玻璃
+  const stuck = () => cur?.querySelector(".hd")?.classList.toggle("stuck", cur.scrollTop > 6);
+  document.addEventListener("scroll", (e) => e.target === cur && stuck(), { capture: true, passive: true });
+  requestAnimationFrame(() => paintChrome());
+  function header(title, { backBtn = true, right = [] } = {}) {
+    const h = el("header", "hd");
+    if (backBtn) h.append(btn(null, "back", "icon", back));
+    h.append(el("h1", null, title), el("span", "gap"), ...right);
+    return h;
+  }
+
+  // ── 收藏 ──
+  // 小卡是大卡原样画好、整张缩小（排在 MINI_W 宽，再用 transform 缩到格子那么宽）：字、小牌照大卡的样子排好才缩，
+  //   不会因为字太小、像素对不齐而跑位（作者：大卡的 SEC 居中了，小卡的还是没居中）
+  const MINI_W = 360;
+  // 节能模式（cf.eco，默认开；作者：卡多了 Safari 一直崩溃）：小图只放文字，不放立绘、不画特效，点开才是完整的卡；
+  //   收藏页也不在闲着时先解立绘（CF.view.warm）
+  const eco = () => store.get("cf.eco") ?? true;
+  const ecoTile = (c) => {
+    const t = el("div", "eco r-" + String(c.rarity || "").toLowerCase());
+    t.append(el("span", "eco-top", [c.rarity, CF.view.workOf(c)].filter(Boolean).join(" · "))); // 小眼睛关着就藏（body.bare）
+    t.append(el("b", "eco-name", CF.view.fullName(c)));
+    const sub = CF.view.subline(c);
+    if (sub) t.append(el("span", "eco-sub", sub));
+    if (c.slab) t.append(el("span", "eco-slab", `PSAC ${c.slab.grade}`));
+    return t;
+  };
+  // 静态小图（作者：打开完整的卡以后截一张当缩图）：iPhone 的 Safari 不能把网页截成图，就用分享图那套 canvas
+  //   把卡原样画一张小的（CF.share.thumb），存在 CF.art 的「卡的 id#thumb」；cf.thumbs 记每张的 sig（卡的内容、两颗开关、卡面、
+  //   名字字体、立绘和背景的大小）和出框多留的那截 top。卡改过、开关换过，下次打开这张卡时重画；还没打开过的照旧只放文字
+  const THUMB = (id) => id + "#thumb";
+  const thumbs = () => store.get("cf.thumbs") || {};
+  const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+  let thumbing = Promise.resolve();
+  const ensureThumb = (c, force = false) => (thumbing = thumbing.then(async () => {
+    if (!CF.share?.thumb) return;
+    if (!eco() && !force) return;
+    const spStamps = await Promise.all((c.spatial?.layers || []).map((l) => CF.art.stamp(CF.view.SP(c.id, l.id))));
+    const [a, b, g] = await Promise.all([CF.art.stamp(c.id), CF.art.stamp(CF.view.BG(c.id)), CF.art.stamp(CF.view.SIGN(c.id))]);
+    const sig = hash(JSON.stringify(["auto1", c, CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0], a, b, g, spStamps]));
+    // 手动重画的（卡页「⋯」里那一行）一直留着，自动的不盖掉；只有再按一次手动重画才换（作者要的）
+    if (!force && (thumbs()[c.id]?.manual || thumbs()[c.id]?.sig === sig)) return;
+    const r = await CF.share.thumb(c).catch(() => null);
+    if (!r || !CF.forge.get(c.id)) return;
+    await CF.art.put(THUMB(c.id), r.blob);
+    store.set("cf.thumbs", { ...thumbs(), [c.id]: { sig, top: +r.top.toFixed(4), ...(force ? { manual: true } : {}) } });
+    return true;
+  }).catch(() => false));
+  const miniOf = (c) => {
+    if (eco()) {
+      const t = ecoTile(c), th = thumbs()[c.id];
+      if (th) {
+        const im = Object.assign(el("img", "eco-img"), { alt: "", decoding: "async", loading: "lazy" });
+        const set = (u) => { if (!u) return; im.onload = () => t.classList.add("has-img"); im.src = u; };
+        const u = CF.art.peek(THUMB(c.id));
+        u !== undefined ? set(u) : CF.art.url(THUMB(c.id)).then(set);
+        t.append(im);
+      }
+      return t;
+    }
+    const v = c.slab ? CF.view.slab(c, { mini: true }) : CF.view.front(c, { mini: true }); // 装进评级盒的显示盒子
+    const inner = el("div", "mini-in");
+    inner.style.width = MINI_W + "px";
+    inner.append(v);
+    return inner;
+  };
+  // 收藏的排法（作者要的）：cf.sort = new 最新 | old 最早 | rare 稀有度 | name 名字 | own 自己排；
+  //   自己排照 cf.order（卡的 id；收成一叠的系列是 "s:" + 系列名），没排过的新卡排在最前面
+  const SORTS = [["new", "最新"], ["old", "最早"], ["rare", "稀有度"], ["name", "名字"], ["own", "自己排"]];
+  const sortKey = (x) => (x.stack ? "s:" + x.stack.name : x.card.id);
+  let arranging = false; // 正在挪位置（收藏、系列页）
+  function sortItems(items) {
+    const m = store.get("cf.sort") || "new";
+    const cs = (x) => (x.stack ? x.stack.cards : [x.card]);
+    const t = (x) => Math.max(...cs(x).map((c) => c.created || 0));
+    const r = (x) => Math.max(...cs(x).map((c) => CF.view.tierOf(c.rarity)));
+    const n = (x) => (x.stack ? x.stack.name : CF.view.fullName(x.card));
+    const o = store.get("cf.order") || [];
+    const at = (x) => o.indexOf(sortKey(x));
+    const by = {
+      new: (a, b) => t(b) - t(a),
+      old: (a, b) => t(a) - t(b),
+      rare: (a, b) => r(b) - r(a) || t(b) - t(a),
+      name: (a, b) => n(a).localeCompare(n(b), "zh-Hans-CN"),
+      own: (a, b) => (at(a) < 0 || at(b) < 0 ? at(a) - at(b) || t(b) - t(a) : at(a) - at(b)),
+    }[m] || ((a, b) => t(b) - t(a));
+    return items.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(([x]) => x);
+  }
+  // 挪位置：按住一张拖到别的位置，其他的让开（FLIP），放开就记下顺序、改成「自己排」；拖到画面上下缘会自己捲
+  function arrangeGrid(grid) {
+    grid.classList.add("arrange");
+    let d = null;
+    const cells = () => [...grid.querySelectorAll(":scope > .mini")];
+    const place = (e) => {
+      const g = grid.getBoundingClientRect();
+      d.cell.style.transform = `translate(${e.clientX - d.dx - g.left - d.cell.offsetLeft}px, ${e.clientY - d.dy - g.top - d.cell.offsetTop}px) scale(1.05)`;
+    };
+    grid.addEventListener("pointerdown", (e) => {
+      const cell = e.target.closest(".mini");
+      if (!cell || e.button > 0) return;
+      e.preventDefault();
+      const r = cell.getBoundingClientRect();
+      d = { cell, dx: e.clientX - r.left, dy: e.clientY - r.top, page: grid.closest(".page"), y: e.clientY };
+      cell.setPointerCapture(e.pointerId);
+      cell.classList.add("dragging");
+      place(e);
+    });
+    grid.addEventListener("pointermove", (e) => {
+      if (!d) return;
+      d.y = e.clientY;
+      const hit = cells().find((c) => c !== d.cell && ((r) => e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom)(c.getBoundingClientRect()));
+      if (hit) {
+        const list = cells(), before = new Map(list.map((c) => [c, c.getBoundingClientRect()]));
+        grid.insertBefore(d.cell, list.indexOf(hit) > list.indexOf(d.cell) ? hit.nextSibling : hit);
+        for (const c of list) {
+          if (c === d.cell) continue;
+          const a = before.get(c), b = c.getBoundingClientRect();
+          if (a.left !== b.left || a.top !== b.top) c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+        }
+      }
+      place(e);
+    });
+    // 拖到画面上下缘：一直捲
+    const tick = () => {
+      if (!d) return;
+      const p = d.page, v = d.y < 110 ? -10 : d.y > innerHeight - 110 ? 10 : 0;
+      if (p && v) p.scrollTop += v;
+      requestAnimationFrame(tick);
+    };
+    grid.addEventListener("pointerdown", () => requestAnimationFrame(tick));
+    const end = () => {
+      if (!d) return;
+      d.cell.style.transform = "";
+      d.cell.classList.remove("dragging");
+      d = null;
+      const keys = cells().map((c) => c.dataset.key), old = store.get("cf.order") || [];
+      store.set("cf.order", [...keys, ...old.filter((k) => !keys.includes(k))]);
+      store.set("cf.sort", "own");
+      CF.rev = (CF.rev || 0) + 1; // 留着的旧页要重新排
+    };
+    grid.addEventListener("pointerup", end);
+    grid.addEventListener("pointercancel", end);
+  }
+  // 排法的面板：五种排法，下面一颗「挪位置」
+  function sortSheet() {
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "排列"));
+      const list = el("div", "menu-list");
+      const now = store.get("cf.sort") || "new";
+      for (const [k, n] of SORTS) {
+        const b = btn(n, null, "mrow" + (k === now ? " on" : ""), () => {
+          store.set("cf.sort", k);
+          CF.rev = (CF.rev || 0) + 1;
+          sh.close();
+          setTimeout(() => render(0), 300);
+        });
+        if (k === now) b.append(icon("check", "chev"));
+        list.append(b);
+      }
+      body.append(list, btn("挪位置", "grid", "primary wide sort-move", () => {
+        arranging = true;
+        sh.close();
+        setTimeout(() => render(0), 300);
+      }));
+    });
+  }
+  // 收藏、系列页顶上：排法的按钮；挪位置的时候换成「完成」
+  const sortBtn = () => {
+    if (arranging) return btn("完成", "check", "primary sm sort-done", () => ((arranging = false), render(0)));
+    const b = btn(null, "sliders", "icon", sortSheet);
+    b.setAttribute("aria-label", "排列");
+    return b;
+  };
+  function miniGrid(items) {
+    const grid = el("div", "grid");
+    items.forEach((x, i) => {
+      const c = x.card;
+      const cell = el("div", "mini tap" + (x.stack ? " stack" : "") + (navDir === 0 ? " rise" : "")); // 推进来的页本身在滑，不再一张张浮
+      cell.style.aspectRatio = c.slab ? "80.3 / 135.8" : "5 / 7";
+      cell.style.setProperty("--d", Math.min(i, 12)); // 一张接一张浮上来
+      cell.append(miniOf(c));
+      cell.dataset.key = sortKey(x);
+      if (x.stack) {
+        // 同一个系列收在一起：一叠，下面写系列名和几张，点开是这个系列
+        const cap = el("div", "stack-cap");
+        cap.append(el("b", null, x.stack.name), el("span", null, String(x.stack.cards.length)));
+        cell.append(cap);
+        cell.addEventListener("click", () => !arranging && show(() => seriesPage(x.stack.name)));
+      } else {
+        cell.dataset.id = c.id;
+        cell.addEventListener("click", () => !arranging && show(() => cardPage(c.id), { from: cell }));
+      }
+      grid.append(cell);
+    });
+    // 格子多宽就缩成多宽
+    new ResizeObserver(() => {
+      const w = grid.querySelector(".mini")?.clientWidth;
+      if (w) grid.style.setProperty("--k", (w / MINI_W).toFixed(4));
+    }).observe(grid);
+    if (arranging) arrangeGrid(grid);
+    return grid;
+  }
+  function home() {
+    const w = el("div");
+    const cards = CF.forge.all();
+    const hd = el("div", "big-hd");
+    const tt = el("div");
+    tt.append(el("span", "brand", "WAIFU TCG"), el("h1", null, "收藏"));
+    hd.append(tt, el("small", null, cards.length ? String(cards.length) : ""), sortBtn());
+    w.append(hd);
+    // 同一个系列（评级盒上的系列，或作品名）有两张以上就收成一叠，排在这个系列最前面那张的位置（作者要的）
+    const by = new Map();
+    for (const c of cards) {
+      const k = CF.forge.seriesOf(c);
+      if (k) by.set(k, [...(by.get(k) || []), c]);
+    }
+    const items = [], seen = new Set();
+    for (const c of cards) {
+      const k = CF.forge.seriesOf(c), g = k && by.get(k);
+      if (g && g.length > 1) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+        items.push({ card: g[0], stack: { name: k, cards: g } });
+      } else items.push({ card: c });
+    }
+    const grid = miniGrid(sortItems(items));
+    if (!cards.length) grid.append(el("p", "empty", "还没有卡"));
+    // 闲着的时候先把收藏里（叠起来看不到的那些）的立绘解好，点开系列就不用在滑动中途解图
+    if (!eco()) (window.requestIdleCallback || setTimeout)(() => CF.view.warm(cards), { timeout: 1500 });
+    w.append(grid);
+    return w;
+  }
+  // 一个系列的卡
+  function seriesPage(name) {
+    const w = el("div");
+    const cards = CF.forge.all().filter((c) => CF.forge.seriesOf(c) === name);
+    w.append(header(name, { right: [el("small", "hd-n", String(cards.length)), sortBtn()] }), miniGrid(sortItems(cards.map((card) => ({ card })))));
+    return w;
+  }
+
+  // ── 抽卡：原作 / 原创 ──
+  const draft = store.get("cf.draft") || { mode: "canon", work: "", name: "", theme: "", wish: "", rarity: "" };
+  if (draft.pre == null) draft.pre = ""; // 名字前面的头衔（作者要的：「圣诞小鹿·Karina」）
+  // 原作的「时期或状态」（focus，以前叫「侧重」）和「同人设定」（theme）是两格（作者：时期或状态去哪了？）
+  if (draft.theme == null) draft.theme = "";
+  if (draft.focus == null) draft.focus = "";
+  draft.opts = CF.util.opts(draft.opts); // 上次选的照留
+  const saveDraft = () => store.set("cf.draft", draft);
+  const preIn = () => {
+    const i = input(draft.pre, "头衔");
+    i.oninput = () => ((draft.pre = i.value), saveDraft());
+    return i;
+  };
+  function draw() {
+    const w = el("div");
+    w.append(header("抽一张"));
+    const seg = el("div", "seg");
+    const body = el("div", "form");
+    const paint = () => {
+      seg.querySelectorAll("button").forEach((b, i) => (b.classList.toggle("on", b.dataset.m === draft.mode), b.dataset.m === draft.mode && seg.style.setProperty("--i", i)));
+      body.replaceChildren();
+      if (draft.mode === "canon") {
+        const wk = input(draft.work, "作品");
+        const nm = input(draft.name, "角色");
+        const fc = area(draft.theme, "不写就照原作", 2);
+        wk.oninput = () => ((draft.work = wk.value), saveDraft());
+        nm.oninput = () => ((draft.name = nm.value), saveDraft());
+        fc.oninput = () => ((draft.theme = fc.value), saveDraft());
+        const fo = input(draft.focus, "不写就照最主要的版本");
+        fo.oninput = () => ((draft.focus = fo.value), saveDraft());
+        // 角色前面一格头衔
+        const nb = el("div", "name-in");
+        nb.append(preIn(), el("span", null, "·"), nm);
+        body.append(field("作品", wk), field("角色", nb), field("原作的时期或状态", fo), field("同人设定", fc));
+      } else {
+        // 原创也能自己定名字（头衔 · 名字，和原作一样）；不写就由模型起
+        const on = input(draft.oname || "", "不写就由它起");
+        on.oninput = () => ((draft.oname = on.value), saveDraft());
+        const nb = el("div", "name-in");
+        nb.append(preIn(), el("span", null, "·"), on);
+        const ws = area(draft.wish, "想要什么样的她", 6);
+        ws.oninput = () => ((draft.wish = ws.value), saveDraft());
+        // 导入文本（作者要的）：txt、md、json 都收，读进心愿；GBK 存的中文 txt 也认
+        const tf = Object.assign(el("input"), { type: "file", accept: "text/*,.txt,.md,.json", hidden: true });
+        tf.onchange = async () => {
+          const f = tf.files[0];
+          tf.value = "";
+          if (!f) return;
+          const buf = await f.arrayBuffer();
+          let t;
+          try {
+            t = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+          } catch (e) {
+            t = new TextDecoder("gb18030").decode(buf);
+          }
+          t = t.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim().slice(0, 30000);
+          if (!t) return toast("这个文件是空的");
+          draft.wish = draft.wish.trim() ? `${draft.wish.trim()}\n\n${t}` : t;
+          saveDraft();
+          ws.value = draft.wish;
+          ws.dispatchEvent(new Event("input"));
+          toast(`读进来 ${t.length} 字`);
+        };
+        // 联网搜索（作者要的）：开了就先照心愿搜世界观、用词，再写卡；用找资料那一格的模型
+        const sx = el("div", "seg seg3 seg2");
+        const paintSx = () => sx.querySelectorAll("button").forEach((b, i) => (b.classList.toggle("on", !!i === !!draft.osearch), !!i === !!draft.osearch && sx.style.setProperty("--i", i)));
+        ["不搜索", "联网搜索"].forEach((label, i) => sx.append(btn(label, i ? "search" : null, "", () => ((draft.osearch = !!i), saveDraft(), paintSx()))));
+        paintSx();
+        const sf = el("div", "fld"); // 不用 label：点到字会按到第一颗
+        sf.append(el("span", null, "世界观和用词"), sx);
+        body.append(field("名字", nb), field("心愿", ws), btn("导入文本", "upload", "ghost wide", () => tf.click()), tf, sf);
+      }
+      body.append(field("参考卡", refRow()));
+      const rs = el("select");
+      for (const r of ["", ...CF.util.RARITY]) rs.append(Object.assign(el("option", null, r || "由它定"), { value: r, selected: r === draft.rarity }));
+      rs.onchange = () => ((draft.rarity = rs.value), saveDraft());
+      body.append(field("稀有度", rs));
+      body.append(tuneRow());
+      body.append(
+        draft.mode === "canon"
+          ? btn("整理原作资料", "book", "primary wide", () => goNotes())
+          : btn("生成", "sparkle", "primary wide", () => goMake({ mode: "original", wish: draft.wish, pre: draft.pre, search: !!draft.osearch, ...(String(draft.oname || "").trim() ? { lock: { name: draft.oname.trim() } } : {}) }))
+      );
+    };
+    for (const [m, label] of [["canon", "原作"], ["original", "原创"]]) {
+      const b = btn(label, null, "", () => ((draft.mode = m), saveDraft(), paint()));
+      b.dataset.m = m;
+      seg.append(b);
+    }
+    w.append(seg, body);
+    paint();
+    return w;
+  }
+
+  // ── 抽卡的选项：收起时是一行小签（选了什么），点开是底部面板 ──
+  const tag = (ic, text, cls) => {
+    const t = el("span", "t" + (cls ? " " + cls : ""));
+    if (ic) t.append(icon(ic, ic === "heart" ? "fill" : ""));
+    if (text != null) t.append(document.createTextNode(text));
+    return t;
+  };
+  // 参考卡：从收藏里挑一张，新卡照它模仿，生成后归到它的系列
+  function refRow() {
+    const row = el("button", "tune");
+    row.type = "button";
+    const paint = () => {
+      const c = draft.ref && CF.forge.get(draft.ref);
+      if (draft.ref && !c) (draft.ref = ""), saveDraft();
+      row.replaceChildren(icon("grid", "lead"));
+      row.append(c ? el("span", "ref-name", CF.view.fullName(c)) : el("span", "ph", "不参考"));
+      const ser = c && CF.forge.seriesOf(c);
+      if (ser) row.append(el("span", "ref-ser", ser));
+      row.append(icon("right", "more"));
+    };
+    row.onclick = () => openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "参考卡"));
+      const none = btn("不参考", "x", "wide" + (draft.ref ? "" : " primary"), () => ((draft.ref = ""), saveDraft(), paint(), sh.close()));
+      const grid = el("div", "grid");
+      CF.forge.all().forEach((c) => {
+        const cell = el("div", "mini tap" + (c.id === draft.ref ? " picked" : ""));
+        cell.style.aspectRatio = c.slab ? "80.3 / 135.8" : "5 / 7";
+        cell.append(miniOf(c));
+        cell.onclick = () => ((draft.ref = c.id), saveDraft(), paint(), sh.close());
+        grid.append(cell);
+      });
+      new ResizeObserver(() => {
+        const w = grid.querySelector(".mini")?.clientWidth;
+        if (w) grid.style.setProperty("--k", (w / MINI_W).toFixed(4));
+      }).observe(grid);
+      body.append(none, grid);
+    });
+    paint();
+    return row;
+  }
+
+  function tuneRow() {
+    const row = el("button", "tune");
+    row.type = "button";
+    const paint = () => {
+      const o = draft.opts;
+      row.replaceChildren(icon("sliders", "lead"));
+      const names = (a) => (a.length > 2 ? `${a.slice(0, 2).join("、")} 等${a.length}样` : a.join("、"));
+      let any = false;
+      if (o.prof !== "canon") (row.append(tag("sparkle", o.prof === "up" ? "稀有度拔高" : "稀有度不标", o.prof === "up" ? "gold" : "")), (any = true));
+      if (o.fig) (row.append(tag("ruler", `${o.fig.h}cm · ${o.fig.kg}kg`)), (any = true));
+      if (o.role) (row.append(tag("user", `你的${o.role}`)), (any = true));
+      if (o.feel) (row.append(tag("heart", o.feel)), (any = true));
+      const e = CF.util.effOpts(o);
+      if (e.parts.length) (row.append(tag("body", names(e.parts))), (any = true));
+      if (!any) row.append(el("span", "ph", "默认设定"));
+      row.append(icon("right", "more"));
+    };
+    row.onclick = () => openOptions(() => (paint(), saveDraft()));
+    paint();
+    return row;
+  }
+
+  // 滑动条（体格用）
+  function slider(label, min, max, value, onInput) {
+    const box = el("div", "heat plain slide no-drag");
+    const th = el("i", "thumb");
+    box.append(th);
+    box.tabIndex = 0;
+    box.setAttribute("role", "slider");
+    box.setAttribute("aria-label", label);
+    box.setAttribute("aria-valuemin", min);
+    box.setAttribute("aria-valuemax", max);
+    let v = value;
+    const paint = () => (box.style.setProperty("--f", (v - min) / (max - min)), box.setAttribute("aria-valuenow", v));
+    const put = (nv) => {
+      nv = Math.min(max, Math.max(min, Math.round(nv)));
+      if (nv === v) return;
+      v = nv;
+      paint();
+      onInput(v);
+    };
+    const at = (x) => {
+      const r = box.getBoundingClientRect();
+      put(min + Math.min(1, Math.max(0, (x - r.left - 14) / (r.width - 28))) * (max - min));
+    };
+    let id = null, x0 = 0, y0 = 0, held = false;
+    const grab = (e) => ((held = true), box.setPointerCapture?.(e.pointerId), box.classList.add("on"));
+    box.addEventListener("pointerdown", (e) => {
+      id = e.pointerId;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      held = false;
+      if (e.pointerType !== "touch") (grab(e), at(e.clientX));
+    });
+    box.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id) return;
+      if (!held) {
+        const dx = Math.abs(e.clientX - x0), dy = Math.abs(e.clientY - y0);
+        if (dx < 4 || dx < dy) return;
+        grab(e);
+      }
+      at(e.clientX);
+    });
+    const end = (e, tap) => {
+      if (e.pointerId !== id) return;
+      if (tap && !held && Math.abs(e.clientX - x0) < 8 && Math.abs(e.clientY - y0) < 8) at(e.clientX);
+      id = null;
+      held = false;
+      box.classList.remove("on");
+    };
+    box.addEventListener("pointerup", (e) => end(e, true));
+    box.addEventListener("pointercancel", (e) => end(e, false));
+    box.addEventListener("keydown", (e) => {
+      const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+      if (d) (e.preventDefault(), put(v + d));
+    });
+    box.set = (nv) => ((v = nv), paint());
+    paint();
+    return box;
+  }
+
+  function openOptions(onClose) {
+    const o = draft.opts;
+    const U = CF.util;
+    const changed = () => saveDraft();
+    const build = (body) => {
+      const sec = (label, ...kids) => {
+        const s = el("section", "opt");
+        s.append(el("h3", null, label), ...kids);
+        body.append(s);
+        return s;
+      };
+      // 档案稀有度
+      const seg = el("div", "seg seg3");
+      const paintSeg = () => seg.querySelectorAll("button").forEach((b, i) => (b.classList.toggle("on", b.dataset.v === o.prof), b.dataset.v === o.prof && seg.style.setProperty("--i", i)));
+      for (const [v, label] of [["off", "不标"], ["canon", draft.mode === "canon" ? "照原作" : "照心愿"], ["up", "拔高"]]) {
+        const b = btn(label, null, v === "up" ? "gold" : "", () => ((o.prof = v), paintSeg(), changed()));
+        b.dataset.v = v;
+        seg.append(b);
+      }
+      paintSeg();
+      sec("档案稀有度", seg);
+      // 体格：身高、体重
+      let mem = o.fig ? { h: o.fig.h || 162, kg: o.fig.kg || 50 } : { h: 162, kg: 50 };
+      const figSeg = el("div", "seg seg3 seg2");
+      const figBox = el("div", "fig-box");
+      const figHead = el("div", "fig-head");
+      const shapeEl = el("b"), numsEl = el("span");
+      figHead.append(shapeEl, numsEl);
+      figBox.append(figHead);
+      const paintHead = () => {
+        const f = o.fig;
+        shapeEl.textContent = U.shape(f);
+        numsEl.textContent = f ? `${f.h} cm · ${f.kg} kg` : "";
+      };
+      const rows = [];
+      const figRow = (k, label, min, max, get, set, show) => {
+        const row = el("div", "fig-row");
+        const v = el("span", "fig-v");
+        const paint = () => {
+          const x = get();
+          track.set(x);
+          v.textContent = show(x);
+        };
+        const track = slider(label, min, max, get(), (x) => (set(x), (mem = o.fig), paint(), paintHead(), changed()));
+        row.append(el("span", "fig-k", label), track, v);
+        rows.push(paint);
+        figBox.append(row);
+      };
+      const R = U.FIG_RANGE;
+      const F = () => o.fig || mem;
+      figRow("h", "身高", R.h[0], R.h[1], () => F().h, (x) => (o.fig.h = x), (x) => `${x} cm`);
+      figRow("kg", "体重", R.kg[0], R.kg[1], () => F().kg, (x) => (o.fig.kg = x), (x) => `${x} kg`);
+      const paintFig = () => {
+        const on = !!o.fig;
+        figSeg.querySelectorAll("button").forEach((b, i) => (b.classList.toggle("on", (i === 1) === on), (i === 1) === on && figSeg.style.setProperty("--i", i)));
+        figBox.hidden = !on;
+        if (on) (rows.forEach((p) => p()), paintHead());
+      };
+      [[draft.mode === "canon" ? "照原作" : "照心愿", false], ["自己定", true]].forEach(([label, on]) => figSeg.append(btn(label, null, "", () => ((o.fig = on ? { ...mem } : null), paintFig(), changed()))));
+      paintFig();
+      sec("体格", figSeg, figBox);
+      // 和你
+      const keep = draft.mode === "canon" ? "照原作" : "照心愿";
+      const cells = el("div", "cells");
+      const roleBtn = btn(null, null, "cell", () => openRoles(() => (paintRole(), changed())));
+      const paintRole = () => roleBtn.replaceChildren(el("span", "k", "她是你的"), el("span", o.role ? "v" : "v ph", o.role || keep), icon("right"));
+      paintRole();
+      const feelCell = el("label", "cell");
+      const feel = el("select");
+      for (const f of ["", ...U.FEELS]) feel.append(Object.assign(el("option", null, f || keep), { value: f, selected: f === o.feel }));
+      const feelV = el("span");
+      const paintFeel = () => feelV.replaceChildren(el("span", o.feel ? "v" : "v ph", o.feel || keep), icon("down"));
+      feel.onchange = () => ((o.feel = feel.value), paintFeel(), changed());
+      paintFeel();
+      feelCell.append(el("span", "k", "她对你"), feelV, feel);
+      cells.append(roleBtn, feelCell);
+      sec("和你", cells);
+      const addChip = (box, onAdd) => {
+        const a = btn("自己写", "plus", "chip add", () => {
+          const f = el("form", "chip-in");
+          const i = Object.assign(el("input"), { maxLength: 12, enterKeyHint: "done", autocomplete: "off" });
+          const ok = btn(null, "check", "icon sm");
+          ok.type = "submit";
+          f.append(i, ok);
+          const close = () => (f.replaceWith(a), a.classList.remove("gone"));
+          f.onsubmit = (e) => {
+            e.preventDefault();
+            const v = i.value.replace(/[\s,，、。]+/g, "").slice(0, 12);
+            close();
+            if (v) onAdd(v);
+          };
+          i.onblur = () => setTimeout(() => f.isConnected && !f.contains(document.activeElement) && f.requestSubmit(), 0);
+          a.replaceWith(f);
+          i.focus();
+        });
+        box.append(a);
+        return a;
+      };
+      // 一定要写的外貌特征
+      const parts = el("div", "chips");
+      const partChip = (p, mine) => {
+        const c = btn(p, null, "chip" + (o.parts.includes(p) ? " on" : "") + (mine ? " mine" : ""), () => {
+          const i = o.parts.indexOf(p);
+          i >= 0 ? o.parts.splice(i, 1) : o.parts.push(p);
+          if (mine && i >= 0) return (c.classList.add("gone"), setTimeout(() => c.remove(), 280), changed());
+          c.classList.toggle("on", i < 0);
+          changed();
+        });
+        return c;
+      };
+      for (const p of U.PICK_PARTS) parts.append(partChip(p, false));
+      for (const p of o.parts.filter((x) => !U.PICK_PARTS.includes(x))) parts.append(partChip(p, true));
+      const addPart = addChip(parts, (v) => {
+        const have = [...parts.querySelectorAll(".chip:not(.add) span")].find((x) => x.textContent === v)?.parentElement;
+        if (!o.parts.includes(v)) o.parts.push(v);
+        if (have) have.classList.add("on");
+        else {
+          const c = partChip(v, true);
+          c.classList.add("on", "new");
+          addPart.before(c);
+        }
+        changed();
+      });
+      sec("一定要写的外貌", parts);
+      body.append(btn("恢复默认", "undo", "ghost sm reset", () => {
+        Object.assign(o, CF.util.opts({}));
+        changed();
+        body.replaceChildren();
+        build(body);
+        toast("恢复默认了");
+      }));
+    };
+    openSheet(build, { onClose });
+  }
+
+  // 「和你」的身份：分组挑一个，也能自己写
+  function openRoles(onClose) {
+    const o = draft.opts;
+    openSheet((body, sh) => {
+      const pick = (v) => ((o.role = v), sh.close());
+      const own = el("form", "own");
+      const i = input(CF.util.ROLES.some(([, l]) => l.includes(o.role)) || o.role === "陌生人" ? "" : o.role, "自己写……");
+      i.maxLength = 20;
+      own.append(icon("search"), i);
+      own.onsubmit = (e) => (e.preventDefault(), i.value.trim() && pick(i.value.trim()));
+      i.addEventListener("change", () => i.value.trim() && pick(i.value.trim()));
+      body.append(own);
+      const group = (label, list) => {
+        const s = el("section", "opt");
+        const box = el("div", "chips");
+        for (const [v, text] of list) {
+          const c = btn(null, null, "chip" + (o.role === v ? " pick" : ""), () => pick(v));
+          if (o.role === v) c.append(icon("check"));
+          c.append(el("span", null, text));
+          box.append(c);
+        }
+        s.append(el("h3", null, label), box);
+        body.append(s);
+      };
+      group("不改", [["", draft.mode === "canon" ? "照原作" : "照心愿"], ["陌生人", "陌生人"]]);
+      for (const [label, list] of CF.util.ROLES) group(label, list.map((x) => [x, x]));
+    }, { onClose });
+  }
+
+  // 整理过的原作资料存起来（作者要的）：同一部作品、同一个角色、同样的侧重，下次直接用，不用再等它搜一遍。
+  //   整理完就存一份，在核对页改过、按「照这份资料生成」时再存改过的；最多留 60 份，设置里可以删
+  const lib = {
+    key: (w, n, f) => [w, n, f].map((x) => String(x || "").trim()).join("|"),
+    all: () => store.get("cf.notes") || [],
+    get(w, n, f) {
+      return this.all().find((x) => x.key === this.key(w, n, f));
+    },
+    put(notes, w, n, f) {
+      const key = this.key(w, n, f);
+      const list = this.all().filter((x) => x.key !== key);
+      list.unshift({ key, work: String(w).trim(), name: String(n).trim(), focus: String(f || "").trim(), t: Date.now(), notes });
+      store.set("cf.notes", list.slice(0, 60));
+    },
+    del(key) {
+      store.set("cf.notes", this.all().filter((x) => x.key !== key));
+    },
+  };
+  // 一张卡用过的原作资料：生成时存在卡上（source.notes）；以前的卡没存，到存的资料里照作品、角色找
+  const notesOf = (card) => {
+    const s = card.source || {};
+    if (s.kind !== "canon") return null;
+    if (s.notes?.data) return s.notes;
+    const x = lib.all().find((x) => (x.focus || "") === (s.focus || "") && s.ask && s.ask.startsWith(`${x.work} · `) && s.ask.includes(x.name));
+    return x ? { work: x.work, name: x.name, focus: x.focus || "", t: x.t, data: x.notes } : null;
+  };
+  const day = (t) => { const d = new Date(t); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`; };
+
+  async function goNotes(fresh = false) {
+    if (!draft.work.trim() || !draft.name.trim()) return toast("写上作品和角色");
+    // 存过这个角色的资料：问要用存的，还是重新整理
+    const saved = !fresh && lib.get(draft.work, draft.name, draft.focus); // 同一个角色、同一个时期或状态存一份原作资料；同人设定写卡时才用
+    if (saved) {
+      return openSheet((body, s) => {
+        body.append(el("h3", "sheet-h", `${saved.name} 的资料`));
+        const row = el("div", "art-menu");
+        row.append(
+          btn(`用存的资料（${day(saved.t)}）`, "book", "primary", () => (s.close(), setTimeout(() => show(() => notesPage(clone(saved.notes))), 320))),
+          btn("重新整理", "refresh", "", () => (s.close(), setTimeout(() => goNotes(true), 320)))
+        );
+        body.append(row);
+      });
+    }
+    const b = busy("整理原作资料");
+    try {
+      const n = await CF.forge.notes({ work: draft.work, name: draft.name, focus: draft.focus }, hooks(b)); // 找资料照时期或状态找，不管同人设定
+      lib.put(n, draft.work, draft.name, draft.focus);
+      b.done();
+      show(() => notesPage(n));
+    } catch (e) {
+      b.done();
+      if (e.name !== "AbortError") toast("没整理好：" + e.message);
+    }
+  }
+
+  // ── 原作资料核对：每条可以改、删、加，标「没把握」的可以切换 ──
+  function notesPage(n) {
+    const w = el("div");
+    w.append(header(`${n.name || draft.name}`));
+    const meta = el("p", "meta", [n.work, n.version, n.age && `年龄：${n.age}`].filter(Boolean).join(" · "));
+    w.append(meta);
+    if (!n.known) w.append(el("p", "warn", "它说不认识这个角色。可以自己把资料写进下面，或者改用原创。"));
+    // 二游里玩家扮演的主角（老师、指挥官、博士……）：填了，她对主角的感情就是对你的
+    const me = input(n.player || "", "不是");
+    me.oninput = () => (n.player = me.value.trim());
+    w.append(field("你在原作里是", me));
+    const box = el("div", "notes");
+    const item = (list, it, i, rerender) => {
+      const r = el("div", "note" + (it.fan ? " fan" : it.sure ? "" : " unsure"));
+      const t = area(it.text, "", 1);
+      t.oninput = () => (it.text = t.value);
+      // 有把握 → 没把握 → 粉丝推测（不是官方数据）→ 有把握
+      const sure = btn(null, it.fan ? "users" : it.sure ? "check" : "help", "icon sm", () => {
+        if (it.fan) (delete it.fan, (it.sure = true));
+        else if (it.sure) it.sure = false;
+        else it.fan = true;
+        rerender();
+      });
+      sure.title = it.fan ? "粉丝推测" : it.sure ? "有把握" : "没把握";
+      const del = btn(null, "x", "icon sm", () => (list.splice(i, 1), rerender()));
+      r.append(t, sure, del);
+      return r;
+    };
+    const paint = () => {
+      box.replaceChildren();
+      for (const s of n.sections || []) {
+        const sec = el("section");
+        sec.append(el("h3", null, s.title));
+        s.items.forEach((it, i) => sec.append(item(s.items, it, i, paint)));
+        sec.append(btn("加一条", "plus", "ghost sm", () => (s.items.push({ text: "", sure: true }), paint())));
+        box.append(sec);
+      }
+      const ts = el("section");
+      ts.append(el("h3", null, "原作名词"));
+      (n.terms ||= []).forEach((it, i) => {
+        const r = el("div", "note term" + (it.sure ? "" : " unsure"));
+        const col = el("div", "term-col");
+        const nn = input(it.n, "名词");
+        nn.oninput = () => (it.n = nn.value);
+        const dd = area(it.d, "是什么", 1);
+        dd.oninput = () => (it.d = dd.value);
+        col.append(nn, dd);
+        const sure = btn(null, it.sure ? "check" : "help", "icon sm", () => ((it.sure = !it.sure), paint()));
+        sure.title = it.sure ? "有把握" : "没把握";
+        r.append(col, sure, btn(null, "x", "icon sm", () => (n.terms.splice(i, 1), paint())));
+        ts.append(r);
+      });
+      ts.append(btn("加一个", "plus", "ghost sm", () => (n.terms.push({ n: "", d: "", sure: true }), paint())));
+      box.append(ts);
+      const ls = el("section");
+      ls.append(el("h3", null, "台词"));
+      (n.lines ||= []).forEach((it, i) => ls.append(item(n.lines, it, i, paint)));
+      ls.append(btn("加一句", "plus", "ghost sm", () => (n.lines.push({ text: "", sure: true }), paint())));
+      box.append(ls);
+    };
+    paint();
+    w.append(box);
+    // 查资料时搜到的网页
+    if (n.sources?.length) {
+      const src = el("details", "srcs");
+      src.append(el("summary", null, `搜到的来源（${n.sources.length}）`));
+      for (const s of n.sources) {
+        const a = Object.assign(el("a", null, s.title), { href: s.uri, target: "_blank", rel: "noopener noreferrer" });
+        src.append(a);
+      }
+      w.append(src);
+    } else if (n.searched) w.append(el("p", "meta", "搜过了，这个模型没有回报是哪些网页。"));
+    else if (CF.gemini.live("notes")) w.append(el("p", "meta", CF.gemini.canSearch(CF.gemini.use("notes").p, CF.gemini.use("notes").m) ? "这次没有搜索，内容是凭记忆写的。" : "这个模型不能联网搜索，内容是凭记忆写的。"));
+    if (n.queries?.length) w.append(el("p", "meta", `搜的关键词：${n.queries.join("、")}`));
+    w.append(btn("照这份资料生成", "sparkle", "primary wide sticky", () => {
+      const clean = clone(n);
+      for (const s of clean.sections || []) s.items = s.items.filter((x) => x.text.trim());
+      clean.lines = (clean.lines || []).filter((x) => x.text.trim());
+      clean.terms = (clean.terms || []).filter((x) => x.n.trim());
+      clean.player = String(clean.player || "").trim();
+      lib.put(clean, draft.work, draft.name, draft.focus); // 改过的也存
+      goMake({ mode: "canon", work: draft.work, name: draft.name, focus: draft.focus, theme: draft.theme, pre: draft.pre, notes: clean });
+    }));
+    return w;
+  }
+
+  async function goMake(input) {
+    if (input.mode === "original" && !String(input.wish || "").trim() && !input.lock?.name) return toast("先写名字或心愿");
+    if (draft.rarity) input.lock = { ...(input.lock || {}), rarity: draft.rarity };
+    input.opts = CF.util.opts(draft.opts);
+    const ref = draft.ref && CF.forge.get(draft.ref);
+    if (ref) input.ref = ref;
+    const b = busy(input.search ? "联网搜索" : "写卡");
+    try {
+      // 原创卡开了联网搜索：先照心愿搜世界观、用词（名字也带上，玩家写的名字可能就是要搜的）
+      if (input.mode === "original" && input.search) input.world = await CF.forge.world({ wish: [input.lock?.name, input.wish].filter(Boolean).join("\n") }, hooks(b));
+      const card = await CF.forge.make(input, hooks(b));
+      CF.forge.put(card);
+      b.done();
+      // 抽卡、核对页不留在堆栈里：堆栈变成「收藏 → 这张卡」，按返回直接回收藏
+      stack.length = 1;
+      stack.push(() => cardPage(card.id, { fresh: true }));
+      render();
+    } catch (e) {
+      b.done();
+      if (e.name !== "AbortError") toast("没生成好：" + e.message);
+    }
+  }
+
+  // ── 一张卡：拖着转、点一下翻面看卡背；右上「⋯」里是档案、编辑、改写、立绘、评级、导出、删除 ──
+  // ── PSAC 评级盒：装进去 / 换评分 / 拿出来。系列当场建，评分下拉，英文名让模型起（可以自己改、可以重起），编号随机 ──
+  function slabSheet(id) {
+    const card = CF.forge.get(id);
+    if (!card) return;
+    const had = !!card.slab;
+    const sl = { grade: 10, cert: CF.forge.newCert(), label: "", series: "", ...(card.slab || {}) };
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", had ? "评级盒" : "装进评级盒"));
+      const pv = el("div", "slab-pv");
+      const paint = () => pv.replaceChildren(CF.view.slab({ ...card, slab: sl }));
+      body.append(pv);
+      const cells = el("div", "cells");
+      // 系列：下拉选已有的、不放系列、新建一个（当场打名字）
+      const serCell = el("label", "cell");
+      const serSel = el("select");
+      const fillSer = () => {
+        serSel.replaceChildren();
+        for (const [v, t] of [["", "不放系列"], ...CF.util.series.all().map((n) => [n, n]), ["__new", "新建系列……"]]) serSel.append(Object.assign(el("option", null, t), { value: v, selected: v === sl.series }));
+      };
+      fillSer();
+      const serV = el("span", "v");
+      const paintSer = () => ((serV.textContent = sl.series || "不放系列"), serV.classList.toggle("ph", !sl.series));
+      paintSer();
+      const newRow = el("form", "cell");
+      newRow.hidden = true;
+      const newIn = Object.assign(input("", "系列名（英文）"), { className: "v", maxLength: 40, autocapitalize: "characters" });
+      const newOk = btn(null, "check", "icon sm re");
+      newOk.type = "submit";
+      newRow.append(el("span", "k", "新系列"), newIn, newOk);
+      newRow.onsubmit = (e) => {
+        e.preventDefault();
+        const n = CF.util.series.add(newIn.value);
+        if (!n) return;
+        sl.series = n;
+        newRow.hidden = true;
+        fillSer();
+        paintSer();
+        paint();
+      };
+      serSel.onchange = () => {
+        if (serSel.value === "__new") return ((newRow.hidden = false), newIn.focus(), fillSer());
+        sl.series = serSel.value;
+        paintSer();
+        paint();
+      };
+      serCell.append(el("span", "k", "系列"), serV, icon("down"), serSel);
+      // 评分
+      const grCell = el("label", "cell");
+      const grSel = el("select");
+      for (const [n, w] of CF.view.GRADES) grSel.append(Object.assign(el("option", null, `${w} ${n}`), { value: n, selected: n === +sl.grade }));
+      const grV = el("span", "v", `${CF.view.gradeWord(sl.grade)} ${sl.grade}`);
+      grSel.onchange = () => ((sl.grade = +grSel.value), (grV.textContent = `${CF.view.gradeWord(sl.grade)} ${sl.grade}`), paint());
+      grCell.append(el("span", "k", "评分"), grV, icon("down"), grSel);
+      // 标签上的英文名：可以自己改；转圈钮让模型重起
+      const lbCell = el("div", "cell");
+      const lbIn = Object.assign(input(sl.label, "英文名"), { className: "v", maxLength: 48, autocapitalize: "characters" });
+      lbIn.oninput = () => ((sl.label = lbIn.value.toUpperCase()), paint());
+      const reLb = btn(null, "refresh", "icon sm re", async () => {
+        reLb.disabled = true;
+        reLb.classList.add("spin-ic");
+        try {
+          sl.label = await CF.forge.slabLabel(card);
+          lbIn.value = sl.label;
+          paint();
+        } catch (err) {
+          toast("没起好：" + err.message);
+        }
+        reLb.disabled = false;
+        reLb.classList.remove("spin-ic");
+      });
+      lbCell.append(el("span", "k", "名字"), lbIn, reLb);
+      // 编号：随机，可以重抽
+      const ceCell = el("div", "cell");
+      const ceV = el("span", "v ph", sl.cert);
+      ceCell.append(el("span", "k", "编号"), ceV, btn(null, "refresh", "icon sm re", () => ((sl.cert = CF.forge.newCert()), (ceV.textContent = sl.cert), paint())));
+      // 壳：透明（默认）或白色（作者要的：两种都留着，可以切换）
+      const lkCell = el("label", "cell");
+      const lkSel = el("select");
+      for (const [v, t] of [["", "透明"], ["white", "白色"]]) lkSel.append(Object.assign(el("option", null, t), { value: v, selected: v === (sl.look || "") }));
+      const lkV = el("span", "v", sl.look === "white" ? "白色" : "透明");
+      lkSel.onchange = () => {
+        if (lkSel.value) sl.look = lkSel.value;
+        else delete sl.look;
+        lkV.textContent = sl.look === "white" ? "白色" : "透明";
+        paint();
+      };
+      lkCell.append(el("span", "k", "壳"), lkV, icon("down"), lkSel);
+      cells.append(serCell, newRow, grCell, lkCell, lbCell, ceCell);
+      body.append(cells);
+      body.append(btn(had ? "存好" : "装进去", "award", "primary wide", () => {
+        const now = CF.forge.get(id);
+        CF.forge.put(CF.forge.normalize({ ...now, slab: { ...sl } }, now));
+        sh.close();
+        toast(had ? "存好了" : "装进去了");
+        setTimeout(() => render(0), 300);
+      }));
+      if (had) body.append(btn("拿出来", "x", "ghost slab-out", () => {
+        const now = CF.forge.get(id);
+        CF.forge.put(CF.forge.normalize({ ...now, slab: null }, now));
+        sh.close();
+        toast("拿出来了");
+        setTimeout(() => render(0), 300);
+      }));
+      paint();
+      if (!sl.label) reLb.click(); // 第一次装：先让模型起英文名
+    });
+  }
+
+  function cardPage(id, { fresh = false } = {}) {
+    const card = CF.forge.get(id);
+    const w = el("div");
+    if (!card) return (w.append(header("找不到这张卡")), w);
+    // 右上角一颗「⋯」：档案、编辑、改写、立绘、评级、导出、删除都收在里面（作者：下面那排按钮收起来）
+    // 卡页右上一颗小眼睛：显示 / 隐藏卡面上排的稀有度和作品名（作者要的：观赏时不挡画，不放在「⋯」里）；记在 cf.bare，下次打开照旧
+    // 两颗开关管整个网页（卡页、收藏和系列的小图、评级盒、分享图都照它），类名挂在 body 上（CF.view.faceFlags）；
+    //   小眼睛 cf.bare 默认不显示（作者：小图也默认不显示稀有度、技能、作品）
+    const bare = () => CF.view.bareOn();
+    const eye = btn(null, bare() ? "eyeOff" : "eye", "icon", () => {
+      store.set("cf.bare", !bare());
+      CF.view.faceFlags();
+      eye.replaceChildren(icon(bare() ? "eyeOff" : "eye"));
+    });
+    eye.setAttribute("aria-label", "显示或隐藏稀有度和作品名");
+    // 再一颗小闪电：显示 / 隐藏卡面上的技能，默认不显示（作者要的；和小眼睛分开、各管各的），记在 cf.skills
+    const skillsOn = () => CF.view.skillsOn();
+    const bolt = btn(null, skillsOn() ? "bolt" : "boltOff", "icon", () => {
+      store.set("cf.skills", !skillsOn());
+      CF.view.faceFlags();
+      bolt.replaceChildren(icon(skillsOn() ? "bolt" : "boltOff"));
+    });
+    bolt.setAttribute("aria-label", "显示或隐藏技能");
+    w.append(header(CF.view.fullName(card), { right: [bolt, eye, btn(null, "more", "icon", () => menu())] }));
+    w.classList.add("cardview"); // 卡页不上下捲：卡照画面的高度缩放，整页放得下
+    // 卡（装进评级盒的就是整个盒子）拿在手上：手指拖着转，拖过一半就翻到卡背，点一下也翻面；抽到时先是卡背再转过来
+    const flip = el("div", "flip" + (fresh ? " fresh" : ""));
+    const inner = el("div", "flip-in");
+    const frontEl = card.slab ? CF.view.slab(card) : CF.view.front(card);
+    let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
+    // 评级盒的厚度照实测 6.3 mm、圆角 3.5 mm（盒宽 80.3 mm）；卡本身薄到看不出来
+    const spOn = !!card.spatial?.on;
+    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh ? 180 : 0, spatial: spOn });
+    inner.append(held.el);
+    flip.append(inner);
+    if (fresh) setTimeout(() => held.spin(-180), 520);
+    // iPhone Safari 需要用户点一次按钮才能授权访问陀螺仪
+    let gyroBtn = null;
+    if (spOn && CF.view.gyroNeedPerm?.()) {
+      gyroBtn = btn("开启陀螺仪", "compass", "gyro-pill", async () => {
+        const res = await held.enableGyro();
+        if (res === "ok") { gyroBtn.remove(); toast("已开启空间陀螺仪"); }
+        else toast("未获得传感器权限，可拖动卡面体验");
+      });
+    }
+    const acts = el("div", "acts");
+    const file = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    // 换了图：位置、大小回到预设，直接进「调整立绘」
+    file.onchange = async () => {
+      const f = file.files[0];
+      if (!f) return;
+      await CF.art.put(card.id, f);
+      const c = CF.forge.get(card.id);
+      delete c.artFit;
+      CF.forge.put(c);
+      show(() => artPage(card.id));
+    };
+    // 立绘：还没有就直接选图；有了就问要换一张、调位置还是拿掉
+    // 出框卡的背景（作者要的：人物自己抠好，背景另外上传）：铺满卡里面，人物照样出框
+    const bgFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    bgFile.onchange = async () => {
+      const f = bgFile.files[0];
+      if (!f) return;
+      await CF.art.put(CF.view.BG(card.id), f);
+      const c = CF.forge.get(card.id);
+      delete c.bgFit; // 换了背景：位置、大小回到预设
+      CF.forge.put(c); // 收藏记一笔改过（留着的旧页重新搭）
+      show(() => artPage(card.id, { mode: "bg" })); // 直接进调整，切在「背景」
+    };
+    // 烫金签名（作者要的：自己做好的签名图盖在卡面上）：另外上传，规则和背景一样，换了直接进调整、切在「签名」
+    const signFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    signFile.onchange = async () => {
+      const f = signFile.files[0];
+      if (!f) return;
+      await CF.art.put(CF.view.SIGN(card.id), f);
+      const c = CF.forge.get(card.id);
+      delete c.signFit; // 换了签名：位置、大小回到预设
+      CF.forge.put(c);
+      show(() => artPage(card.id, { mode: "sign" }));
+    };
+    const artBtn = () => Promise.all([CF.art.url(card.id), CF.view.artKind(card), CF.art.url(CF.view.BG(card.id)), CF.art.url(CF.view.SIGN(card.id))]).then(([u, kind, bg, sign]) => {
+      if (!u) return file.click();
+      openSheet((body, s) => {
+        const row = el("div", "art-menu");
+        row.append(
+          btn("换一张", "image", "", () => (file.click(), s.close())),
+          btn("调位置和大小", "move", "", () => (s.close(), setTimeout(() => show(() => artPage(card.id)), 300))),
+          btn(card.spatial?.on ? "空间场景（已开启）" : "空间场景", "layers", "", () => (s.close(), setTimeout(() => show(() => spatialPage(card.id)), 300))),
+          ...(kind === "pop" ? [btn(bg ? "换背景" : "加背景", "image", "", () => (bgFile.click(), s.close()))] : []),
+          ...(bg ? [btn("拿掉背景", "trash", "ghost", async () => {
+            await CF.art.del(CF.view.BG(card.id));
+            const c = CF.forge.get(card.id);
+            delete c.bgFit;
+            CF.forge.put(c);
+            s.close();
+            toast("拿掉了");
+            setTimeout(() => render(), 300);
+          })] : []),
+          btn(sign ? "换签名" : "加签名", "pencil", "", () => (signFile.click(), s.close())),
+          ...(sign ? [btn("拿掉签名", "trash", "ghost", async () => {
+            await CF.art.del(CF.view.SIGN(card.id));
+            const c = CF.forge.get(card.id);
+            delete c.signFit;
+            CF.forge.put(c);
+            s.close();
+            toast("拿掉了");
+            setTimeout(() => render(), 300);
+          })] : []),
+          btn("拿掉立绘", "trash", "ghost", async () => {
+            await CF.art.del(card.id);
+            await CF.art.del(CF.view.BG(card.id)); // 背景是跟着出框人物用的，一起拿掉
+            const c = CF.forge.get(card.id);
+            delete c.artFit;
+            CF.forge.put(c);
+            s.close();
+            toast("拿掉了");
+            setTimeout(() => render(), 300);
+          })
+        );
+        body.append(row);
+      });
+    });
+    // 「⋯」打开的面板：一格一个，删除另起一行；点了先收面板再做（面板收起 0.42 秒）
+    const later = (s, fn) => (s.close(), setTimeout(fn, 320));
+    // 「⋯」打开的面板（作者：太臃肿了）：上面两排小格子（一排四个），下面一组清单（分享、用资料抽新卡、删除）
+    // 卡背挑一张：换好就把卡转到背面给你看
+    const backFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    const useBack = (k) => {
+      const c = CF.forge.get(card.id);
+      if (!c) return;
+      c.back = k;
+      CF.forge.put(c);
+      card.back = k;
+      const nr = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
+      rearEl.replaceWith(nr);
+      rearEl = nr;
+      if (held.showing() === "front") held.spin(180);
+    };
+    backFile.onchange = async () => {
+      const f = backFile.files[0];
+      if (!f) return;
+      await CF.art.put(CF.view.BACK_KEY, f);
+      useBack("own");
+    };
+    const backSheet = async () => {
+      const own = await CF.art.url(CF.view.BACK_KEY);
+      openSheet((body, sh) => {
+        body.append(el("h2", "sheet-h", "卡背"));
+        const now = card.back || (own ? "own" : "def");
+        const grid = el("div", "back-pick");
+        const opt = (k, name, view, on) => {
+          const b = el("button", "back-opt" + (k === now ? " on" : ""));
+          b.type = "button";
+          b.append(view, el("span", null, name));
+          b.onclick = on;
+          grid.append(b);
+        };
+        for (const b of CF.view.BACKS) opt(b.k, b.n, CF.view.reverse({ mini: true, k: b.k }), () => (sh.close(), setTimeout(() => useBack(b.k), 200)));
+        if (own) opt("own", "自己的", CF.view.reverse({ mini: true, k: "own" }), () => (sh.close(), setTimeout(() => useBack("own"), 200)));
+        const up = el("div", "back-up");
+        up.append(icon("plus"));
+        opt("", own ? "换一张" : "上传", up, () => (sh.close(), backFile.click()));
+        body.append(grid);
+      });
+    };
+    const menu = () => openSheet((body, s) => {
+      const tile = (label, ic, on) => btn(label, ic, "tile", on);
+      const grid = el("div", "menu-grid");
+      grid.append(
+        tile("档案", "book", () => later(s, () => show(() => profilePage(card.id)))),
+        tile("编辑", "pencil", () => later(s, () => show(() => editPage(card.id)))),
+        tile("改写", "wand", () => later(s, () => show(() => rewritePage(card.id)))),
+        tile("立绘", "image", () => later(s, artBtn)),
+        tile("评级", "award", () => later(s, () => slabSheet(card.id))),
+        // 复制一张：照抄整张（连立绘），复制好就打开新的那张
+        tile("复制", "copy", async () => {
+          const c = await CF.forge.copy(card.id).catch((e) => (toast("没复制好：" + e.message), null));
+          if (!c) return;
+          s.close();
+          toast("复制好了");
+          setTimeout(() => show(() => cardPage(c.id)), 320);
+        }),
+        tile("传设备", "upload", () => later(s, () => sendSheet(card.id))),
+        tile("导出", "download", () => later(s, () => exportSheet(card.id)))
+      );
+      const list = el("div", "menu-list");
+      const row = (label, ic, cls, on) => {
+        const b = btn(label, ic, "mrow " + cls, on);
+        b.append(icon("right", "chev"));
+        return b;
+      };
+      // 换卡背（作者要的：在卡页换）：默认、作品专用的、自己上传的，存在卡的 back
+      list.append(row("换卡背", "flip", "", () => later(s, backSheet)));
+      // 空间场景（类似 iPhone 相册 Spatial Scene 的多图层纵深效果）
+      list.append(row(card.spatial?.on ? "空间场景 · 已开启" : "空间场景", "layers", "", () => later(s, () => show(() => spatialPage(card.id)))));
+      list.append(row("分享我的卡牌", "share", "accent", () => later(s, () => show(() => sharePage(card.id)))));
+      // 高清保存：1620×2880 相册高清图（适合苹果相册直接开启空间场景）+ 1800px 宽透明底 PNG（连卡砖一起）
+      list.append(row("高清保存", "download", "", () => later(s, () => hdSheet(card.id))));
+      // 手动画收藏里的静态小图（作者要的；打开卡页时也会自己画，这颗是不放心时再画一次）
+      list.append(row("重画收藏里的小图", "image", "", async () => {
+        s.close();
+        toast((await ensureThumb(CF.forge.get(card.id) || card, true)) ? "小图画好了" : "没画好，再试一次");
+      }));
+      // 用这张卡的原作资料抽新卡：资料放进存的资料，抽卡页填好作品、角色（头衔、同人设定空着给你写），按「整理原作资料」选「用存的资料」
+      const nt = notesOf(card);
+      if (nt) list.append(row("用这份资料抽新卡", "book", "", () => later(s, () => {
+        lib.put(clone(nt.data), nt.work, nt.name, nt.focus || "");
+        Object.assign(draft, { mode: "canon", work: nt.work, name: nt.name, focus: nt.focus || "", pre: "", theme: "" });
+        saveDraft();
+        show(draw);
+      })));
+      const del = btn("删除这张卡", "trash", "mrow danger", () => {
+        if (!confirm(`删掉「${card.name}」？`)) return;
+        CF.forge.remove(card.id);
+        s.close();
+        setTimeout(back, 320);
+      });
+      list.append(del);
+      body.append(grid, list);
+    });
+    w.append(flip, ...(gyroBtn ? [gyroBtn] : []), file, bgFile, signFile, backFile);
+    // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用）
+    (window.requestIdleCallback || setTimeout)(() => ensureThumb(card), { timeout: 2000 });
+    return w;
+  }
+
+  // 高清保存：按需画一次高分辨率 PNG（画完立即释放画布，不卡死），支持相册高清图（适合苹果相册开空间场景）和透明底 PNG
+  function hdSheet(id) {
+    const card = CF.forge.get(id);
+    if (!card) return;
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "高清保存"));
+      const box = el("div", "hd-opts");
+      const status = el("div", "hd-stat");
+      const ready = el("div", "hd-ready");
+      const deliver = async (b, filename) => {
+        const file = new File([b], filename, { type: "image/png" });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: CF.view.fullName(card) });
+          return "shared";
+        }
+        const u = URL.createObjectURL(b);
+        const a = Object.assign(el("a"), { href: u, download: filename });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 2000);
+        return "saved";
+      };
+      const run = async (mode) => {
+        box.classList.add("dim");
+        ready.replaceChildren();
+        status.textContent = mode === "card" ? "正在绘制卡牌本体高清图…" : mode === "png" ? "正在绘制透明底高清图…" : "正在绘制相册高清图…";
+        try {
+          const { blob: b, w, h } = await CF.share.hd(card, { mode });
+          const fname = `${CF.view.fullName(card) || "card"}${card.slab && mode !== "card" ? "-PSAC" : ""}${mode === "photo" ? "-HD" : "-透明"}.png`;
+          status.textContent = `${w} × ${h} · ${kb(b.size)}`;
+          try {
+            const how = await deliver(b, fname);
+            if (how === "saved") toast("已保存高清图");
+            sh.close();
+          } catch (e) {
+            if (e?.name === "AbortError") return; // 用户自己点了取消
+            // iPhone Safari 若绘制耗时导致手势过期，给一颗 0ms 响应的按钮直接弹出系统分享/存入相册
+            const go = btn("存入相册 / 保存", "download", "primary wide", async () => {
+              try {
+                const how = await deliver(b, fname);
+                if (how === "saved") toast("已保存高清图");
+                sh.close();
+              } catch (err) {
+                if (err?.name !== "AbortError") toast("没存下来：" + (err?.message || err));
+              }
+            });
+            ready.replaceChildren(go);
+          }
+        } catch (e) {
+          status.textContent = "";
+          toast("没画出来：" + (e?.message || e));
+        } finally {
+          box.classList.remove("dim");
+        }
+      };
+      const opt = (title, sub, ic, mode) => {
+        const b = el("button", "hd-opt");
+        b.type = "button";
+        const tx = el("div", "hd-tx");
+        tx.append(el("b", null, title), el("span", null, sub));
+        b.append(icon(ic), tx, icon("right", "chev"));
+        b.onclick = () => run(mode);
+        return b;
+      };
+      box.append(
+        opt("相册高清图", "1620 × 2880 · 带柔和背景，适合苹果相册直接开空间场景", "image", "photo"),
+        opt("透明底 PNG", `${card.slab ? "1800px 宽连卡砖" : "1800px 宽纯卡面"} · 无背景无损原图`, "layers", "png"),
+        ...(card.slab ? [opt("只保存卡牌本体", "1800px 宽纯卡面（不含卡砖）· 透明底无损原图", "download", "card")] : [])
+      );
+      body.append(box, status, ready);
+    });
+  }
+
+  // 导出卡牌：无损 .wtcg.zip 卡牌包（完整原图 + 分层 + 卡砖），以及纯 JSON
+  function exportSheet(id) {
+    const card = CF.forge.get(id);
+    if (!card) return;
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "导出卡牌"));
+      const box = el("div", "hd-opts");
+      const status = el("div", "hd-stat");
+      const ready = el("div", "hd-ready");
+      const deliver = async (b, filename) => {
+        const file = new File([b], filename, { type: "application/zip" });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: CF.view.fullName(card) });
+          return "shared";
+        }
+        const u = URL.createObjectURL(b);
+        const a = Object.assign(el("a"), { href: u, download: filename });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 2000);
+        return "saved";
+      };
+      const runZip = async () => {
+        box.classList.add("dim");
+        ready.replaceChildren();
+        status.textContent = "正在无损打包原图与图层…";
+        try {
+          const b = await CF.forge.exportZip([card.id], { sfw: true });
+          const fname = `${CF.view.fullName(card) || "card"}.wtcg.zip`;
+          status.textContent = `${fname} · ${kb(b.size)}`;
+          try {
+            const how = await deliver(b, fname);
+            if (how === "saved") toast("已导出无损卡牌包");
+            sh.close();
+          } catch (e) {
+            if (e?.name === "AbortError") return;
+            const go = btn("发送 / 保存文件", "download", "primary wide", async () => {
+              try {
+                const how = await deliver(b, fname);
+                if (how === "saved") toast("已导出无损卡牌包");
+                sh.close();
+              } catch (err) {
+                if (err?.name !== "AbortError") toast("没导出来：" + (err?.message || err));
+              }
+            });
+            ready.replaceChildren(go);
+          }
+        } catch (e) {
+          status.textContent = "";
+          toast("打包失败：" + (e?.message || e));
+        } finally {
+          box.classList.remove("dim");
+        }
+      };
+      const opt = (title, sub, ic, on) => {
+        const b = el("button", "hd-opt");
+        b.type = "button";
+        const tx = el("div", "hd-tx");
+        tx.append(el("b", null, title), el("span", null, sub));
+        b.append(icon(ic), tx, icon("right", "chev"));
+        b.onclick = on;
+        return b;
+      };
+      box.append(
+        opt("无损卡牌包（.wtcg.zip）", "完整原图立绘、背景、签名、空间图层、卡砖与全部数据", "layers", runZip),
+        opt("仅导出 JSON 数据", "不含立绘与图层图片，体积最小", "download", () => { download(`${card.name}.json`, CF.forge.exportJSON([card.id])); sh.close(); })
+      );
+      body.append(box, status, ready);
+    });
+  }
+
+  // 分享我的卡牌：一张直式的分享图（CF.share 画），可以填市场价；「分享」叫出手机的分享面板（存到相册、传给朋友），
+  //   不支援的浏览器就存成图片。图先画好放着，按下去马上分享（iPhone 的分享要在按的那一下叫，不能等画图）
+  // ── 传到别的设备（作者要的）：整张卡（连立绘，缩小过）压成一串字，放进链接或直接复制；不经过伺服器 ──
+  //   另一台打开链接就会问要不要收下；或在设置里「收卡」贴上那一串字
+  const kb = (n) => (n < 1024 ? `${n} B` : `${Math.round(n / 1024)} KB`);
+  async function copyText(t) {
+    try {
+      await navigator.clipboard.writeText(t);
+      toast("复制好了");
+    } catch (e) {
+      const a = Object.assign(el("textarea"), { value: t });
+      document.body.append(a);
+      a.select();
+      document.execCommand("copy");
+      a.remove();
+      toast("复制好了");
+    }
+  }
+  function sendSheet(id) {
+    const card = CF.forge.get(id);
+    if (!card) return;
+    openSheet(async (body) => {
+      body.append(el("h3", "sheet-h", "传到别的设备"));
+      const withArt = { on: true };
+      const hasArt = !!(await CF.art.url(id));
+      const info = el("p", "meta send-size", "…");
+      const row = el("div", "send-acts");
+      let code = "";
+      const link = () => `${location.origin}${location.pathname}#c=${code}`;
+      const bLink = btn("复制链接", "share", "primary", () => code && copyText(link()));
+      const bCode = btn("复制密钥", "check", "", () => code && copyText(code));
+      const bShare = navigator.share ? btn("用别的 App 传", "share", "", () => code && navigator.share({ title: card.name, url: link() }).catch(() => {})) : null;
+      row.append(...[bLink, bCode, bShare].filter(Boolean));
+      const make = async () => {
+        code = "";
+        row.classList.add("dim");
+        info.textContent = "…";
+        try {
+          code = await CF.forge.pack(id, { art: withArt.on && hasArt });
+          info.textContent = kb(code.length);
+        } catch (e) {
+          info.textContent = "没做好：" + e.message;
+        }
+        row.classList.remove("dim");
+      };
+      if (hasArt) {
+        const seg = el("div", "seg");
+        const paint = () => seg.querySelectorAll("button").forEach((b, i) => { const on = (i === 0) === withArt.on; b.classList.toggle("on", on); if (on) seg.style.setProperty("--i", i); });
+        seg.append(btn("连立绘", null, "", () => ((withArt.on = true), paint(), make())), btn("不带立绘", null, "", () => ((withArt.on = false), paint(), make())));
+        paint();
+        body.append(seg);
+      }
+      body.append(row, info);
+      make();
+    });
+  }
+  // 收卡：看一眼卡面再收下
+  function receiveSheet(got) {
+    openSheet((body, s) => {
+      body.append(el("h3", "sheet-h", "收下这张卡？"));
+      const box = el("div", "recv-card");
+      box.append(CF.view.front({ ...got.card, _art: got.art, _bg: got.bg, _sign: got.sign, ...(got.sp ? { _sp: got.sp } : {}) }, { mini: true }));
+      body.append(box, btn("收下", "check", "primary wide", async () => {
+        try {
+          const c = await CF.forge.receive(got);
+          s.close();
+          toast("收下了");
+          setTimeout(() => show(() => cardPage(c.id)), 320);
+        } catch (e) {
+          toast("没收好：" + e.message);
+        }
+      }));
+    });
+  }
+  function pasteSheet() {
+    openSheet((body, s) => {
+      body.append(el("h3", "sheet-h", "收卡"));
+      const t = area("", "贴上链接或密钥", 4);
+      body.append(t, btn("看看这张卡", "search", "primary wide", async () => {
+        try {
+          const got = await CF.forge.unpack(t.value);
+          s.close();
+          setTimeout(() => receiveSheet(got), 320);
+        } catch (e) {
+          toast(e.message);
+        }
+      }));
+    });
+  }
+
+  function sharePage(id) {
+    const card = CF.forge.get(id);
+    const w = el("div");
+    if (!card) return (w.append(header("找不到这张卡")), w);
+    w.append(header("分享"));
+    const pv = el("div", "share-pv");
+    const pic = Object.assign(el("img"), { alt: "" });
+    pv.append(pic, el("span", "spin"));
+    w.append(pv);
+    let file = null, url = "", seq = 0;
+    const paint = async () => {
+      const n = ++seq;
+      pv.classList.add("busy");
+      let b = null, err = "";
+      try {
+        b = await CF.share.blob(await CF.share.render(CF.forge.get(id)));
+      } catch (e) {
+        err = e.message;
+      }
+      if (n !== seq) return;
+      if (!b) {
+        pv.classList.remove("busy");
+        return toast(err || "没画出来，再改一下市场价或退出重进");
+      }
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(b);
+      file = new File([b], `${card.name}.png`, { type: "image/png" });
+      pic.src = url;
+      pv.classList.remove("busy");
+    };
+    // 市场价：数字 + 币别，改了就存进卡、重画
+    const p = card.price || {};
+    const num = Object.assign(input(p.v ? String(p.v) : "", "不填就不显示"), { inputMode: "decimal" });
+    const cur = el("select");
+    for (const [k, name] of CF.share.CUR) cur.append(Object.assign(el("option", null, name), { value: k, selected: k === (p.c || "CNY") }));
+    let t = 0;
+    const save = () => {
+      const c = CF.forge.get(id);
+      const v = +num.value.replace(/[^\d.]/g, "");
+      if (v > 0) c.price = { v: Math.round(v * 100) / 100, c: cur.value };
+      else delete c.price;
+      CF.forge.put(c);
+      clearTimeout(t);
+      t = setTimeout(paint, 300);
+    };
+    num.oninput = save;
+    cur.onchange = save;
+    const row = el("div", "price-row");
+    row.append(num, cur);
+    w.append(field("市场价", row));
+    const go = btn("分享", "share", "primary wide", async () => {
+      if (!file) return (paint(), toast("还在画"));
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: card.name });
+        } catch (e) {}
+      } else download2();
+    });
+    const download2 = () => {
+      if (!url) return (paint(), toast("还在画"));
+      Object.assign(el("a"), { href: url, download: `${card.name}.png` }).click();
+      toast("存好了");
+    };
+    w.append(go, btn("存成图片", "download", "ghost wide", download2));
+    paint();
+    return w;
+  }
+
+  // 档案：一页，可以上下捲（卡页本身不捲）
+  function profilePage(id) {
+    const card = CF.forge.get(id);
+    const w = el("div");
+    if (!card) return (w.append(header("找不到这张卡")), w);
+    w.append(header(`${CF.view.fullName(card)} · 档案`), CF.view.back(card));
+    return w;
+  }
+
+  function download(name, obj) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+    const a = Object.assign(el("a"), { href: URL.createObjectURL(blob), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // 稀有度下拉：九档；blank 时多一个「无」；card 那一格可以「自己写……」
+  function raritySelect(obj, k, { blank = false, own = false } = {}) {
+    const box = el("div", "rsel");
+    const sel = el("select");
+    const cur = obj[k] || "";
+    const opts = [...(blank ? [""] : []), ...CF.util.RARITY];
+    if (cur && !opts.includes(cur)) opts.push(cur); // 之前自己写的
+    for (const r of opts) sel.append(Object.assign(el("option", null, r || "—"), { value: r, selected: r === cur }));
+    if (own) sel.append(Object.assign(el("option", null, "自己写……"), { value: "\u0000" }));
+    sel.onchange = () => {
+      if (sel.value !== "\u0000") return (obj[k] = sel.value);
+      const i = input("", "稀有度");
+      i.maxLength = 8;
+      i.oninput = () => (obj[k] = i.value.trim());
+      box.replaceChildren(i);
+      i.focus();
+    };
+    box.append(sel);
+    return box;
+  }
+
+  // 档案：照分类，一组一个组名、几句话（一句一格）；组、句子都能加、删
+  function profileEditor(card, { bind, canonBtn }) {
+    const box = el("section", "lst prof");
+    const SECTIONS = CF.util.SECTIONS;
+    const paint = () => {
+      const cats = [...SECTIONS, ...new Set(card.profile.map((x) => x.c).filter((c) => !SECTIONS.includes(c)))];
+      box.replaceChildren();
+      for (const c of cats) {
+        box.append(el("h3", null, c));
+        card.profile.forEach((gp, gi) => {
+          if (gp.c !== c) return;
+          const g = el("div", "grp");
+          const head = el("div", "grp-head");
+          // 组的稀有度：不标（—）＝普通
+          head.append(raritySelect(gp, "r", { blank: true, own: true }), bind(gp, "n", input(gp.n, "组名")), btn(null, "x", "icon sm", () => (card.profile.splice(gi, 1), paint())));
+          g.append(head);
+          gp.s.forEach((x, si) => {
+            const r = el("div", "grp-line");
+            const a = area(x.t, "一句", 1);
+            a.oninput = () => (x.t = a.value);
+            r.append(...[a, canonBtn(x), btn(null, "x", "icon sm", () => (gp.s.splice(si, 1), paint()))].filter(Boolean));
+            g.append(r);
+          });
+          g.append(btn("加一句", "plus", "ghost sm", () => (gp.s.push({ t: "" }), paint())));
+          box.append(g);
+        });
+        box.append(btn("加一组", "plus", "ghost sm", () => (card.profile.push({ c, n: "", s: [{ t: "" }] }), paint())));
+      }
+    };
+    paint();
+    return box;
+  }
+
+  // ── 编辑：每个字段都能改，属性名、项数也能改 ──
+  function editPage(id) {
+    const card = clone(CF.forge.get(id));
+    const w = el("div");
+    w.append(header("编辑", { right: [btn(null, "check", "icon primary", () => {
+      CF.forge.put(CF.forge.normalize(card, card));
+      toast("存好了");
+      back();
+    })] }));
+    const f = el("div", "form");
+    const bind = (obj, k, el2, num) => (el2.oninput = () => (obj[k] = num ? Math.round(+el2.value || 0) : el2.value), el2);
+    const row = (...nodes) => {
+      const r = el("div", "row");
+      r.append(...nodes);
+      return r;
+    };
+    f.append(
+      // 名字前面一格头衔（作者要的：「圣诞小鹿·Karina」）
+      field("名字", (() => {
+        const box = el("div", "name-in");
+        box.append(bind(card, "pre", input(card.pre || "", "头衔")), el("span", null, "·"), bind(card, "name", input(card.name)));
+        return box;
+      })()),
+      row(field("稀有度", raritySelect(card, "rarity", { own: true })), field("职阶", bind(card, "job", input(card.job)))),
+      // 作品（卡面右上角那颗）：原作卡可以自己改（作者：我改不了作品标签）
+      ...(card.source?.kind === "canon" ? [field("作品", (() => {
+        const i = input(card.source.work || "");
+        i.oninput = () => (card.source = { ...card.source, work: i.value.trim() });
+        return i;
+      })())] : []),
+      field("称号", bind(card, "title", input(card.title))),
+      field("标签", (() => {
+        const i = input(card.tags.join("、"));
+        i.oninput = () => (card.tags = i.value.split(/[、,，\s]+/).filter(Boolean));
+        return i;
+      })()),
+      field("空间场景", btn(card.spatial?.on ? `已开启（${(card.spatial.layers?.length || 0) + 2} 个图层）` : "配置独立景深图层与陀螺仪", "layers", "ghost wide", () => show(() => spatialPage(card.id))))
+    );
+    // 列表型的字段：属性、技能、特征，档案另外分组
+    // 原作里有（实线勾）/ 推出来的（问号）：只有原作卡才分，原创卡没有原作，不放这颗
+    const canonCard = card.source?.kind === "canon";
+    if (canonCard) {
+      const me = input(card.source.self || "", "不是");
+      me.oninput = () => (me.value.trim() ? (card.source.self = me.value.trim()) : delete card.source.self);
+      f.append(field("你在原作里是", me));
+    }
+    const canonBtn = (x) => {
+      if (!canonCard) return null;
+      const row = (b) => b.closest(".lst-row, .grp-line");
+      const ic = () => (x.fan ? "users" : x.canon === false ? "help" : "check");
+      const mark = () => {
+        row(b)?.classList.toggle("guess", x.canon === false);
+        row(b)?.classList.toggle("fan", !!x.fan);
+      };
+      const b = btn(null, ic(), "icon sm canon", () => {
+        if (x.fan) (delete x.fan, delete x.canon);
+        else if (x.canon === false) x.fan = true;
+        else x.canon = false;
+        b.replaceChildren(icon(ic()));
+        mark();
+      });
+      b.title = "原作 / 推测 / 粉丝推测";
+      queueMicrotask(mark);
+      return b;
+    };
+    const list = (title, arr, make, blank) => {
+      const sec = el("section", "lst");
+      const paint = () => {
+        sec.replaceChildren(el("h3", null, title));
+        arr.forEach((x, i) => {
+          const r = el("div", "lst-row");
+          r.append(...make(x).filter(Boolean), btn(null, "x", "icon sm", () => (arr.splice(i, 1), paint())));
+          sec.append(r);
+        });
+        sec.append(btn("加一项", "plus", "ghost sm", () => (arr.push(blank()), paint())));
+      };
+      paint();
+      return sec;
+    };
+    if (!card.stats.length) card.stats = CF.util.STATS.map(([, k]) => ({ k, v: 0 }));
+    f.append(list("属性", card.stats, (s) => [bind(s, "k", input(s.k, "名字")), Object.assign(bind(s, "v", input(String(s.v), "数值"), true), { inputMode: "numeric", className: "num" })], () => ({ k: "", v: 0 })));
+    f.append(list("技能", card.skills, (s) => [bind(s, "n", input(s.n, "名字")), bind(s, "t", input(s.t, "类型")), raritySelect(s, "r", { blank: true }), bind(s, "d", area(s.d, "效果", 1)), canonBtn(s)], () => ({ n: "", t: "主动", r: "", d: "" })));
+    f.append(list("特征", card.feats, (x) => [Object.assign(bind(x, "n", input(x.n, "名字")), { className: "wide2" }), raritySelect(x, "r", { blank: true }), bind(x, "d", area(x.d, "是什么、怎么来的", 1)), canonBtn(x)], () => ({ n: "", r: "", d: "" })));
+    const fig = el("div", "row");
+    for (const [k, label] of [["h", "身高"], ["kg", "体重"]]) {
+      const i = bind(card.figure, k, input(card.figure[k] ?? ""), true);
+      const fl = field(label, i);
+      const g = [...(card.figure.guess || []), ...(card.figure.fan || [])];
+      fl.classList.toggle("guess", canonCard && g.includes(k));
+      fl.classList.toggle("fan", canonCard && (card.figure.fan || []).includes(k));
+      i.addEventListener("input", () => {
+        card.figure.guess = (card.figure.guess || []).filter((x) => x !== k);
+        card.figure.fan = (card.figure.fan || []).filter((x) => x !== k);
+        fl.classList.remove("guess", "fan");
+      });
+      fig.append(fl);
+    }
+    f.append(el("h3", null, "体格"), fig);
+    f.append(profileEditor(card, { bind, canonBtn }));
+    const sp = card.speech;
+    const csv = (obj, k) => {
+      const i = input(obj[k].join("、"));
+      i.oninput = () => (obj[k] = i.value.split(/[、,，]+/).map((x) => x.trim()).filter(Boolean));
+      return i;
+    };
+    f.append(row(field("自称", csv(sp, "self")), field("叫你", csv(sp, "callYou"))));
+    f.append(field("说话习惯", bind(sp, "habits", area(sp.habits, "", 2))));
+    const ln = area(sp.lines.join("\n"), "一行一句", 4);
+    ln.oninput = () => (sp.lines = ln.value.split("\n").map((x) => x.trim()).filter(Boolean));
+    f.append(field("台词", ln));
+    f.append(field("来历", bind(card, "bio", area(card.bio, "", 5))));
+    f.append(field("人设说明", bind(card, "persona", area(card.persona, "", 8))));
+    w.append(f);
+    return w;
+  }
+
+  // ── 改写：一句话让它改，改前改后对照，再决定要不要 ──
+  function rewritePage(id) {
+    const card = CF.forge.get(id);
+    const w = el("div");
+    w.append(header("改写"));
+    const ask = area(store.get("cf.ask." + id) || "", "想怎么改", 3);
+    ask.oninput = () => store.set("cf.ask." + id, ask.value);
+    const out = el("div", "diff");
+    let got = null;
+    const go = btn("改", "wand", "primary wide", async () => {
+      if (!ask.value.trim()) return toast("写下想怎么改");
+      const b = busy("照你的话改");
+      try {
+        got = await CF.forge.rewrite(card, ask.value, hooks(b));
+        b.done();
+        paint();
+      } catch (e) {
+        b.done();
+        if (e.name !== "AbortError") toast("没改好：" + e.message);
+      }
+    });
+    const paint = () => {
+      out.replaceChildren();
+      if (!got) return;
+      const changes = diff(card, got);
+      if (!changes.length) out.append(el("p", "empty", "没有改到任何地方"));
+      for (const c of changes) {
+        const r = el("div", "chg");
+        r.append(el("h3", null, c.label));
+        if (c.before) r.append(el("p", "was", c.before));
+        if (c.after) r.append(el("p", "now", c.after));
+        out.append(r);
+      }
+      out.append(btn("用这个", "check", "primary wide", () => {
+        CF.forge.put(got);
+        store.set("cf.ask." + id, "");
+        toast("改好了");
+        back();
+      }));
+    };
+    w.append(el("div", "form", null), field("要求", ask), go, out);
+    return w;
+  }
+  // 改前改后：逐个字段比，只列有变的
+  function diff(a, b) {
+    const out = [];
+    const txt = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === "object" ? Object.values(x).join(" ") : x)).join("\n") : typeof v === "object" && v ? Object.entries(v).map(([k, x]) => `${k} ${x}`).join("　") : String(v ?? ""));
+    const F = [["name", "名字"], ["rarity", "稀有度"], ["title", "称号"], ["job", "职阶"], ["tags", "标签"], ["stats", "属性"], ["skills", "技能"], ["feats", "特征"], ["figure", "身材"], ["bio", "来历"], ["persona", "人设说明"]];
+    for (const [k, label] of F) if (txt(a[k]) !== txt(b[k])) out.push({ label, before: txt(a[k]), after: txt(b[k]) });
+    const sa = a.speech || {}, sb = b.speech || {};
+    for (const [k, label] of [["self", "自称"], ["callYou", "叫你"], ["habits", "说话习惯"], ["lines", "台词"]]) if (txt(sa[k]) !== txt(sb[k])) out.push({ label, before: txt(sa[k]), after: txt(sb[k]) });
+    // 档案：按「分类·组名」比，句子连起来比
+    const key = (x) => `${x.c}·${x.n}`;
+    const body = (x) => (x.r ? `［${x.r}］` : "") + (x.s || []).map((y) => y.t).join("");
+    const ma = new Map((a.profile || []).map((x) => [key(x), x])), mb = new Map((b.profile || []).map((x) => [key(x), x]));
+    for (const [k, x] of mb) {
+      const o = ma.get(k);
+      if (!o) out.push({ label: `新的一组：${x.n}（${x.c}）`, after: body(x) });
+      else if (body(o) !== body(x)) out.push({ label: `${x.c}：${x.n}`, before: body(o), after: body(x) });
+    }
+    for (const [k, x] of ma) if (!mb.has(k)) out.push({ label: `去掉的一组：${x.n}（${x.c}）`, before: body(x) });
+    return out;
+  }
+
+  // ── 设置：Gemini Key、模型；导入导出全部 ──
+  // ── 调整立绘：一根手指拖着挪、两根手指捏着放大缩小（电脑用滚轮）；下面一条放大的滑杆、复原 ──
+  //   存在卡的 artFit（往右几成卡宽、往下几成卡高、放大几倍）；出框的那一份跟着一起动
+  // 调整立绘：一根手指拖、两根手指捏。出框卡有背景时，上面一排「人物｜背景」切换要调哪一个（作者：背景也要能调位置）
+  function artPage(id, { mode = "art" } = {}) {
+    const card = CF.forge.get(id);
+    const w = el("div");
+    if (!card) return (w.append(header("找不到这张卡")), w);
+    const fits = { art: { x: 0, y: 0, s: 1, ...(card.artFit || {}) }, bg: { x: 0, y: 0, s: 1, ...(card.bgFit || {}) }, sign: { x: 0, y: 0, s: 1, ...(card.signFit || {}) } };
+    let fit = fits[mode] || fits.art;
+    const save = () => {
+      const now = CF.forge.get(id);
+      CF.forge.put(CF.forge.normalize({ ...now, artFit: fits.art, bgFit: fits.bg, signFit: fits.sign }, now));
+      toast("存好了");
+      back();
+    };
+    w.append(header("调整立绘", { right: [btn(null, "check", "icon primary", save)] }));
+    // 上面一排切换要调哪一层：人物，加上有的背景、烫金签名（只有人物一层就不放）
+    const seg = el("div", "seg art-seg");
+    seg.hidden = true;
+    const paintSeg = () => [...seg.querySelectorAll("button")].forEach((b, i) => { const on = fits[b.dataset.k] === fit; b.classList.toggle("on", on); if (on) seg.style.setProperty("--i", i); });
+    Promise.all([CF.art.url(CF.view.BG(id)), CF.art.url(CF.view.SIGN(id))]).then(([bg, sign]) => {
+      const ks = [["人物", "art"], ...(bg ? [["背景", "bg"]] : []), ...(sign ? [["签名", "sign"]] : [])];
+      for (const [label, k] of ks) { const b = btn(label, null, "", () => ((fit = fits[k]), paintSeg(), paint())); b.dataset.k = k; seg.append(b); }
+      seg.style.setProperty("--n", ks.length);
+      seg.hidden = ks.length < 2;
+      paintSeg();
+    });
+    const stage = el("div", "art-stage");
+    const cv = CF.view.front(card);
+    stage.append(cv);
+    const zoom = Object.assign(el("input"), { type: "range", min: 30, max: 300, step: 1, value: Math.round(fit.s * 100) });
+    zoom.setAttribute("aria-label", "放大");
+    let raf = 0;
+    const paint = () => (raf ||= requestAnimationFrame(() => ((raf = 0), CF.view.setFit(cv, fits.art), CF.view.setBgFit(cv, fits.bg), CF.view.setSignFit(cv, fits.sign), (zoom.value = Math.round(fit.s * 100)))));
+    const clampS = (v) => Math.min(3, Math.max(0.3, v));
+    // 手指：一根拖、两根捏（捏的时候两指中间那点也跟着挪）
+    const pts = new Map();
+    let last = null;
+    const state = () => {
+      const p = [...pts.values()];
+      if (p.length === 1) return { x: p[0].x, y: p[0].y, d: 0 };
+      return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) };
+    };
+    stage.addEventListener("pointerdown", (e) => {
+      try { stage.setPointerCapture(e.pointerId); } catch {} // 手指移出这一块也照样跟
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      last = state();
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = state(), r = cv.getBoundingClientRect();
+      fit.x += (now.x - last.x) / r.width;
+      fit.y += (now.y - last.y) / r.height;
+      if (pts.size > 1 && last.d && now.d) fit.s = clampS(fit.s * (now.d / last.d));
+      last = now;
+      paint();
+    });
+    const lift = (e) => (pts.delete(e.pointerId), (last = pts.size ? state() : null));
+    stage.addEventListener("pointerup", lift);
+    stage.addEventListener("pointercancel", lift);
+    stage.addEventListener("wheel", (e) => (e.preventDefault(), (fit.s = clampS(fit.s * Math.exp(-e.deltaY / 400))), paint()), { passive: false });
+    zoom.oninput = () => ((fit.s = +zoom.value / 100), paint());
+    const reset = btn("复原", "undo", "ghost sm", () => (Object.assign(fit, { x: 0, y: 0, s: 1 }), paint()));
+    const bar = el("div", "art-bar");
+    bar.append(icon("search"), zoom, reset);
+    paintSeg();
+    w.append(seg, stage, bar);
+    return w;
+  }
+
+  // ── 空间场景（Spatial Scene）：独立景深图层上传、深度/位置/缩放/模糊/视差强度调节、实时预览 ──
+  function spatialPage(id) {
+    const card = CF.forge.get(id);
+    const w = el("div", "sp-page");
+    if (!card) return (w.append(header("找不到这张卡")), w);
+    const sp = {
+      on: !!card.spatial?.on,
+      art: { z: 0.25, p: 1, blur: 0, ...(card.spatial?.art || {}) },
+      bg: { z: -0.65, p: 1, blur: 0, ...(card.spatial?.bg || {}) },
+      layers: clone(card.spatial?.layers || []),
+    };
+    const fits = {
+      art: { x: 0, y: 0, s: 1, ...(card.artFit || {}) },
+      bg: { x: 0, y: 0, s: 1, ...(card.bgFit || {}) },
+    };
+    const addedBlobs = new Set(); // 本次新传的图层（未保存离开时清理）
+    const delBlobs = new Set(); // 本次删除的旧图层（保存时清理）
+    let saved = false;
+    let active = "art"; // "bg" | "art" | layer.id
+    let testMode = false; // false: 拖移当前图层位置; true: 拖动试看空间视差
+
+    const onToggle = btn(sp.on ? "已开启" : "已关闭", null, "sm " + (sp.on ? "primary" : "ghost"), () => {
+      sp.on = !sp.on;
+      onToggle.textContent = sp.on ? "已开启" : "已关闭";
+      onToggle.className = "btn sm " + (sp.on ? "primary" : "ghost");
+      syncView();
+    });
+    const save = async () => {
+      saved = true;
+      for (const lid of delBlobs) await CF.art.del(CF.view.SP(id, lid)).catch(() => {});
+      const now = CF.forge.get(id);
+      if (now) {
+        CF.forge.put(CF.forge.normalize({ ...now, artFit: fits.art, bgFit: fits.bg, spatial: sp }, now));
+      }
+      toast("存好了");
+      back();
+    };
+    w.append(header("空间场景", { right: [onToggle, btn(null, "check", "icon primary", save)] }));
+
+    // 预览舞台：用真实的 front(draftCard)，保留破框、镭射、签名、反光
+    const stageWrap = el("div", "sp-stage-wrap");
+    const stage = el("div", "art-stage sp-stage");
+    let cv = null;
+    const rebuildCard = () => {
+      const draftCard = { ...card, artFit: fits.art, bgFit: fits.bg, spatial: sp };
+      cv = CF.view.front(draftCard);
+      stage.replaceChildren(cv);
+      syncView();
+    };
+    const modeSeg = el("div", "seg sp-mode");
+    modeSeg.style.setProperty("--n", 2);
+    const paintMode = () => [...modeSeg.querySelectorAll("button")].forEach((b, i) => {
+      const on = (i === 1) === testMode;
+      b.classList.toggle("on", on);
+      if (on) modeSeg.style.setProperty("--i", i);
+    });
+    modeSeg.append(
+      btn("调位置", null, "", () => ((testMode = false), paintMode(), resetTilt())),
+      btn("试视差", null, "", () => ((testMode = true), paintMode()))
+    );
+    paintMode();
+    stageWrap.append(stage, modeSeg);
+
+    const resetTilt = () => {
+      if (!cv) return;
+      cv.style.setProperty("--spx", "0");
+      cv.style.setProperty("--spy", "0");
+      cv.style.setProperty("--lit", "0");
+      cv.style.transform = "";
+    };
+
+    const getActiveObj = () => {
+      if (active === "art") return { kind: "art", param: sp.art, fit: fits.art };
+      if (active === "bg") return { kind: "bg", param: sp.bg, fit: fits.bg };
+      const l = sp.layers.find((x) => x.id === active);
+      return l ? { kind: "layer", layer: l, param: l, fit: l } : { kind: "art", param: sp.art, fit: fits.art };
+    };
+
+    let raf = 0;
+    const syncView = () => (raf ||= requestAnimationFrame(() => {
+      raf = 0;
+      if (!cv) return;
+      CF.view.setFit(cv, fits.art);
+      CF.view.setBgFit(cv, fits.bg, sp);
+      CF.view.setSpatial(cv, sp, fits.bg);
+    }));
+
+    // 舞台手势：调位置模式（单指拖、双指捏、滚轮缩放）；试视差模式（拖动实时倾斜视差）
+    const pts = new Map();
+    let last = null;
+    const clampS = (v) => Math.min(3, Math.max(0.3, v));
+    const ptState = () => {
+      const p = [...pts.values()];
+      if (p.length === 1) return { x: p[0].x, y: p[0].y, d: 0 };
+      return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) };
+    };
+    stage.addEventListener("pointerdown", (e) => {
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      last = ptState();
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId) || !cv) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = ptState(), r = cv.getBoundingClientRect();
+      if (testMode) {
+        if (!sp.on) { sp.on = true; onToggle.textContent = "已开启"; onToggle.className = "btn sm primary"; syncView(); }
+        const sx = Math.max(-1, Math.min(1, ((now.x - r.left) / (r.width || 1) - 0.5) * 2.2));
+        const sy = Math.max(-1, Math.min(1, ((now.y - r.top) / (r.height || 1) - 0.5) * 2.2));
+        cv.style.setProperty("--spx", sx.toFixed(4));
+        cv.style.setProperty("--spy", sy.toFixed(4));
+        cv.style.setProperty("--mx", (0.5 + sx * 0.36).toFixed(3));
+        cv.style.setProperty("--my", (0.5 + sy * 0.36).toFixed(3));
+        cv.style.setProperty("--lit", (Math.min(1, Math.hypot(sx, sy)) * 0.5).toFixed(3));
+        cv.style.transform = `perspective(900px) rotateX(${(-sy * 6).toFixed(2)}deg) rotateY(${(sx * 6).toFixed(2)}deg)`;
+      } else {
+        const cur = getActiveObj().fit;
+        cur.x = Math.round(((cur.x || 0) + (now.x - last.x) / (r.width || 1)) * 1000) / 1000;
+        cur.y = Math.round(((cur.y || 0) + (now.y - last.y) / (r.height || 1)) * 1000) / 1000;
+        if (pts.size > 1 && last.d && now.d) {
+          cur.s = Math.round(clampS((cur.s || 1) * (now.d / last.d)) * 1000) / 1000;
+          paintControls();
+        }
+        syncView();
+      }
+      last = now;
+    });
+    const lift = (e) => {
+      pts.delete(e.pointerId);
+      last = pts.size ? ptState() : null;
+      if (testMode && !pts.size) resetTilt();
+    };
+    stage.addEventListener("pointerup", lift);
+    stage.addEventListener("pointercancel", lift);
+    stage.addEventListener("wheel", (e) => {
+      if (testMode) return;
+      e.preventDefault();
+      const cur = getActiveObj().fit;
+      cur.s = Math.round(clampS((cur.s || 1) * Math.exp(-e.deltaY / 400)) * 1000) / 1000;
+      paintControls();
+      syncView();
+    }, { passive: false });
+
+    // 图层选择条 + 上传输入
+    const chips = el("div", "sp-chips");
+    const ctrl = el("div", "sp-ctrl");
+    const pickAdd = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    const pickRep = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    let repTarget = "";
+
+    pickAdd.onchange = async () => {
+      const f = pickAdd.files[0];
+      pickAdd.value = "";
+      if (!f) return;
+      if (sp.layers.length >= 12) return toast("最多添加 12 个独立图层");
+      const lid = "l" + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
+      await CF.art.put(CF.view.SP(id, lid), f);
+      addedBlobs.add(lid);
+      sp.on = true;
+      onToggle.textContent = "已开启";
+      onToggle.className = "btn sm primary";
+      const n = sp.layers.length + 1;
+      sp.layers.push({ id: lid, name: `图层 ${n}`, z: 0.6, x: 0, y: 0, s: 1.06, blur: 0, p: 1 });
+      active = lid;
+      rebuildCard();
+      paintChips();
+      paintControls();
+    };
+
+    pickRep.onchange = async () => {
+      const f = pickRep.files[0];
+      pickRep.value = "";
+      if (!f) return;
+      if (repTarget === "art") {
+        await CF.art.put(id, f);
+        Object.assign(fits.art, { x: 0, y: 0, s: 1 });
+      } else if (repTarget === "bg") {
+        await CF.art.put(CF.view.BG(id), f);
+        Object.assign(fits.bg, { x: 0, y: 0, s: 1 });
+      } else if (repTarget) {
+        await CF.art.put(CF.view.SP(id, repTarget), f);
+      }
+      rebuildCard();
+      paintChips();
+      paintControls();
+    };
+
+    const zTag = (z) => (z > 0.05 ? `+${Math.round(z * 100)}` : `${Math.round(z * 100)}`);
+    const paintChips = () => {
+      chips.replaceChildren();
+      const allL = [
+        { k: "bg", name: "背景", z: sp.bg.z },
+        { k: "art", name: "人物", z: sp.art.z },
+        ...sp.layers.map((l) => ({ k: l.id, name: l.name, z: l.z })),
+      ].sort((a, b) => a.z - b.z);
+      for (const it of allL) {
+        const b = el("button", "sp-chip" + (active === it.k ? " on" : ""));
+        b.type = "button";
+        b.append(el("span", null, it.name), el("em", null, zTag(it.z)));
+        b.onclick = () => ((active = it.k), paintChips(), paintControls());
+        chips.append(b);
+      }
+      const add = el("button", "sp-chip add");
+      add.type = "button";
+      add.append(icon("plus"), el("span", null, "添加图层"));
+      add.onclick = () => pickAdd.click();
+      chips.append(add);
+    };
+
+    const paintControls = () => {
+      ctrl.replaceChildren();
+      const cur = getActiveObj();
+      const bar = el("div", "sp-bar");
+      if (cur.kind === "layer") {
+        const nm = input(cur.layer.name, "图层名");
+        nm.className = "sp-name-in";
+        nm.oninput = () => ((cur.layer.name = nm.value.slice(0, 16) || "图层"), paintChips());
+        bar.append(
+          nm,
+          btn("换图", "image", "ghost sm", () => ((repTarget = cur.layer.id), pickRep.click())),
+          btn("复原", "undo", "ghost sm", () => {
+            Object.assign(cur.layer, { z: 0, x: 0, y: 0, s: 1.06, blur: 0, p: 1 });
+            paintChips(); paintControls(); syncView();
+          }),
+          btn(null, "trash", "icon ghost sm danger", () => {
+            const idx = sp.layers.findIndex((x) => x.id === cur.layer.id);
+            if (idx >= 0) sp.layers.splice(idx, 1);
+            if (addedBlobs.has(cur.layer.id)) {
+              addedBlobs.delete(cur.layer.id);
+              CF.art.del(CF.view.SP(id, cur.layer.id)).catch(() => {});
+            } else {
+              delBlobs.add(cur.layer.id);
+            }
+            active = "art";
+            rebuildCard(); paintChips(); paintControls();
+          })
+        );
+      } else {
+        const isArt = cur.kind === "art";
+        bar.append(
+          el("b", "sp-cur-lbl", isArt ? "主立绘（人物）" : "主背景"),
+          btn(isArt ? "换人物" : "上传/换背景", "image", "ghost sm", () => ((repTarget = cur.kind), pickRep.click())),
+          btn("复原", "undo", "ghost sm", () => {
+            Object.assign(cur.fit, { x: 0, y: 0, s: 1 });
+            Object.assign(cur.param, { z: isArt ? 0.25 : -0.65, p: 1, blur: 0 });
+            paintChips(); paintControls(); syncView();
+          })
+        );
+      }
+      ctrl.append(bar);
+
+      const mkRow = (label, valText, min, max, curVal, onCh) => {
+        const row = el("div", "sp-sli-row");
+        const hd = el("div", "sp-sli-hd");
+        const vEl = el("span", "sp-sli-v", valText);
+        hd.append(el("span", null, label), vEl);
+        row.append(hd, slider(label, min, max, curVal, (v) => { vEl.textContent = onCh(v); syncView(); }));
+        return row;
+      };
+      ctrl.append(
+        mkRow("深度（远 ↔ 近）", zTag(cur.param.z), -100, 100, Math.round(cur.param.z * 100), (v) => {
+          cur.param.z = v / 100;
+          paintChips();
+          return zTag(cur.param.z);
+        }),
+        mkRow("视差强度", Math.round((cur.param.p ?? 1) * 100) + "%", 0, 200, Math.round((cur.param.p ?? 1) * 100), (v) => {
+          cur.param.p = v / 100;
+          return v + "%";
+        }),
+        mkRow("缩放", Math.round((cur.fit.s || 1) * 100) + "%", 30, 300, Math.round((cur.fit.s || 1) * 100), (v) => {
+          cur.fit.s = v / 100;
+          return v + "%";
+        }),
+        mkRow("景深模糊", (cur.param.blur || 0).toFixed(1), 0, 24, Math.round((cur.param.blur || 0) * 2), (v) => {
+          cur.param.blur = v / 2;
+          return cur.param.blur.toFixed(1);
+        })
+      );
+    };
+
+    // 页面离开且未保存时，清理本次新上传但放弃的图层文件
+    const mo = new MutationObserver(() => {
+      if (!w.isConnected) {
+        mo.disconnect();
+        if (!saved) for (const lid of addedBlobs) CF.art.del(CF.view.SP(id, lid)).catch(() => {});
+      }
+    });
+    requestAnimationFrame(() => w.parentNode && mo.observe(w.parentNode, { childList: true }));
+
+    rebuildCard();
+    paintChips();
+    paintControls();
+    w.append(stageWrap, chips, ctrl, pickAdd, pickRep);
+    return w;
+  }
+
+  // ── 主题 ──
+  const themeNow = () => document.documentElement.dataset.theme || "sakura";
+  const paintChrome = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--chrome").trim() || "#120a1c");
+  function setTheme(k) {
+    const root = document.documentElement;
+    if (themeNow() === k) return;
+    // 换之前先用旧的底色盖住整页，换好再慢慢淡掉：看起来是整页颜色慢慢变过去（只动 opacity）
+    const veil = el("div", "veil");
+    veil.style.background = getComputedStyle(root).getPropertyValue("--bg");
+    document.body.append(veil);
+    root.dataset.theme = k;
+    store.set("cf.theme", k);
+    paintChrome();
+    if (reduce()) return veil.remove();
+    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 620, easing: EASE, fill: "both" }).finished.then(() => veil.remove());
+  }
+  function themePicker() {
+    const g = el("div", "themes");
+    for (const [k, name, en] of CF.util.THEMES) {
+      const b = el("button", "theme-card" + (themeNow() === k ? " on" : ""));
+      b.type = "button";
+      const pv = el("div", "pv");
+      pv.dataset.theme = k;
+      pv.innerHTML = `<span class="pv-top"><b>WAIFU TCG</b><em class="pv-dot"></em></span><span class="pv-cards"><i></i><i class="mid"></i><i></i></span><span class="pv-dock"><s></s></span>`;
+      const meta = el("div", "tc-meta");
+      const nm = el("span", null, name);
+      nm.append(el("small", null, en));
+      const ck = el("i", "tc-ck");
+      ck.append(icon("check"));
+      meta.append(nm, ck);
+      b.append(pv, meta);
+      b.onclick = () => {
+        setTheme(k);
+        CF.rev = (CF.rev || 0) + 1;
+        g.querySelectorAll(".theme-card").forEach((x) => x.classList.toggle("on", x === b));
+        toast(`换成「${name}」了`);
+      };
+      g.append(b);
+    }
+    return g;
+  }
+
+  // ── 设置二级页（模仿 iPhone 设置：主列表只留分组入口 + 当前摘要，点进去才是具体设置）──
+  function setThemePage() {
+    const w = el("div");
+    w.append(header("主题外观"));
+    const f = el("div", "form");
+    f.append(themePicker());
+    w.append(f);
+    return w;
+  }
+
+  function setCardPage() {
+    const w = el("div");
+    w.append(header("卡面与显示"));
+    const f = el("div", "form");
+    const face = el("div", "seg");
+    const paintFace = () => face.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.v === (store.get("cf.face") || "full"); b.classList.toggle("on", on); if (on) face.style.setProperty("--i", i); });
+    for (const [v, label] of [["full", "完整"], ["name", "只留名字"]]) {
+      const b = btn(label, null, "", () => { store.set("cf.face", v); CF.rev = (CF.rev || 0) + 1; paintFace(); });
+      b.dataset.v = v;
+      face.append(b);
+    }
+    paintFace();
+    f.append(el("h3", null, "卡面"), face);
+    const ecoSeg = el("div", "seg");
+    const paintEco = () => ecoSeg.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === eco(); b.classList.toggle("on", on); if (on) ecoSeg.style.setProperty("--i", i); });
+    for (const [v, label] of [["1", "开"], ["0", "关"]]) {
+      const b = btn(label, null, "", () => { store.set("cf.eco", v === "1"); CF.rev = (CF.rev || 0) + 1; paintEco(); });
+      b.dataset.v = v;
+      ecoSeg.append(b);
+    }
+    paintEco();
+    f.append(el("h3", null, "节能模式"), ecoSeg);
+    const refs = el("div", "seg");
+    const paintRefs = () => refs.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === !!store.get("cf.showRefs"); b.classList.toggle("on", on); if (on) refs.style.setProperty("--i", i); });
+    for (const [v, label] of [["0", "隐藏"], ["1", "显示"]]) {
+      const b = btn(label, null, "", () => { store.set("cf.showRefs", v === "1"); CF.rev = (CF.rev || 0) + 1; paintRefs(); });
+      b.dataset.v = v;
+      refs.append(b);
+    }
+    paintRefs();
+    f.append(el("h3", null, "档案显示资料来源"), refs);
+    const backRow = el("div", "back-row");
+    const backPv = el("div", "back-pv");
+    const paintBack = () => backPv.replaceChildren(CF.view.reverse({ mini: true }));
+    paintBack();
+    const backFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
+    backFile.onchange = async () => {
+      const fl = backFile.files[0];
+      if (!fl) return;
+      await CF.art.put(CF.view.BACK_KEY, fl);
+      paintBack();
+      toast("卡背换好了");
+    };
+    const backBtns = el("div", "back-btns");
+    backBtns.append(btn("上传卡背", "image", "", () => backFile.click()), btn("用预设", "undo", "ghost", async () => {
+      await CF.art.del(CF.view.BACK_KEY);
+      paintBack();
+      toast("换回预设了");
+    }), backFile);
+    backRow.append(backPv, backBtns);
+    f.append(el("h3", null, "默认卡背"), backRow);
+    w.append(f);
+    return w;
+  }
+
+  function setFontPage() {
+    const w = el("div");
+    w.append(header("字体与离线缓存"));
+    const f = el("div", "form");
+    const fonts = el("div", "font-pick");
+    const paintFonts = () => fonts.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === CF.fonts.cur()[0]));
+    for (const [k, name, fam, wt] of CF.fonts.LIST) {
+      const b = el("button", "font-opt");
+      b.type = "button";
+      b.dataset.k = k;
+      const pv = el("b", null, "名字");
+      pv.style.cssText = `font-family:${fam};font-weight:${wt}`;
+      b.append(pv, el("small", null, name));
+      b.onclick = () => (CF.fonts.set(k), (CF.rev = (CF.rev || 0) + 1), paintFonts());
+      fonts.append(b);
+    }
+    paintFonts();
+    for (const x of CF.fonts.LIST) {
+      if (!x[4] || document.querySelector(`link[data-pv="${x[0]}"]`)) continue;
+      const l = Object.assign(el("link"), { rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${x[4]}&display=swap&text=${encodeURIComponent("名字")}` });
+      l.dataset.pv = x[0];
+      document.head.append(l);
+    }
+    const offState = el("small", "meta", "");
+    const paintOff = async () => {
+      const x = await CF.fonts.stored();
+      offState.textContent = x.n ? `已经存了 ${x.n} 个字体档${x.mb ? `（约 ${x.mb} MB）` : ""}` : "还没存";
+    };
+    paintOff();
+    const dl = btn("下载离线字体", "download", "", async () => {
+      dl.disabled = true;
+      try {
+        const n = await CF.fonts.download((d, all) => (offState.textContent = `下载中 ${d} / ${all}`));
+        toast(`存好了 ${n} 个字体档`);
+      } catch (err) {
+        toast("没下载好：" + err.message);
+      }
+      dl.disabled = false;
+      paintOff();
+    });
+    const offRow = el("div", "off-row");
+    offRow.append(dl, btn("删掉", "trash", "ghost", async () => (await CF.fonts.clear(), paintOff(), toast("删掉了"))));
+    f.append(el("h3", null, "名字的字体"), fonts, el("h3", null, "离线字体"), offRow, offState);
+    w.append(f);
+    return w;
+  }
+
+  function setModelPage() {
+    const w = el("div");
+    w.append(header("生成模型"));
+    const f = el("div", "form");
+    const P = CF.gemini.PROV;
+    const slotBox = (slot, label) => {
+      const box = el("div", "slot");
+      const seg = el("div", "seg seg3");
+      const model = el("select");
+      const custom = Object.assign(input("", "自己写模型名"), { hidden: true });
+      const note = el("p", "meta", "");
+      const cur = () => CF.gemini.settings()[slot];
+      const put = (patch) => { CF.gemini.save({ [slot]: { ...cur(), ...patch } }); CF.rev = (CF.rev || 0) + 1; };
+      const fillModels = () => {
+        const x = cur();
+        let list = store.get("cf.models." + x.p) || (x.p === "gemini" ? store.get("cf.models") : null) || P[x.p].models.map((id) => ({ id, label: id }));
+        const m = x.m || P[x.p].models[0];
+        if (m && !list.some((y) => y.id === m)) list = [{ id: m, label: m }, ...list];
+        model.replaceChildren();
+        for (const y of list) model.append(Object.assign(el("option", null, y.label === y.id ? y.id : `${y.label}（${y.id}）`), { value: y.id, selected: y.id === m }));
+        model.append(Object.assign(el("option", null, "自己写……"), { value: "__custom" }));
+        custom.hidden = true;
+        note.textContent = slot === "research" && !CF.gemini.canSearch(x.p, m) ? (x.p === "deepseek" ? "这个模型不会联网搜索（DeepSeek 只有 v4-pro 会搜），资料只能凭它记得的写。" : `${P[x.p].name} 不能联网搜索，资料只能凭它记得的写。`) : "";
+      };
+      const paintSeg = () => seg.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.p === cur().p; b.classList.toggle("on", on); if (on) seg.style.setProperty("--i", i); });
+      for (const p of Object.keys(P)) {
+        const b = btn(P[p].name, null, "", () => { put({ p, m: (store.get("cf.models." + p) || [])[0]?.id || P[p].models[0] }); paintSeg(); fillModels(); });
+        b.dataset.p = p;
+        seg.append(b);
+      }
+      model.onchange = () => {
+        custom.hidden = model.value !== "__custom";
+        if (!custom.hidden) return custom.focus();
+        put({ m: model.value });
+        fillModels();
+      };
+      custom.oninput = () => custom.value.trim() && put({ m: custom.value.trim() });
+      const pull = btn("拉取模型", "download", "sm", async () => {
+        const x = cur(), k = CF.gemini.settings().keys[x.p];
+        if (!k) return toast(`先填 ${P[x.p].name} 的 Key`);
+        pull.disabled = true;
+        try {
+          const list = await CF.gemini.models(x.p, k);
+          if (!list.length) throw new Error("这把 Key 没有能用的模型");
+          store.set("cf.models." + x.p, list);
+          if (!list.some((y) => y.id === x.m)) put({ m: list[0].id });
+          fillModels();
+          toast(`拉到 ${list.length} 个模型`);
+        } catch (err) {
+          toast("没拉到：" + err.message);
+        }
+        pull.disabled = false;
+      });
+      const testBtn = btn("测试", "check", "sm", async () => {
+        testBtn.disabled = true;
+        try {
+          await CF.gemini.test(slot);
+          toast("接上了");
+        } catch (err) {
+          toast("没接上：" + err.message);
+        }
+        testBtn.disabled = false;
+      });
+      const mrow = el("div", "model-row");
+      mrow.append(model, pull, testBtn);
+      paintSeg();
+      fillModels();
+      box.append(el("h3", null, label), seg, mrow, custom, note);
+      return box;
+    };
+    f.append(slotBox("research", "找资料"), slotBox("write", "写卡"));
+    w.append(f);
+    return w;
+  }
+
+  function setKeyPage() {
+    const s = CF.gemini.settings();
+    const P = CF.gemini.PROV;
+    const w = el("div");
+    w.append(header("API Key"));
+    const f = el("div", "form");
+    const keyRow = (p) => {
+      const k = Object.assign(input(s.keys[p], `${P[p].name} API Key`), { type: "password", autocomplete: "off" });
+      k.oninput = () => { CF.gemini.save({ keys: { ...CF.gemini.settings().keys, [p]: k.value.trim() } }); CF.rev = (CF.rev || 0) + 1; };
+      const fl = field(`${P[p].name} API Key`, k);
+      if (!P[p].hosts) return fl;
+      const hs = el("div", "seg host-seg");
+      const paint = () => hs.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.v === CF.gemini.settings().glmHost; b.classList.toggle("on", on); if (on) hs.style.setProperty("--i", i); });
+      for (const [v, h] of Object.entries(P[p].hosts)) {
+        const b = btn(h.name, null, "", () => (CF.gemini.save({ glmHost: v }), paint()));
+        b.dataset.v = v;
+        hs.append(b);
+      }
+      paint();
+      const box = el("div");
+      box.append(fl, hs);
+      return box;
+    };
+    f.append(keyRow("gemini"), keyRow("deepseek"), keyRow("glm"));
+    w.append(f);
+    return w;
+  }
+
+  function setDataPage() {
+    const w = el("div");
+    w.append(header("收藏与备份"));
+    const f = el("div", "form");
+    const file = Object.assign(el("input"), { type: "file", accept: ".zip,.wtcg,.json,application/zip,application/json", hidden: true });
+    file.onchange = async () => {
+      const fl = file.files[0];
+      file.value = "";
+      if (!fl) return;
+      try {
+        const buf = await fl.arrayBuffer();
+        const u8 = new Uint8Array(buf);
+        const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
+        if (isZip) {
+          const list = await CF.forge.importZip(u8);
+          CF.rev = (CF.rev || 0) + 1;
+          toast(`无损导入了 ${list.length} 张（含原图与图层）`);
+          if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id)), 320);
+        } else {
+          const n = CF.forge.importJSON(JSON.parse(new TextDecoder().decode(u8)));
+          CF.rev = (CF.rev || 0) + 1;
+          toast(`导入了 ${n} 张`);
+        }
+      } catch (e) {
+        toast("导入失败：" + e.message);
+      }
+    };
+    const backupZip = btn("无损备份全部（.wtcg.zip）", "layers", "", async () => {
+      backupZip.disabled = true;
+      try {
+        const b = await CF.forge.exportZip();
+        const fname = "WaifuTCG-完整备份.wtcg.zip";
+        const fObj = new File([b], fname, { type: "application/zip" });
+        if (navigator.canShare?.({ files: [fObj] })) {
+          await navigator.share({ files: [fObj], title: "Waifu TCG 完整备份" });
+        } else {
+          const u = URL.createObjectURL(b);
+          const a = Object.assign(el("a"), { href: u, download: fname });
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(u), 2000);
+          toast(`已备份（${kb(b.size)}）`);
+        }
+      } catch (e) {
+        if (e?.name !== "AbortError") toast("备份失败：" + (e?.message || e));
+      } finally {
+        backupZip.disabled = false;
+      }
+    });
+    f.append(
+      el("h3", null, "导入与收卡"),
+      btn("导入卡牌包 / JSON", "upload", "primary", () => file.click()),
+      btn("粘贴传卡链接或密钥", "download", "", pasteSheet),
+      el("h3", null, "备份全部收藏"),
+      backupZip,
+      btn("仅导出全部 JSON（不含图）", "download", "ghost", () => download("WaifuTCG-收藏.json", CF.forge.exportJSON())),
+      file
+    );
+    const saved = lib.all();
+    if (saved.length) {
+      const list = el("div", "saved-notes");
+      const paintSaved = () => {
+        list.replaceChildren();
+        for (const x of lib.all()) {
+          const r = el("div", "saved-row");
+          r.append(el("span", null, `${x.work} · ${x.name}${x.focus ? ` · ${x.focus}` : ""}`), el("small", null, day(x.t)), btn(null, "trash", "icon sm", () => (lib.del(x.key), (CF.rev = (CF.rev || 0) + 1), paintSaved(), toast("删掉了"))));
+          list.append(r);
+        }
+      };
+      paintSaved();
+      f.append(el("h3", null, "存的原作资料"), list);
+    }
+    w.append(f);
+    return w;
+  }
+
+  function settings() {
+    const s = CF.gemini.settings();
+    const w = el("div", "set-home");
+    const hd = el("div", "big-hd");
+    const tt = el("div");
+    tt.append(el("span", "brand", "WAIFU TCG"), el("h1", null, "设置"));
+    hd.append(tt);
+    w.append(hd);
+
+    // 顶部个人名片（模仿 iPhone 设置顶部的 Apple ID 卡片）：直接改你的名字
+    const prof = el("div", "set-prof");
+    const av = el("div", "set-av");
+    av.append(icon("user"));
+    const pin = el("div", "set-prof-in");
+    const me = Object.assign(input(s.user, "玩家"), { maxLength: 20, autocomplete: "nickname", className: "set-name" });
+    me.oninput = () => CF.gemini.save({ user: me.value.trim() });
+    pin.append(el("span", "set-prof-k", "你的名字"), me);
+    prof.append(av, pin);
+    w.append(prof);
+
+    const group = (title, rows) => {
+      const sec = el("div", "set-sec");
+      if (title) sec.append(el("h3", "set-h", title));
+      const box = el("div", "set-group");
+      for (const r of rows) box.append(r);
+      sec.append(box);
+      return sec;
+    };
+    const row = (ic, tone, label, val, on) => {
+      const b = el("button", "set-row");
+      b.type = "button";
+      const badge = el("i", "set-ic " + tone);
+      badge.append(icon(ic));
+      b.append(badge, el("span", "set-k", label), el("span", "set-v", val), icon("right", "chev"));
+      b.onclick = on;
+      return b;
+    };
+
+    const curTheme = (CF.util.THEMES.find((x) => x[0] === themeNow()) || CF.util.THEMES[0])[1];
+    const curFace = (store.get("cf.face") || "full") === "name" ? "只留名字" : "完整";
+    const curFont = CF.fonts.cur()[1];
+    const keyCount = Object.values(s.keys || {}).filter(Boolean).length;
+    const writeSlot = s.write || {};
+    const hasWriteKey = !!s.keys?.[writeSlot.p];
+    const modelSummary = hasWriteKey ? (writeSlot.m || CF.gemini.PROV[writeSlot.p]?.name || "") : "本地模拟";
+    const cardCount = CF.forge.all().length;
+
+    w.append(
+      group("外观与显示", [
+        row("palette", "pink", "主题外观", curTheme, () => show(setThemePage)),
+        row("image", "purple", "卡面与显示", `${curFace}${eco() ? " · 节能" : ""}`, () => show(setCardPage)),
+        row("pencil", "blue", "字体与离线缓存", curFont, () => show(setFontPage)),
+      ]),
+      group("模型与接口", [
+        row("sparkle", "amber", "生成模型", modelSummary, () => show(setModelPage)),
+        row("key", "green", "API Key", keyCount ? `已配 ${keyCount} 家` : "未配置", () => show(setKeyPage)),
+      ]),
+      group("数据与收藏", [
+        row("book", "slate", "收藏与备份", `${cardCount} 张`, () => show(setDataPage)),
+      ])
+    );
+    return w;
+  }
+
+  history.replaceState({ d: 1 }, "");
+  TABS = [home, settings];
+  show(home, { replace: true });
+  // 打开的是别人传来的链接（#c=…）：问要不要收下，网址里的那一串拿掉
+  if (/^#c=WTCG1\./.test(location.hash)) {
+    const t = location.hash.slice(3);
+    history.replaceState(history.state, "", location.pathname + location.search);
+    CF.forge.unpack(t).then((got) => setTimeout(() => receiveSheet(got), 500), (e) => toast(e.message));
+  }
+})();
