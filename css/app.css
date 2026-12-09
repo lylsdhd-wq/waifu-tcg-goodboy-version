@@ -411,7 +411,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
   background-position: 64px 38px, 0 0;
   mix-blend-mode: screen;
   opacity: 0.72; }
-.foil-sw.f-cosmos { background-size: 92px 92px, 100% 100%, 100% 100%, 145% 145%; }
+.foil-sw.f-cosmos { background-size: 92px 92px, 100% 100%, 100% 100%, 100% 100%; background-position: -53px -4px, 0 0, 0 0, 0 0; background-origin: border-box; }
 /* 3b. 宇宙星尘·轻（单层星芒贴图 + 星云幻彩，去掉双层滤色与额外径向光斑，与棱镜/鎏金同级流畅） */
 .cv.f-cosmos-lite .cv-foil i, .cv.f-cosmos-lite .cv-pop-fx i, .foil-sw.f-cosmos-lite {
   --holo-cosmos: linear-gradient(128deg, #2b3582 0%, #6d4aff 18%, #34d2ff 36%, #ffeaa8 52%, #ff82dc 68%, #7b66ff 84%, #36e8c2 100%);
@@ -419,7 +419,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
   background-size: 200px 200px, 145% 145%; }
 .cv.f-cosmos-lite .cv-foil i::before, .cv.f-cosmos-lite .cv-pop-fx i::before {
   background-image: var(--holo-cosmos); }
-.foil-sw.f-cosmos-lite { background-size: 92px 92px, 145% 145%; }
+.foil-sw.f-cosmos-lite { background-size: 92px 92px, 100% 100%; background-position: -53px -4px, 0 0; background-origin: border-box; }
 /* 4. 碎冰晶面（多角度折射切面） */
 .cv.f-cracked .cv-foil i, .cv.f-cracked .cv-pop-fx i, .foil-sw.f-cracked {
   background-image:
