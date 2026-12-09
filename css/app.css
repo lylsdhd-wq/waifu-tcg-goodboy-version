@@ -594,6 +594,20 @@ body.bare .eco-top { display: none; }
 .obj-e { position: absolute; pointer-events: none; background: linear-gradient(90deg, rgba(255, 255, 255, 0.5), rgba(220, 225, 235, 0.28) 30%, rgba(255, 255, 255, 0.12) 50%, rgba(220, 225, 235, 0.28) 70%, rgba(255, 255, 255, 0.5)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
 .obj-e.l, .obj-e.r { top: var(--er, 0px); bottom: var(--er, 0px); width: var(--d); }
 .obj-e.t, .obj-e.b { left: var(--er, 0px); right: var(--er, 0px); height: var(--d); background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(220, 225, 235, 0.28) 30%, rgba(255, 255, 255, 0.12) 50%, rgba(220, 225, 235, 0.28) 70%, rgba(255, 255, 255, 0.5)); }
+/* 卡砖侧面透出内部卡牌本体与评级标签的夹层厚度（精准对齐卡槽 38.5–127.4 mm 与标签 5.1–26.7 mm） */
+.obj-e.l::before, .obj-e.r::before { content: ""; position: absolute; left: 50%; top: 27.2%; bottom: 3.8%; width: max(2.5px, 16%); transform: translateX(-50%); border-radius: 1px;
+  background: linear-gradient(90deg, rgba(26, 22, 34, 0.85) 0%, #f5eedf 26%, #d9c396 50%, #f5eedf 74%, rgba(26, 22, 34, 0.85) 100%);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.45), 0 0 6px rgba(255, 255, 255, 0.24); }
+.obj-e.l::after, .obj-e.r::after { content: ""; position: absolute; left: 50%; top: 1.4%; height: 16.6%; width: max(1.5px, 9%); transform: translateX(-50%); border-radius: 1px;
+  background: linear-gradient(90deg, rgba(145, 142, 136, 0.85), #faf8f2 50%, rgba(145, 142, 136, 0.85));
+  box-shadow: 0 0 1.5px rgba(0, 0, 0, 0.35); }
+.obj-e.b::before { content: ""; position: absolute; top: 50%; left: 6.7%; right: 6.7%; height: max(2.5px, 16%); transform: translateY(-50%); border-radius: 1px;
+  background: linear-gradient(180deg, rgba(26, 22, 34, 0.85) 0%, #f5eedf 26%, #d9c396 50%, #f5eedf 74%, rgba(26, 22, 34, 0.85) 100%);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.45), 0 0 6px rgba(255, 255, 255, 0.24); }
+.obj-e.t::before { content: ""; position: absolute; top: 50%; left: 3.5%; right: 3.5%; height: max(1.5px, 9%); transform: translateY(-50%); border-radius: 1px;
+  background: linear-gradient(180deg, rgba(145, 142, 136, 0.85), #faf8f2 50%, rgba(145, 142, 136, 0.85));
+  box-shadow: 0 0 1.5px rgba(0, 0, 0, 0.35); }
+.obj:has(.slab.white) .obj-e::before, .obj:has(.slab.white) .obj-e::after { opacity: 0.28; }
 .obj-e.obj-c { background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(220, 225, 235, 0.28) 30%, rgba(255, 255, 255, 0.12) 50%, rgba(220, 225, 235, 0.28) 70%, rgba(255, 255, 255, 0.5)); box-shadow: none; } /* 圆角的小侧面 */
 .obj-e.l { left: calc(var(--d) / -2); transform: rotateY(-90deg); }
 .obj-e.r { right: calc(var(--d) / -2); transform: rotateY(90deg); }
