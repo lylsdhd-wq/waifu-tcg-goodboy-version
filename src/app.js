@@ -553,31 +553,40 @@
       if (!cell || e.button > 0) return;
       e.preventDefault();
       const r = cell.getBoundingClientRect();
-      d = { cell, dx: e.clientX - r.left, dy: e.clientY - r.top, page: grid.closest(".page"), y: e.clientY };
+      d = { cell, dx: e.clientX - r.left, dy: e.clientY - r.top, page: grid.closest(".page"), x: e.clientX, y: e.clientY };
       cell.setPointerCapture(e.pointerId);
       cell.classList.add("dragging");
       place(e);
     });
     grid.addEventListener("pointermove", (e) => {
       if (!d) return;
+      d.x = e.clientX;
       d.y = e.clientY;
-      const hit = cells().find((c) => c !== d.cell && ((r) => e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom)(c.getBoundingClientRect()));
+      // 命中判定改用格子静态排版位置（offsetLeft/Top + 12% 内缩死区），不读正在播 FLIP 动画的 getBoundingClientRect，彻底根治两卡重合时来回互换抽搐
+      const g = grid.getBoundingClientRect();
+      const hit = cells().find((c) => {
+        if (c === d.cell) return false;
+        const lx = g.left + c.offsetLeft, ly = g.top + c.offsetTop, lw = c.offsetWidth, lh = c.offsetHeight;
+        return e.clientX > lx + lw * 0.12 && e.clientX < lx + lw * 0.88 && e.clientY > ly + lh * 0.12 && e.clientY < ly + lh * 0.88;
+      });
       if (hit) {
         const list = cells(), before = new Map(list.map((c) => [c, c.getBoundingClientRect()]));
         grid.insertBefore(d.cell, list.indexOf(hit) > list.indexOf(d.cell) ? hit.nextSibling : hit);
         for (const c of list) {
           if (c === d.cell) continue;
+          c.getAnimations().forEach((an) => an.cancel());
           const a = before.get(c), b = c.getBoundingClientRect();
-          if (a.left !== b.left || a.top !== b.top) c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+          const dx = a.left - b.left, dy = a.top - b.top;
+          if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
         }
       }
       place(e);
     });
-    // 拖到画面上下缘：一直捲
+    // 拖到画面上下缘：一直捲，同时让手里拖着的卡紧跟手指
     const tick = () => {
       if (!d) return;
       const p = d.page, v = d.y < 110 ? -10 : d.y > innerHeight - 110 ? 10 : 0;
-      if (p && v) p.scrollTop += v;
+      if (p && v) (p.scrollTop += v, place({ clientX: d.x, clientY: d.y }));
       requestAnimationFrame(tick);
     };
     grid.addEventListener("pointerdown", () => requestAnimationFrame(tick));
