@@ -1418,49 +1418,54 @@
       grid.append(
         tile("档案", "book", () => later(s, () => show(() => profilePage(card.id)))),
         tile("编辑", "pencil", () => later(s, () => show(() => editPage(card.id)))),
-        tile("改写", "wand", () => later(s, () => show(() => rewritePage(card.id)))),
         tile("立绘", "image", () => later(s, artBtn)),
-        tile("评级", "award", () => later(s, () => slabSheet(card.id))),
-        // 复制一张：照抄整张（连立绘），复制好就打开新的那张
-        tile("复制", "copy", async () => {
+        tile("导出", "download", () => later(s, () => exportSheet(card.id)))
+      );
+      const row = (label, ic, cls, on, val = "") => {
+        const b = btn(label, ic, "mrow " + cls, on);
+        if (val) b.append(el("span", "mval", val));
+        b.append(icon("right", "chev"));
+        return b;
+      };
+      const grp = (...rows) => {
+        const l = el("div", "menu-list");
+        l.append(...rows.filter(Boolean));
+        return l;
+      };
+      const gVisual = grp(
+        row("空间场景", "layers", "", () => later(s, () => show(() => spatialPage(card.id))), card.spatial?.on ? "已开启" : ""),
+        row("评级盒", "award", "", () => later(s, () => slabSheet(card.id)), card.slab ? `PSAC ${card.slab.grade}` : ""),
+        row("换卡背", "flip", "", () => later(s, backSheet))
+      );
+      const gShare = grp(
+        row("高清保存", "download", "accent", () => later(s, () => hdSheet(card.id))),
+        row("分享我的卡牌", "share", "", () => later(s, () => show(() => sharePage(card.id))))
+      );
+      const nt = notesOf(card);
+      const gManage = grp(
+        row("复制一张", "copy", "", async () => {
           const c = await CF.forge.copy(card.id).catch((e) => (toast("没复制好：" + e.message), null));
           if (!c) return;
           s.close();
           toast("复制好了");
           setTimeout(() => show(() => cardPage(c.id)), 320);
         }),
-        tile("传设备", "upload", () => later(s, () => sendSheet(card.id))),
-        tile("导出", "download", () => later(s, () => exportSheet(card.id)))
+        nt ? row("用这份资料抽新卡", "book", "", () => later(s, () => {
+          lib.put(clone(nt.data), nt.work, nt.name, nt.focus || "");
+          Object.assign(draft, { mode: "canon", work: nt.work, name: nt.name, focus: nt.focus || "", pre: "", theme: "" });
+          saveDraft();
+          show(draw);
+        })) : null
       );
-      const list = el("div", "menu-list");
-      const row = (label, ic, cls, on) => {
-        const b = btn(label, ic, "mrow " + cls, on);
-        b.append(icon("right", "chev"));
-        return b;
-      };
-      // 换卡背（作者要的：在卡页换）：默认、作品专用的、自己上传的，存在卡的 back
-      list.append(row("换卡背", "flip", "", () => later(s, backSheet)));
-      // 空间场景（类似 iPhone 相册 Spatial Scene 的多图层纵深效果）
-      list.append(row(card.spatial?.on ? "空间场景 · 已开启" : "空间场景", "layers", "", () => later(s, () => show(() => spatialPage(card.id)))));
-      list.append(row("分享我的卡牌", "share", "accent", () => later(s, () => show(() => sharePage(card.id)))));
-      // 高清保存：1620×2880 相册高清图（适合苹果相册直接开启空间场景）+ 1800px 宽透明底 PNG（连卡砖一起）
-      list.append(row("高清保存", "download", "", () => later(s, () => hdSheet(card.id))));
-      // 用这张卡的原作资料抽新卡：资料放进存的资料，抽卡页填好作品、角色（头衔、同人设定空着给你写），按「整理原作资料」选「用存的资料」
-      const nt = notesOf(card);
-      if (nt) list.append(row("用这份资料抽新卡", "book", "", () => later(s, () => {
-        lib.put(clone(nt.data), nt.work, nt.name, nt.focus || "");
-        Object.assign(draft, { mode: "canon", work: nt.work, name: nt.name, focus: nt.focus || "", pre: "", theme: "" });
-        saveDraft();
-        show(draw);
-      })));
-      const del = btn("删除这张卡", "trash", "mrow danger", () => {
-        if (!confirm(`删掉「${card.name}」？`)) return;
-        CF.forge.remove(card.id);
-        s.close();
-        setTimeout(back, 320);
-      });
-      list.append(del);
-      body.append(grid, list);
+      const gDanger = grp(
+        btn("删除这张卡", "trash", "mrow danger", () => {
+          if (!confirm(`删掉「${card.name}」？`)) return;
+          CF.forge.remove(card.id);
+          s.close();
+          setTimeout(back, 320);
+        })
+      );
+      body.append(grid, gVisual, gShare, gManage, gDanger);
     });
     w.append(flip, ...(gyroBtn ? [gyroBtn] : []), file, bgFile, signFile, backFile);
     // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用；Safari 无 requestIdleCallback，等转场与立绘解码完再画）
@@ -1613,93 +1618,7 @@
 
   // 分享我的卡牌：一张直式的分享图（CF.share 画），可以填市场价；「分享」叫出手机的分享面板（存到相册、传给朋友），
   //   不支援的浏览器就存成图片。图先画好放着，按下去马上分享（iPhone 的分享要在按的那一下叫，不能等画图）
-  // ── 传到别的设备（作者要的）：整张卡（连立绘，缩小过）压成一串字，放进链接或直接复制；不经过伺服器 ──
-  //   另一台打开链接就会问要不要收下；或在设置里「收卡」贴上那一串字
   const kb = (n) => (n < 1024 ? `${n} B` : `${Math.round(n / 1024)} KB`);
-  async function copyText(t) {
-    try {
-      await navigator.clipboard.writeText(t);
-      toast("复制好了");
-    } catch (e) {
-      const a = Object.assign(el("textarea"), { value: t });
-      document.body.append(a);
-      a.select();
-      document.execCommand("copy");
-      a.remove();
-      toast("复制好了");
-    }
-  }
-  function sendSheet(id) {
-    const card = CF.forge.get(id);
-    if (!card) return;
-    openSheet(async (body) => {
-      body.append(el("h3", "sheet-h", "传到别的设备"));
-      const withArt = { on: true };
-      const hasArt = !!(await CF.art.url(id));
-      const info = el("p", "meta send-size", "…");
-      const row = el("div", "send-acts");
-      let code = "";
-      const link = () => `${location.origin}${location.pathname}#c=${code}`;
-      const bLink = btn("复制链接", "share", "primary", () => code && copyText(link()));
-      const bCode = btn("复制密钥", "check", "", () => code && copyText(code));
-      const bShare = navigator.share ? btn("用别的 App 传", "share", "", () => code && navigator.share({ title: card.name, url: link() }).catch(() => {})) : null;
-      row.append(...[bLink, bCode, bShare].filter(Boolean));
-      const make = async () => {
-        code = "";
-        row.classList.add("dim");
-        info.textContent = "…";
-        try {
-          code = await CF.forge.pack(id, { art: withArt.on && hasArt });
-          info.textContent = kb(code.length);
-        } catch (e) {
-          info.textContent = "没做好：" + e.message;
-        }
-        row.classList.remove("dim");
-      };
-      if (hasArt) {
-        const seg = el("div", "seg");
-        const paint = () => seg.querySelectorAll("button").forEach((b, i) => { const on = (i === 0) === withArt.on; b.classList.toggle("on", on); if (on) seg.style.setProperty("--i", i); });
-        seg.append(btn("连立绘", null, "", () => ((withArt.on = true), paint(), make())), btn("不带立绘", null, "", () => ((withArt.on = false), paint(), make())));
-        paint();
-        body.append(seg);
-      }
-      body.append(row, info);
-      make();
-    });
-  }
-  // 收卡：看一眼卡面再收下
-  function receiveSheet(got) {
-    openSheet((body, s) => {
-      body.append(el("h3", "sheet-h", "收下这张卡？"));
-      const box = el("div", "recv-card");
-      box.append(CF.view.front({ ...got.card, _art: got.art, _bg: got.bg, _sign: got.sign, ...(got.sp ? { _sp: got.sp } : {}) }, { mini: true }));
-      body.append(box, btn("收下", "check", "primary wide", async () => {
-        try {
-          const c = await CF.forge.receive(got);
-          s.close();
-          toast("收下了");
-          setTimeout(() => show(() => cardPage(c.id)), 320);
-        } catch (e) {
-          toast("没收好：" + e.message);
-        }
-      }));
-    });
-  }
-  function pasteSheet() {
-    openSheet((body, s) => {
-      body.append(el("h3", "sheet-h", "收卡"));
-      const t = area("", "贴上链接或密钥", 4);
-      body.append(t, btn("看看这张卡", "search", "primary wide", async () => {
-        try {
-          const got = await CF.forge.unpack(t.value);
-          s.close();
-          setTimeout(() => receiveSheet(got), 320);
-        } catch (e) {
-          toast(e.message);
-        }
-      }));
-    });
-  }
 
   function sharePage(id) {
     const card = CF.forge.get(id);
@@ -1955,71 +1874,6 @@
     return w;
   }
 
-  // ── 改写：一句话让它改，改前改后对照，再决定要不要 ──
-  function rewritePage(id) {
-    const card = CF.forge.get(id);
-    const w = el("div");
-    w.append(header("改写"));
-    const ask = area(store.get("cf.ask." + id) || "", "想怎么改", 3);
-    ask.oninput = () => store.set("cf.ask." + id, ask.value);
-    const out = el("div", "diff");
-    let got = null;
-    const go = btn("改", "wand", "primary wide", async () => {
-      if (!ask.value.trim()) return toast("写下想怎么改");
-      const b = busy("照你的话改");
-      try {
-        got = await CF.forge.rewrite(card, ask.value, hooks(b));
-        b.done();
-        paint();
-      } catch (e) {
-        b.done();
-        if (e.name !== "AbortError") toast("没改好：" + e.message);
-      }
-    });
-    const paint = () => {
-      out.replaceChildren();
-      if (!got) return;
-      const changes = diff(card, got);
-      if (!changes.length) out.append(el("p", "empty", "没有改到任何地方"));
-      for (const c of changes) {
-        const r = el("div", "chg");
-        r.append(el("h3", null, c.label));
-        if (c.before) r.append(el("p", "was", c.before));
-        if (c.after) r.append(el("p", "now", c.after));
-        out.append(r);
-      }
-      out.append(btn("用这个", "check", "primary wide", () => {
-        CF.forge.put(got);
-        store.set("cf.ask." + id, "");
-        toast("改好了");
-        back();
-      }));
-    };
-    w.append(el("div", "form", null), field("要求", ask), go, out);
-    return w;
-  }
-  // 改前改后：逐个字段比，只列有变的
-  function diff(a, b) {
-    const out = [];
-    const txt = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === "object" ? Object.values(x).join(" ") : x)).join("\n") : typeof v === "object" && v ? Object.entries(v).map(([k, x]) => `${k} ${x}`).join("　") : String(v ?? ""));
-    const F = [["name", "名字"], ["rarity", "稀有度"], ["title", "称号"], ["job", "职阶"], ["tags", "标签"], ["stats", "属性"], ["skills", "技能"], ["feats", "特征"], ["figure", "身材"], ["bio", "来历"], ["persona", "人设说明"]];
-    for (const [k, label] of F) if (txt(a[k]) !== txt(b[k])) out.push({ label, before: txt(a[k]), after: txt(b[k]) });
-    const sa = a.speech || {}, sb = b.speech || {};
-    for (const [k, label] of [["self", "自称"], ["callYou", "叫你"], ["habits", "说话习惯"], ["lines", "台词"]]) if (txt(sa[k]) !== txt(sb[k])) out.push({ label, before: txt(sa[k]), after: txt(sb[k]) });
-    // 档案：按「分类·组名」比，句子连起来比
-    const key = (x) => `${x.c}·${x.n}`;
-    const body = (x) => (x.r ? `［${x.r}］` : "") + (x.s || []).map((y) => y.t).join("");
-    const ma = new Map((a.profile || []).map((x) => [key(x), x])), mb = new Map((b.profile || []).map((x) => [key(x), x]));
-    for (const [k, x] of mb) {
-      const o = ma.get(k);
-      if (!o) out.push({ label: `新的一组：${x.n}（${x.c}）`, after: body(x) });
-      else if (body(o) !== body(x)) out.push({ label: `${x.c}：${x.n}`, before: body(o), after: body(x) });
-    }
-    for (const [k, x] of ma) if (!mb.has(k)) out.push({ label: `去掉的一组：${x.n}（${x.c}）`, before: body(x) });
-    return out;
-  }
-
-  // ── 设置：Gemini Key、模型；导入导出全部 ──
   // ── 调整立绘：一根手指拖着挪、两根手指捏着放大缩小（电脑用滚轮）；下面一条放大的滑杆、复原 ──
   //   存在卡的 artFit（往右几成卡宽、往下几成卡高、放大几倍）；出框的那一份跟着一起动
   // 调整立绘：一根手指拖、两根手指捏。出框卡有背景时，上面一排「人物｜背景」切换要调哪一个（作者：背景也要能调位置）
@@ -2695,7 +2549,6 @@
     f.append(
       el("h3", null, "导入与收卡"),
       btn("导入卡牌包 / JSON", "upload", "primary", () => file.click()),
-      btn("粘贴传卡链接或密钥", "download", "", pasteSheet),
       el("h3", null, "备份全部收藏"),
       backupZip,
       btn("仅导出全部 JSON（不含图）", "download", "ghost", () => download("WaifuTCG-收藏.json", CF.forge.exportJSON())),
@@ -2806,10 +2659,4 @@
   history.replaceState({ d: 1 }, "");
   TABS = [home, settings];
   show(home, { replace: true });
-  // 打开的是别人传来的链接（#c=…）：问要不要收下，网址里的那一串拿掉
-  if (/^#c=WTCG1\./.test(location.hash)) {
-    const t = location.hash.slice(3);
-    history.replaceState(history.state, "", location.pathname + location.search);
-    CF.forge.unpack(t).then((got) => setTimeout(() => receiveSheet(got), 500), (e) => toast(e.message));
-  }
 })();

@@ -576,7 +576,7 @@ body.bare .eco-top { display: none; }
   background: linear-gradient(110deg, #1fa9e3 0 50%, #2689dc 50% 58%, #e93462 58%); clip-path: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%); }
 .sl-shield b { font: 900 4.1cqw/1 var(--display); color: #1d2468; }
 .sl-qr { position: absolute; left: calc(var(--mm) * 49.47); top: calc(var(--mm) * 2.27); width: calc(var(--mm) * 13.03); height: calc(var(--mm) * 13.1); box-sizing: border-box; padding: calc(var(--mm) * 0.3); border-radius: calc(var(--mm) * 0.9); background: #fff; box-shadow: inset 0 0 0 calc(var(--mm) * 0.18) #c9ced6; }
-.sl-qr .qr { display: block; width: 100%; height: 100%; }
+.sl-qr .qr { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .qr .q1 { fill: #141019; } .qr .q0 { fill: #fff; }
 .sl-strip { display: flex; align-items: center; justify-content: space-between; padding: 0 calc(var(--mm) * 3.2) 0 calc(var(--mm) * 2.8); }
 .sl-strip .sl-bars { width: calc(var(--mm) * 23.87); height: calc(var(--mm) * 3.03); }
@@ -644,9 +644,12 @@ body.bare .eco-top { display: none; }
 .menu-grid .btn.tile { flex-direction: column; gap: 6px; min-height: 70px; padding: 8px 0; font-size: 12.5px; border-radius: 16px; }
 .menu-grid .btn.tile .ic { width: 22px; height: 22px; }
 .menu-list { display: grid; border-radius: 16px; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.menu-list + .menu-list { margin-top: 10px; }
 .menu-list .btn.mrow { justify-content: flex-start; gap: 12px; min-height: 50px; padding: 0 16px; border: 0; border-radius: 0; background: transparent; font-size: 15px; }
 .menu-list .btn.mrow + .btn.mrow { border-top: 1px solid var(--line); }
+.menu-list .btn.mrow .mval { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--muted); }
 .menu-list .btn.mrow .chev { margin-left: auto; width: 16px; height: 16px; color: var(--muted); }
+.menu-list .btn.mrow .mval + .chev { margin-left: 4px; }
 .menu-list .btn.mrow.accent { color: var(--accent); font-weight: 700; }
 .menu-list .btn.mrow.danger .chev { display: none; }
 /* 卡页右上的小眼睛：隐藏卡面上排的稀有度和作品名（观赏用）；整个网页的卡都照它，收藏的小图也是 */

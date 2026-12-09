@@ -564,16 +564,40 @@ CF.view = (() => {
   const gradeWord = (g) => (GRADES.find(([n]) => n === +g) || GRADES[0])[1];
   // 二维码：真的编出来（src/vendor/qrcode.js，Kazuhiko Arase 的 MIT 开源库），扫得出这张盒子的资料（作者：以前照编号乱画的格子不真实）。
   //   纠错 M、版本照内容自动挑；四周留 4 格空白（标准要求的静区）
-  function qr(text) {
+  function qr(text, fallback = "PSAC") {
     let q;
+    const make = (t) => {
+      const o = qrcode(0, "M");
+      o.addData(String(t || "PSAC"));
+      o.make();
+      return o;
+    };
     try {
-      q = qrcode(0, "M");
-      q.addData(String(text || "PSAC"));
-      q.make();
+      q = make(text);
     } catch {
-      return "";
+      try { q = make(fallback); } catch { return ""; }
     }
     const n = q.getModuleCount();
+    // 在 3D 翻面的背面层（.obj-r，iPhone Safari 下 rotateY(180deg) + visibility 切换）里，
+    // 含数百个子路径的内联 SVG 容易在 GPU 合成时丢帧变白；预渲染成单张像素级 PNG <img> 彻底避免消失
+    if (typeof document !== "undefined") {
+      try {
+        const pad = 4, total = n + pad * 2;
+        const scale = Math.max(2, Math.floor(192 / total));
+        const size = total * scale;
+        const cv = Object.assign(document.createElement("canvas"), { width: size, height: size });
+        const g = cv.getContext("2d");
+        if (g) {
+          g.fillStyle = "#ffffff";
+          g.fillRect(0, 0, size, size);
+          g.fillStyle = "#141019";
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + pad) * scale, (y + pad) * scale, scale, scale);
+          const url = cv.toDataURL("image/png");
+          cv.width = cv.height = 0;
+          if (url && url.startsWith("data:image/png")) return `<img class="qr" src="${url}" alt="" decoding="sync" />`;
+        }
+      } catch {}
+    }
     let d = "";
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
     return `<svg class="qr" viewBox="-4 -4 ${n + 8} ${n + 8}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-4" y="-4" width="${n + 8}" height="${n + 8}" class="q0"/><path class="q1" d="${d}"/></svg>`;
@@ -730,7 +754,7 @@ CF.view = (() => {
     if (back) {
       // 标签背面：字样和编号 | 全息标 | 二维码
       // 照真的标签背面：上面 PSAC 大字 · 挂下来的盾形全息标 · 二维码；下面一条浅色底，条码和编号
-      label.innerHTML = `<div class="sl-top"><b class="sl-wm">PSAC</b><i class="sl-shield"><b>PSAC</b></i><i class="sl-qr">${qr(qrText(card, sl))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
+      label.innerHTML = `<div class="sl-top"><b class="sl-wm">PSAC</b><i class="sl-shield"><b>PSAC</b></i><i class="sl-qr">${qr(qrText(card, sl), "PSAC | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
     } else {
       const year = new Date(card.created || Date.now()).getFullYear();
       const line1 = `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`.toUpperCase();
