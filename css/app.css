@@ -384,6 +384,68 @@ body.bare .eco-top { display: none; }
 .cv.mini .cv-foil { mix-blend-mode: normal; opacity: calc(var(--foil, 0.22) * 0.45); }
 .cv.mini .cv-foil i, .cv.mini .cv-foil i::before { animation: none; transform: none; }
 
+/* 玩家自定义镭射镀膜图案（同时作用于卡面 .cv-foil 与出框 .cv-pop-fx，以及选择面板里的预览块 .foil-sw） */
+.cv[class*=" f-"]:not(.f-none) { --foil: 0.34; }
+/* 1. 棱镜拉丝 */
+.cv.f-prism .cv-foil i, .cv.f-prism .cv-pop-fx i, .foil-sw.f-prism {
+  background-image: var(--foil-etch), var(--holo); background-size: auto, 140% 140%; }
+.cv.f-prism .cv-foil i::before, .cv.f-prism .cv-pop-fx i::before { background-image: var(--holo); }
+/* 2. 星格十字 */
+.cv.f-cross .cv-foil i, .cv.f-cross .cv-pop-fx i, .foil-sw.f-cross {
+  background-image: var(--foil-cross), var(--holo-sec); background-size: auto, 140% 140%; }
+.cv.f-cross .cv-foil i::before, .cv.f-cross .cv-pop-fx i::before { background-image: var(--holo-sec); }
+/* 3. 宇宙星尘（多尺度星光斑点 + 幻彩） */
+.cv.f-cosmos .cv-foil i, .cv.f-cosmos .cv-pop-fx i, .foil-sw.f-cosmos {
+  background-image:
+    radial-gradient(circle at 22% 28%, rgba(255, 255, 255, 0.92) 0 1.4px, rgba(168, 232, 255, 0.35) 3.5px, transparent 7px),
+    radial-gradient(circle at 74% 66%, rgba(255, 245, 210, 0.9) 0 1.8px, rgba(255, 190, 235, 0.35) 4.5px, transparent 8px),
+    radial-gradient(circle at 52% 16%, rgba(255, 255, 255, 0.78) 0 1px, transparent 3px),
+    radial-gradient(circle at 14% 78%, rgba(210, 255, 240, 0.8) 0 1.1px, transparent 3.5px),
+    var(--holo);
+  background-size: 38px 38px, 54px 54px, 26px 26px, 46px 46px, 140% 140%; }
+/* 4. 碎冰晶面（多角度折射切面） */
+.cv.f-cracked .cv-foil i, .cv.f-cracked .cv-pop-fx i, .foil-sw.f-cracked {
+  background-image:
+    repeating-conic-gradient(from 18deg at 35% 40%, rgba(255, 255, 255, 0.34) 0deg 14deg, transparent 14deg 36deg, rgba(140, 230, 255, 0.24) 36deg 52deg, transparent 52deg 72deg),
+    repeating-conic-gradient(from 54deg at 68% 62%, rgba(255, 210, 248, 0.3) 0deg 16deg, transparent 16deg 40deg, rgba(255, 255, 255, 0.24) 40deg 56deg, transparent 56deg 90deg),
+    var(--holo);
+  background-size: 84px 84px, 108px 108px, 140% 140%; }
+/* 5. 放射星芒 */
+.cv.f-sunburst .cv-foil i, .cv.f-sunburst .cv-pop-fx i, .foil-sw.f-sunburst {
+  background-image:
+    repeating-conic-gradient(from 0deg at 50% 46%, rgba(255, 255, 255, 0.36) 0deg 4deg, transparent 4deg 15deg, rgba(255, 224, 150, 0.22) 15deg 18deg, transparent 18deg 30deg),
+    var(--holo-sec);
+  background-size: 100% 100%, 140% 140%; }
+.cv.f-sunburst .cv-foil i::before, .cv.f-sunburst .cv-pop-fx i::before { background-image: var(--holo-sec); }
+/* 6. 蜂巢晶格 */
+.cv.f-hex .cv-foil i, .cv.f-hex .cv-pop-fx i, .foil-sw.f-hex {
+  background-image:
+    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.26) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(-60deg, rgba(255, 255, 255, 0.26) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(0deg, rgba(160, 235, 255, 0.16) 0 1px, transparent 1px 19px),
+    var(--holo);
+  background-size: auto, auto, auto, 140% 140%; }
+/* 7. 水波流光（同心丝绸涟漪） */
+.cv.f-wave .cv-foil i, .cv.f-wave .cv-pop-fx i, .foil-sw.f-wave {
+  background-image:
+    repeating-radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.34) 0 2px, transparent 2px 10px, rgba(168, 226, 255, 0.18) 10px 12px, transparent 12px 20px),
+    var(--holo);
+  background-size: 100% 100%, 140% 140%; }
+/* 8. 鎏金拉丝 */
+.cv.f-gold .cv-foil i, .cv.f-gold .cv-pop-fx i, .foil-sw.f-gold {
+  background-image: var(--foil-etch), var(--holo-gold); background-size: auto, 140% 140%; }
+.cv.f-gold .cv-foil i::before, .cv.f-gold .cv-pop-fx i::before { background-image: var(--holo-gold); }
+
+/* 镭射镀膜选择面板（2 列实时图案色块） */
+.foil-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.foil-opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 14px var(--sans); text-align: left; cursor: pointer; transition: border-color 0.18s, transform 0.12s; }
+.foil-opt:active { transform: scale(0.97); }
+.foil-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.foil-opt .ic { margin-left: auto; width: 16px; height: 16px; color: var(--accent); }
+.foil-sw { flex: none; width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16); background-color: #1c1826; }
+.foil-sw.f-auto { background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(168, 210, 255, 0.28), rgba(255, 190, 230, 0.26)); }
+.foil-sw.f-none { background-image: linear-gradient(135deg, #272430, #1a1820); }
+
 /* 反光：跟着手指/陀螺仪走的高光核 + 锐利斜光带（大卡才有） */
 .cv-glare { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; opacity: calc(var(--lit, 0) * 0.95); }
 .cv-glare::before { content: ""; position: absolute; left: -50%; top: -50%; width: 200%; height: 200%;

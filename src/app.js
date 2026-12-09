@@ -1433,6 +1433,7 @@
         return l;
       };
       const gVisual = grp(
+        row("镭射镀膜", "sparkle", "", () => later(s, () => foilSheet(card.id)), CF.view.foilName(card)),
         row("空间场景", "layers", "", () => later(s, () => show(() => spatialPage(card.id))), card.spatial?.on ? "已开启" : ""),
         row("评级盒", "award", "", () => later(s, () => slabSheet(card.id)), card.slab ? `PSAC ${card.slab.grade}` : ""),
         row("换卡背", "flip", "", () => later(s, backSheet))
@@ -1472,6 +1473,36 @@
     if (window.requestIdleCallback) window.requestIdleCallback(() => ensureThumb(card), { timeout: 2000 });
     else setTimeout(() => ensureThumb(card), 700);
     return w;
+  }
+
+  // 镭射镀膜图案选择：支持 8 种自定义图案 + 默认（跟随稀有度）+ 无镀膜，点选即时生效
+  function foilSheet(id) {
+    const card = CF.forge.get(id);
+    if (!card) return;
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "镭射镀膜"));
+      const cur = card.foil || "";
+      const grid = el("div", "foil-grid");
+      for (const f of CF.view.FOILS) {
+        const b = el("button", "foil-opt" + (cur === f.k ? " on" : ""));
+        b.type = "button";
+        b.append(el("i", "foil-sw f-" + (f.k || "auto")), el("span", null, f.n));
+        if (cur === f.k) b.append(icon("check"));
+        b.onclick = () => {
+          const now = CF.forge.get(id);
+          if (!now) return sh.close();
+          const next = { ...now };
+          if (f.k) next.foil = f.k;
+          else delete next.foil;
+          CF.forge.put(CF.forge.normalize(next, next));
+          sh.close();
+          toast(f.k ? `已切换为「${f.n}」镀膜` : "已恢复默认镀膜");
+          setTimeout(() => show(() => cardPage(id), { replace: true }), 200);
+        };
+        grid.append(b);
+      }
+      body.append(grid);
+    });
   }
 
   // 高清保存：按需画一次高分辨率 PNG（画完立即释放画布，不卡死），支持相册高清图（适合苹果相册开空间场景）和透明底 PNG

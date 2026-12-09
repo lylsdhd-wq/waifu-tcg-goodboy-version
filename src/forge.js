@@ -269,6 +269,7 @@ CF.forge = (() => {
       ...((x) => (x ? { pre: x } : {}))(preOk("pre" in meta ? meta.pre : c.pre)),
       ...((x) => (x ? { from: x } : {}))(U.str("from" in meta ? meta.from : c.from, 40)),
       ...((x) => (x ? { back: x } : {}))(["def", "eva00", "eva", "eva02", "own"].includes("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""),
+      ...((x) => (x ? { foil: x } : {}))(["prism", "cross", "cosmos", "cracked", "sunburst", "hex", "wave", "gold", "none"].includes("foil" in c ? c.foil : meta.foil) ? ("foil" in c ? c.foil : meta.foil) : ""),
       ...((x) => (x ? { price: x } : {}))("price" in c ? priceOk(c.price) : priceOk(meta.price)),
     };
     if (out.source?.opts) {
@@ -421,7 +422,7 @@ CF.forge = (() => {
   }
 
   const bare = (c) => {
-    const { id, created, source, art, format, v, pre, from, slab, price, artFit, bgFit, signFit, spatial, back, ...body } = c;
+    const { id, created, source, art, format, v, pre, from, slab, price, artFit, bgFit, signFit, spatial, back, foil, ...body } = c;
     return { ...body, work: source?.work || "" };
   };
 

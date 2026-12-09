@@ -14,6 +14,21 @@ CF.view = (() => {
     const k = String(r || "").toUpperCase();
     return CF.util.RARITY.includes(k) ? "r-" + k.toLowerCase() : "r-sr r-x";
   };
+  // 镭射镀膜图案（空字串表示跟随稀有度默认；none 为无镀膜）
+  const FOILS = [
+    { k: "", n: "默认" },
+    { k: "prism", n: "棱镜拉丝" },
+    { k: "cross", n: "星格十字" },
+    { k: "cosmos", n: "宇宙星尘" },
+    { k: "cracked", n: "碎冰晶面" },
+    { k: "sunburst", n: "放射星芒" },
+    { k: "hex", n: "蜂巢晶格" },
+    { k: "wave", n: "水波流光" },
+    { k: "gold", n: "鎏金拉丝" },
+    { k: "none", n: "无镀膜" },
+  ];
+  const foilName = (card) => (FOILS.find((x) => x.k === (card?.foil || "")) || FOILS[0]).n;
+  const hasFoil = (card) => (card?.foil === "none" ? false : card?.foil ? true : tierOf(card?.rarity) >= 4);
 
   // 技能、特征的稀有度小标签；没有就不放
   // 卡面上的技能：最多四个，不足四个全上；稀有度高的先上（从高排到低，一样高的照原来的顺序）。
@@ -207,7 +222,7 @@ CF.view = (() => {
       cv?.classList.add("has-pop");
       // 高罕卡（UR 起，和卡面的彩箔同一档）：伸出卡外的那截也镀上彩箔、反光（作者：镀膜没覆盖到出框部分）。
       //   一层和人物一样大、一样位置的膜，用人物这张图当遮罩，只盖在人物身上
-      if (cv && tierOf(card.rarity) >= 4) {
+      if (cv && hasFoil(card)) {
         const fx = el("div", "cv-img cv-pop-fx");
         fx._base = base;
         fx.style.aspectRatio = String(f.ar);
@@ -425,7 +440,8 @@ CF.view = (() => {
     const t = tierOf(card.rarity);
     // 设置里的「卡面」：完整（默认）或只留名字（正面只有稀有度、名字、称号，属性和技能翻到档案看）
     const plain = CF.util.store.get("cf.face") === "name";
-    const c = el("div", `cv ${rclass(card.rarity)}${mini ? " mini" : ""}${plain ? " plain" : ""}`);
+    const fCls = card.foil ? ` f-${card.foil}` : "";
+    const c = el("div", `cv ${rclass(card.rarity)}${fCls}${mini ? " mini" : ""}${plain ? " plain" : ""}`);
     if (t >= 2) c.append(el("div", "cv-glow")); // SR 是不动的淡光，SSR 起会呼吸
     const frame = el("div", "cv-frame");
     if (t >= 5) frame.append(el("div", "cv-ring"));
@@ -435,7 +451,7 @@ CF.view = (() => {
     const art = el("div", "cv-art");
     move.append(art);
     face.append(move);
-    if (t >= 4) {
+    if (hasFoil(card)) {
       const foil = el("div", "cv-foil");
       foil.append(el("i"));
       face.append(foil);
@@ -480,7 +496,7 @@ CF.view = (() => {
       p.append(foot);
     }
     face.append(p);
-    if (t >= 4) face.append(el("div", "cv-sheen"));
+    if (hasFoil(card)) face.append(el("div", "cv-sheen"));
     if (!mini && t >= 3) face.append(el("div", "cv-burst"));
     if (!mini) face.append(el("div", "cv-glare"));
     c.append(face);
@@ -1200,5 +1216,5 @@ CF.view = (() => {
   if (typeof document !== "undefined" && document.body) faceFlags();
   else if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", faceFlags);
 
-  return { secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
+  return { FOILS, foilName, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
 })();
