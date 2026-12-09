@@ -1659,16 +1659,17 @@
         CF.sfx?.tear();
         unsealCard(card.id);
         setTimeout(() => {
+          flip.classList.add("emerge");
+          void flip.offsetWidth;
           stage.classList.add("done");
           flip.classList.remove("is-sealed");
-          flip.classList.add("emerge");
-        }, 480);
+        }, 320);
         setTimeout(() => {
           CF.sfx?.reveal(card.rarity);
           held.spin(-180);
           ensureThumb(card);
-        }, 1150);
-        setTimeout(() => stage.remove(), 1380);
+        }, 1050);
+        setTimeout(() => stage.remove(), 1250);
       };
       foil.addEventListener("pointerdown", (e) => {
         if (ripped) return;
