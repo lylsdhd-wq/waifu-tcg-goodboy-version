@@ -426,18 +426,16 @@
   const thumbs = () => store.get("cf.thumbs") || {};
   const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
   let thumbing = Promise.resolve();
-  const ensureThumb = (c, force = false) => (thumbing = thumbing.then(async () => {
-    if (!CF.share?.thumb) return;
-    if (!eco() && !force) return;
+  const ensureThumb = (c) => (thumbing = thumbing.then(async () => {
+    if (!CF.share?.thumb || !eco()) return;
     const spStamps = await Promise.all((c.spatial?.layers || []).map((l) => CF.art.stamp(CF.view.SP(c.id, l.id))));
     const [a, b, g] = await Promise.all([CF.art.stamp(c.id), CF.art.stamp(CF.view.BG(c.id)), CF.art.stamp(CF.view.SIGN(c.id))]);
     const sig = hash(JSON.stringify(["auto2", c, CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0], a, b, g, spStamps]));
-    // 手动重画的（卡页「⋯」里那一行）一直留着，自动的不盖掉；只有再按一次手动重画才换（作者要的）
-    if (!force && (thumbs()[c.id]?.manual || thumbs()[c.id]?.sig === sig)) return;
+    if (thumbs()[c.id]?.sig === sig) return;
     const r = await CF.share.thumb(c).catch(() => null);
     if (!r || !CF.forge.get(c.id)) return;
     await CF.art.put(THUMB(c.id), r.blob);
-    store.set("cf.thumbs", { ...thumbs(), [c.id]: { sig, top: +r.top.toFixed(4), ...(force ? { manual: true } : {}) } });
+    store.set("cf.thumbs", { ...thumbs(), [c.id]: { sig, top: +r.top.toFixed(4) } });
     return true;
   }).catch(() => false));
   const miniOf = (c) => {
@@ -1447,11 +1445,6 @@
       list.append(row("分享我的卡牌", "share", "accent", () => later(s, () => show(() => sharePage(card.id)))));
       // 高清保存：1620×2880 相册高清图（适合苹果相册直接开启空间场景）+ 1800px 宽透明底 PNG（连卡砖一起）
       list.append(row("高清保存", "download", "", () => later(s, () => hdSheet(card.id))));
-      // 手动画收藏里的静态小图（作者要的；打开卡页时也会自己画，这颗是不放心时再画一次）
-      list.append(row("重画收藏里的小图", "image", "", async () => {
-        s.close();
-        toast((await ensureThumb(CF.forge.get(card.id) || card, true)) ? "小图画好了" : "没画好，再试一次");
-      }));
       // 用这张卡的原作资料抽新卡：资料放进存的资料，抽卡页填好作品、角色（头衔、同人设定空着给你写），按「整理原作资料」选「用存的资料」
       const nt = notesOf(card);
       if (nt) list.append(row("用这份资料抽新卡", "book", "", () => later(s, () => {
