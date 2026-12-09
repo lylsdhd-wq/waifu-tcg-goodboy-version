@@ -818,7 +818,7 @@ CF.view = (() => {
   let gyroGranted = false;
   const gyroNeedPerm = () => typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function" && !gyroGranted;
   const MAX_X = 35;
-  function holder(frontEl, rearEl, { depth = 0, radius = 0, start = 0, spatial = false, spatialMode = "gyro" } = {}) {
+  function holder(frontEl, rearEl, { depth = 0, radius = 0, start = 0, spatial = false, spatialMode = "drag" } = {}) {
     const useGyro = spatial && spatialMode !== "drag";
     const hold = el("div", "tilt");
     const obj = el("div", "obj");

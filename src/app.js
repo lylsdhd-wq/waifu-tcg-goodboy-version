@@ -1413,7 +1413,7 @@
     let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
     // 评级盒的厚度照实测 6.3 mm、圆角 3.5 mm（盒宽 80.3 mm）；卡本身薄到看不出来
     const spOn = !!card.spatial?.on;
-    const spMode = store.get("cf.spMode") === "drag" ? "drag" : "gyro";
+    const spMode = store.get("cf.spMode") === "gyro" ? "gyro" : "drag";
     const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
@@ -2776,11 +2776,11 @@
     const f = el("div", "form");
     const spSeg = el("div", "seg");
     const paintSp = () => spSeg.querySelectorAll("button").forEach((b, i) => {
-      const on = b.dataset.v === (store.get("cf.spMode") === "drag" ? "drag" : "gyro");
+      const on = b.dataset.v === (store.get("cf.spMode") === "gyro" ? "gyro" : "drag");
       b.classList.toggle("on", on);
       if (on) spSeg.style.setProperty("--i", i);
     });
-    for (const [v, label, ic] of [["gyro", "陀螺仪", "compass"], ["drag", "手指把玩", "move"]]) {
+    for (const [v, label, ic] of [["drag", "手指把玩", "move"], ["gyro", "陀螺仪", "compass"]]) {
       const b = btn(label, ic, "", () => { store.set("cf.spMode", v); CF.rev = (CF.rev || 0) + 1; paintSp(); });
       b.dataset.v = v;
       spSeg.append(b);
@@ -2789,7 +2789,7 @@
     f.append(
       el("h3", null, "空间场景驱动方式"),
       spSeg,
-      el("p", "hint", "「陀螺仪」随手机倾斜自动产生纵深视差；「手指把玩」不启陀螺仪，空间纵深与手指拖动旋转 1:1 实时同步。")
+      el("p", "hint", "默认「手指把玩」，空间纵深与手指拖动旋转实时同步；「陀螺仪」随手机倾斜自动产生纵深视差。")
     );
     w.append(f);
     return w;
@@ -2865,7 +2865,7 @@
     const curTheme = (CF.util.THEMES.find((x) => x[0] === themeNow()) || CF.util.THEMES[0])[1];
     const curFace = (store.get("cf.face") || "full") === "name" ? "只留名字" : "完整";
     const curFont = CF.fonts.cur()[1];
-    const spModeText = store.get("cf.spMode") === "drag" ? "手指把玩" : "陀螺仪";
+    const spModeText = store.get("cf.spMode") === "gyro" ? "陀螺仪" : "手指把玩";
     const anyKindText = store.get("cf.anyKind") ? "含男性 / 人外" : "默认";
     const keyCount = Object.values(s.keys || {}).filter(Boolean).length;
     const writeSlot = s.write || {};
