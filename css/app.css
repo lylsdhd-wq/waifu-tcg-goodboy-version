@@ -357,7 +357,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
   -webkit-mask-size: 100% 100%, calc(var(--mw) * (100cqw - 2 * var(--bw))) auto; mask-size: 100% 100%, calc(var(--mw) * (100cqw - 2 * var(--bw))) auto;
   -webkit-mask-composite: xor; mask-composite: exclude; }
 .cv.has-pop .cv-orn.deco svg { position: absolute; left: calc(-1 * var(--bw)); top: calc(-1 * var(--bw)); width: calc(100% + 2 * var(--bw)); height: calc(100% + 2 * var(--bw)); }
-.cv-orn.deco svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 0.3cqw rgba(0, 0, 0, 0.55)); }
+.cv-orn.deco svg { display: block; width: 100%; height: 100%; }
 .cv-orn.gem::before, .cv-orn.gem::after { content: ""; position: absolute; left: 50%; width: 2.6cqw; aspect-ratio: 1; margin-left: -1.3cqw; background: var(--gold); transform: rotate(45deg); }
 .cv-orn.gem::before { top: calc(-1.3cqw - 0.5px); }
 .cv-orn.gem::after { bottom: calc(-1.3cqw - 0.5px); }
@@ -370,7 +370,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv-foil i { position: absolute; inset: -65%; background-image: var(--foil-etch), var(--holo); background-size: auto, 140% 140%;
   transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 38%), calc((0.5 - var(--my, 0.5)) * 28%), 0); will-change: transform; }
 .cv-foil i::before { content: ""; position: absolute; inset: 0; background-image: var(--holo); background-size: 160% 160%; opacity: 0.55; mix-blend-mode: soft-light; animation: holo 8s ease-in-out infinite alternate; }
-.cv-foil i::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at calc(var(--mx, 0.5) * 100%) calc(var(--my, 0.5) * 100%), rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.14) 24%, transparent 56%); opacity: calc(0.35 + var(--lit, 0) * 0.65); }
+.cv-foil i::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.14) 24%, transparent 56%); transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 44%), calc((var(--my, 0.5) - 0.5) * 44%), 0); opacity: calc(0.35 + var(--lit, 0) * 0.65); }
 @keyframes holo { to { transform: translate3d(16%, 10%, 0); } }
 .cv.r-ur { --foil: 0.22; }
 .cv.r-lr { --foil: 0.30; }

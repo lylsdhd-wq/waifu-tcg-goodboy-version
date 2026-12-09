@@ -829,7 +829,7 @@ CF.view = (() => {
     if (depth) {
       for (const k of ["l", "r", "t", "b"]) obj.append(el("i", "obj-e " + k));
       // 四个圆角也有侧面（作者：卡砖的四个角是空的）：每个角用几片小侧面沿着圆弧排一圈
-      const N = 5, corners = [];
+      const N = 3, corners = [];
       for (let q = 0; q < 4; q++) for (let k = 0; k < N; k++) corners.push(obj.appendChild(el("i", "obj-e obj-c")));
       const size = () => {
         const w = obj.offsetWidth, h = obj.offsetHeight;
@@ -867,8 +867,8 @@ CF.view = (() => {
       const facing = Math.cos(rad(ry)) * Math.cos(rad(rx));
       f.style.visibility = facing >= 0 ? "visible" : "hidden";
       r.style.visibility = facing >= 0 ? "hidden" : "visible";
-      // 反光、彩箔跟着角度走（仅在数值变化时写 CSS 变量，减少 Safari 样式重算）
-      if (cvEl) {
+      // 反光、彩箔跟着角度走（翻到背面时跳过正面样式更新；仅在数值变化时写 CSS 变量）
+      if (cvEl && facing >= 0) {
         const spMag = spatial ? Math.min(1, Math.hypot(spx, spy)) : 0;
         const mx = (micro ? 0.5 + spx * 0.36 : 0.5 + Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
         const my = (micro ? 0.5 + spy * 0.36 : 0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(rx)) * 0.9))).toFixed(3);
