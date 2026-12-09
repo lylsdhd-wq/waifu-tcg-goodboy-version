@@ -1408,13 +1408,14 @@
     let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
     // 评级盒的厚度照实测 6.3 mm、圆角 3.5 mm（盒宽 80.3 mm）；卡本身薄到看不出来
     const spOn = !!card.spatial?.on;
-    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh ? 180 : 0, spatial: spOn });
+    const spMode = card.spatial?.mode === "drag" ? "drag" : "gyro";
+    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
     if (fresh) setTimeout(() => held.spin(-180), 520);
-    // iPhone Safari 需要用户点一次按钮才能授权访问陀螺仪
+    // iPhone Safari 陀螺仪模式需要用户点一次按钮才能授权访问陀螺仪；手指把玩模式不弹此按钮
     let gyroBtn = null;
-    if (spOn && CF.view.gyroNeedPerm?.()) {
+    if (spOn && spMode !== "drag" && CF.view.gyroNeedPerm?.()) {
       gyroBtn = btn("开启陀螺仪", "compass", "gyro-pill", async () => {
         const res = await held.enableGyro();
         if (res === "ok") { gyroBtn.remove(); toast("已开启空间陀螺仪"); }
@@ -2120,6 +2121,7 @@
     if (!card) return (w.append(header("找不到这张卡")), w);
     const sp = {
       on: !!card.spatial?.on,
+      mode: card.spatial?.mode === "drag" ? "drag" : "gyro",
       art: { z: 0.25, p: 1, blur: 0, ...(card.spatial?.art || {}) },
       bg: { z: -0.65, p: 1, blur: 0, ...(card.spatial?.bg || {}) },
       layers: clone(card.spatial?.layers || []),
@@ -2174,7 +2176,20 @@
       btn("试视差", null, "", () => ((testMode = true), paintMode()))
     );
     paintMode();
-    stageWrap.append(stage, modeSeg);
+    // 驱动方式：陀螺仪（随手机倾斜）或 手指把玩（与手指拖动旋转完全同步，不跟陀螺仪）
+    const driveSeg = el("div", "seg sp-mode");
+    driveSeg.style.setProperty("--n", 2);
+    const paintDrive = () => [...driveSeg.querySelectorAll("button")].forEach((b, i) => {
+      const on = (i === 1) === (sp.mode === "drag");
+      b.classList.toggle("on", on);
+      if (on) driveSeg.style.setProperty("--i", i);
+    });
+    driveSeg.append(
+      btn("陀螺仪", "compass", "", () => ((sp.mode = "gyro"), paintDrive())),
+      btn("手指把玩", "move", "", () => ((sp.mode = "drag"), paintDrive()))
+    );
+    paintDrive();
+    stageWrap.append(stage, modeSeg, driveSeg);
 
     const resetTilt = () => {
       if (!cv) return;

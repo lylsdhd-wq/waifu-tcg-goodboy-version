@@ -818,7 +818,8 @@ CF.view = (() => {
   let gyroGranted = false;
   const gyroNeedPerm = () => typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function" && !gyroGranted;
   const MAX_X = 35;
-  function holder(frontEl, rearEl, { depth = 0, radius = 0, start = 0, spatial = false } = {}) {
+  function holder(frontEl, rearEl, { depth = 0, radius = 0, start = 0, spatial = false, spatialMode = "gyro" } = {}) {
+    const useGyro = spatial && spatialMode !== "drag";
     const hold = el("div", "tilt");
     const obj = el("div", "obj");
     const f = el("div", "obj-f"), r = el("div", "obj-r");
@@ -856,9 +857,9 @@ CF.view = (() => {
     const rad = (d) => (d * Math.PI) / 180;
     const paint = () => {
       if (hold.isConnected) seen = true;
-      // 开启空间场景且未拖动时，陀螺仪/悬停给卡身一点柔和的微倾（±4.5°），和内部图层视差合成自然纵深感
+      // 陀螺仪模式且未拖动时，给卡身一点柔和的微倾（±4.5°），和内部图层视差合成自然纵深感；手指把玩模式不自动微倾
       const facing0 = Math.cos(rad(ay)) * Math.cos(rad(ax));
-      const micro = spatial && !still && !touch && facing0 > 0.3;
+      const micro = useGyro && !still && !touch && facing0 > 0.3;
       const rx = ax + (micro ? -spy * 4.5 : 0);
       const ry = ay + (micro ? spx * 4.5 : 0);
       obj.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
@@ -900,7 +901,11 @@ CF.view = (() => {
         const facing = Math.cos(rad(ay)) * Math.cos(rad(ax));
         let stx = 0, sty = 0;
         if (facing >= 0) {
-          if (touch) {
+          if (spatialMode === "drag") {
+            // 手指把玩模式：完全同步卡面的 3D 倾角（拖动与松手回弹全程同步，不跟陀螺仪）
+            stx = Math.max(-1, Math.min(1, Math.sin(rad(ay)) * 1.65));
+            sty = Math.max(-1, Math.min(1, -Math.sin(rad(ax)) * 1.65));
+          } else if (touch) {
             stx = Math.max(-1, Math.min(1, Math.sin(rad(ay)) * 1.45));
             sty = Math.max(-1, Math.min(1, -Math.sin(rad(ax)) * 1.45));
           } else if (gyroActive) {
@@ -909,7 +914,7 @@ CF.view = (() => {
             stx = hx; sty = hy;
           }
         }
-        const sk = touch ? 0.28 : 0.13, sd = touch ? 0.62 : 0.74;
+        const sk = (touch || spatialMode === "drag") ? 0.3 : 0.13, sd = (touch || spatialMode === "drag") ? 0.62 : 0.74;
         svx = (svx + (stx - spx) * sk) * sd;
         svy = (svy + (sty - spy) * sk) * sd;
         spx = Math.max(-1, Math.min(1, spx + svx));
@@ -949,14 +954,14 @@ CF.view = (() => {
       }
     };
     const attachGyro = () => {
-      if (!spatial || still || gyroActive || typeof DeviceOrientationEvent === "undefined") return false;
+      if (!useGyro || still || gyroActive || typeof DeviceOrientationEvent === "undefined") return false;
       gyroActive = true;
       baseB = baseG = null;
       window.addEventListener("deviceorientation", onOri, { passive: true });
       return true;
     };
     const enableGyro = async () => {
-      if (!spatial || typeof DeviceOrientationEvent === "undefined") return "unsupported";
+      if (!useGyro || typeof DeviceOrientationEvent === "undefined") return "unsupported";
       if (typeof DeviceOrientationEvent.requestPermission === "function") {
         try {
           const res = await DeviceOrientationEvent.requestPermission();
@@ -972,8 +977,8 @@ CF.view = (() => {
       return "ok";
     };
     const recenter = () => { baseB = baseG = null; };
-    // 不需要主动弹窗授权的设备（Android / 已授权的 iOS 会话）自动接上陀螺仪
-    if (spatial && !still && typeof DeviceOrientationEvent !== "undefined" && (gyroGranted || typeof DeviceOrientationEvent.requestPermission !== "function")) {
+    // 不需要主动弹窗授权的设备（Android / 已授权的 iOS 会话）在陀螺仪模式下自动接上陀螺仪
+    if (useGyro && !still && typeof DeviceOrientationEvent !== "undefined" && (gyroGranted || typeof DeviceOrientationEvent.requestPermission !== "function")) {
       attachGyro();
     }
     const spin = (deg) => {

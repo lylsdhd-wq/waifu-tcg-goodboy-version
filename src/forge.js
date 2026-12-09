@@ -229,8 +229,9 @@ CF.forge = (() => {
       })
       .filter(Boolean)
       .slice(0, 12);
-    if (!on && !layers.length && art.z === 0.25 && art.p === 1 && !art.blur && bg.z === -0.65 && bg.p === 1 && !bg.blur) return null;
-    return { on, art, bg, layers };
+    const mode = sp.mode === "drag" ? "drag" : "gyro";
+    if (!on && !layers.length && mode === "gyro" && art.z === 0.25 && art.p === 1 && !art.blur && bg.z === -0.65 && bg.p === 1 && !bg.blur) return null;
+    return { on, ...(mode !== "gyro" ? { mode } : {}), art, bg, layers };
   }
 
   // 模型回来的卡（或旧卡、玩家改过的卡）：补上必有的字段、去掉空的
