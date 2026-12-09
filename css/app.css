@@ -674,10 +674,10 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .slab.psa:not(.rear) .sl-foot span { font-size: 4.3cqw; }
 .slab.psa.rear .sl-label { left: 7.45%; top: 4.2%; width: 85.4%; height: 15.2%; grid-template-rows: 78% 22%; }
 .slab.psa.rear .sl-top { background: none; border: none; }
-.slab.psa.rear .sl-qr { left: 71.5%; top: 11%; width: 18.3%; height: 78%; padding: 0.9%; border-radius: 6%; background: transparent; box-shadow: none; mix-blend-mode: multiply; opacity: 0.88; filter: blur(0.25px); }
+.slab.psa.rear .sl-qr { left: 71.5%; top: 11%; width: 18.3%; height: 78%; padding: 0.9%; border-radius: 6%; background: transparent; box-shadow: none; mix-blend-mode: multiply; opacity: 0.9; }
 .slab.psa.rear .qr .q0 { fill: transparent; }
 .slab.psa.rear .qr .q1 { fill: #262730; }
-.slab.psa.rear .sl-strip { padding: 0 4.2%; mix-blend-mode: multiply; opacity: 0.88; filter: blur(0.2px); }
+.slab.psa.rear .sl-strip { padding: 0 4.2%; mix-blend-mode: multiply; opacity: 0.9; }
 .slab.psa.rear .sl-strip .sl-bars { width: 27cqw; height: 3.1cqw; fill: #24252e; }
 .slab.psa.rear .sl-strip span { font-size: 4.3cqw; color: #262730; }
 
