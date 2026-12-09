@@ -385,74 +385,6 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv.mini .cv-foil { mix-blend-mode: normal; opacity: calc(var(--foil, 0.22) * 0.45); }
 .cv.mini .cv-foil i, .cv.mini .cv-foil i::before { animation: none; transform: none; }
 
-/* 玩家自定义镭射镀膜图案（同时作用于卡面 .cv-foil 与出框 .cv-pop-fx，以及选择面板里的预览块 .foil-sw） */
-.cv[class*=" f-"]:not(.f-none) { --foil: 0.34; }
-/* 1. 棱镜拉丝 */
-.cv.f-prism .cv-foil i, .cv.f-prism .cv-pop-fx i, .foil-sw.f-prism {
-  background-image: var(--foil-etch), var(--holo); background-size: auto, 140% 140%; }
-.cv.f-prism .cv-foil i::before, .cv.f-prism .cv-pop-fx i::before { background-image: var(--holo); }
-/* 2. 星格十字 */
-.cv.f-cross .cv-foil i, .cv.f-cross .cv-pop-fx i, .foil-sw.f-cross {
-  background-image: var(--foil-cross), var(--holo-sec); background-size: auto, 140% 140%; }
-.cv.f-cross .cv-foil i::before, .cv.f-cross .cv-pop-fx i::before { background-image: var(--holo-sec); }
-/* 3. 宇宙星尘（TCG 星空镭射：柔光星环光斑 + 锐利四角星芒 + 细密星尘 + 双层星云幻彩） */
-.cv.f-cosmos .cv-foil i, .cv.f-cosmos .cv-pop-fx i, .foil-sw.f-cosmos {
-  --cosmos-stars: url("../assets/cosmos-stars.webp");
-  --holo-cosmos: linear-gradient(128deg, #2b3582 0%, #6d4aff 18%, #34d2ff 36%, #ffeaa8 52%, #ff82dc 68%, #7b66ff 84%, #36e8c2 100%);
-  background-image:
-    var(--cosmos-stars),
-    radial-gradient(ellipse 90% 55% at 28% 30%, rgba(120, 220, 255, 0.28), transparent 65%),
-    radial-gradient(ellipse 85% 50% at 74% 68%, rgba(255, 165, 232, 0.24), transparent 65%),
-    var(--holo-cosmos);
-  background-size: 210px 210px, 100% 100%, 100% 100%, 145% 145%; }
-.cv.f-cosmos .cv-foil i::before, .cv.f-cosmos .cv-pop-fx i::before {
-  background-image: var(--cosmos-stars), var(--holo-cosmos);
-  background-size: 157px 157px, 165% 165%;
-  background-position: 64px 38px, 0 0;
-  mix-blend-mode: screen;
-  opacity: 0.72; }
-.foil-sw.f-cosmos { background-size: 92px 92px, 100% 100%, 100% 100%, 100% 100%; background-position: -53px -4px, 0 0, 0 0, 0 0; background-origin: border-box; }
-/* 3b. 宇宙星尘·轻（单层星芒贴图 + 星云幻彩，去掉双层滤色与额外径向光斑，与棱镜/鎏金同级流畅） */
-.cv.f-cosmos-lite .cv-foil i, .cv.f-cosmos-lite .cv-pop-fx i, .foil-sw.f-cosmos-lite {
-  --holo-cosmos: linear-gradient(128deg, #2b3582 0%, #6d4aff 18%, #34d2ff 36%, #ffeaa8 52%, #ff82dc 68%, #7b66ff 84%, #36e8c2 100%);
-  background-image: url("../assets/cosmos-stars.webp"), var(--holo-cosmos);
-  background-size: 200px 200px, 145% 145%; }
-.cv.f-cosmos-lite .cv-foil i::before, .cv.f-cosmos-lite .cv-pop-fx i::before {
-  background-image: var(--holo-cosmos); }
-.foil-sw.f-cosmos-lite { background-size: 92px 92px, 100% 100%; background-position: -53px -4px, 0 0; background-origin: border-box; }
-/* 4. 碎冰晶面（多角度折射切面） */
-.cv.f-cracked .cv-foil i, .cv.f-cracked .cv-pop-fx i, .foil-sw.f-cracked {
-  background-image:
-    repeating-conic-gradient(from 18deg at 35% 40%, rgba(255, 255, 255, 0.34) 0deg 14deg, transparent 14deg 36deg, rgba(140, 230, 255, 0.24) 36deg 52deg, transparent 52deg 72deg),
-    repeating-conic-gradient(from 54deg at 68% 62%, rgba(255, 210, 248, 0.3) 0deg 16deg, transparent 16deg 40deg, rgba(255, 255, 255, 0.24) 40deg 56deg, transparent 56deg 90deg),
-    var(--holo);
-  background-size: 84px 84px, 108px 108px, 140% 140%; }
-/* 5. 放射星芒 */
-.cv.f-sunburst .cv-foil i, .cv.f-sunburst .cv-pop-fx i, .foil-sw.f-sunburst {
-  background-image:
-    repeating-conic-gradient(from 0deg at 50% 46%, rgba(255, 255, 255, 0.36) 0deg 4deg, transparent 4deg 15deg, rgba(255, 224, 150, 0.22) 15deg 18deg, transparent 18deg 30deg),
-    var(--holo-sec);
-  background-size: 100% 100%, 140% 140%; }
-.cv.f-sunburst .cv-foil i::before, .cv.f-sunburst .cv-pop-fx i::before { background-image: var(--holo-sec); }
-/* 6. 蜂巢晶格 */
-.cv.f-hex .cv-foil i, .cv.f-hex .cv-pop-fx i, .foil-sw.f-hex {
-  background-image:
-    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.26) 0 1px, transparent 1px 11px),
-    repeating-linear-gradient(-60deg, rgba(255, 255, 255, 0.26) 0 1px, transparent 1px 11px),
-    repeating-linear-gradient(0deg, rgba(160, 235, 255, 0.16) 0 1px, transparent 1px 19px),
-    var(--holo);
-  background-size: auto, auto, auto, 140% 140%; }
-/* 7. 水波流光（同心丝绸涟漪） */
-.cv.f-wave .cv-foil i, .cv.f-wave .cv-pop-fx i, .foil-sw.f-wave {
-  background-image:
-    repeating-radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.34) 0 2px, transparent 2px 10px, rgba(168, 226, 255, 0.18) 10px 12px, transparent 12px 20px),
-    var(--holo);
-  background-size: 100% 100%, 140% 140%; }
-/* 8. 鎏金拉丝 */
-.cv.f-gold .cv-foil i, .cv.f-gold .cv-pop-fx i, .foil-sw.f-gold {
-  background-image: var(--foil-etch), var(--holo-gold); background-size: auto, 140% 140%; }
-.cv.f-gold .cv-foil i::before, .cv.f-gold .cv-pop-fx i::before { background-image: var(--holo-gold); }
-
 /* 镭射镀膜选择面板（2 列实时图案色块） */
 .foil-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .foil-opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 600 14px var(--sans); text-align: left; cursor: pointer; transition: border-color 0.18s, transform 0.12s; }
@@ -537,6 +469,74 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv.r-ssp .cv-pop-fx i { background-image: var(--foil-cross), var(--holo); }
 .cv.r-sec .cv-pop-fx i { background-image: var(--foil-cross), var(--holo-sec); }
 .cv.r-sec .cv-pop-fx i::before { background-image: var(--holo-sec); }
+
+/* 玩家自定义镭射镀膜图案（放在 .cv-pop-fx 稀有度默认规则之后，确保同时覆盖卡面 .cv-foil 与出框 .cv-pop-fx，以及选择面板预览块 .foil-sw） */
+.cv[class*=" f-"]:not(.f-none) { --foil: 0.34; }
+/* 1. 棱镜拉丝 */
+.cv.f-prism .cv-foil i, .cv.f-prism .cv-pop-fx i, .foil-sw.f-prism {
+  background-image: var(--foil-etch), var(--holo); background-size: auto, 140% 140%; }
+.cv.f-prism .cv-foil i::before, .cv.f-prism .cv-pop-fx i::before { background-image: var(--holo); }
+/* 2. 星格十字 */
+.cv.f-cross .cv-foil i, .cv.f-cross .cv-pop-fx i, .foil-sw.f-cross {
+  background-image: var(--foil-cross), var(--holo-sec); background-size: auto, 140% 140%; }
+.cv.f-cross .cv-foil i::before, .cv.f-cross .cv-pop-fx i::before { background-image: var(--holo-sec); }
+/* 3. 宇宙星尘（TCG 星空镭射：柔光星环光斑 + 锐利四角星芒 + 细密星尘 + 双层星云幻彩） */
+.cv.f-cosmos .cv-foil i, .cv.f-cosmos .cv-pop-fx i, .foil-sw.f-cosmos {
+  --cosmos-stars: url("../assets/cosmos-stars.webp");
+  --holo-cosmos: linear-gradient(128deg, #2b3582 0%, #6d4aff 18%, #34d2ff 36%, #ffeaa8 52%, #ff82dc 68%, #7b66ff 84%, #36e8c2 100%);
+  background-image:
+    var(--cosmos-stars),
+    radial-gradient(ellipse 90% 55% at 28% 30%, rgba(120, 220, 255, 0.28), transparent 65%),
+    radial-gradient(ellipse 85% 50% at 74% 68%, rgba(255, 165, 232, 0.24), transparent 65%),
+    var(--holo-cosmos);
+  background-size: 210px 210px, 100% 100%, 100% 100%, 145% 145%; }
+.cv.f-cosmos .cv-foil i::before, .cv.f-cosmos .cv-pop-fx i::before {
+  background-image: var(--cosmos-stars), var(--holo-cosmos);
+  background-size: 157px 157px, 165% 165%;
+  background-position: 64px 38px, 0 0;
+  mix-blend-mode: screen;
+  opacity: 0.72; }
+.foil-sw.f-cosmos { background-size: 92px 92px, 100% 100%, 100% 100%, 100% 100%; background-position: -53px -4px, 0 0, 0 0, 0 0; background-origin: border-box; }
+/* 3b. 宇宙星尘·轻（单层星芒贴图 + 星云幻彩，去掉双层滤色与额外径向光斑，与棱镜/鎏金同级流畅） */
+.cv.f-cosmos-lite .cv-foil i, .cv.f-cosmos-lite .cv-pop-fx i, .foil-sw.f-cosmos-lite {
+  --holo-cosmos: linear-gradient(128deg, #2b3582 0%, #6d4aff 18%, #34d2ff 36%, #ffeaa8 52%, #ff82dc 68%, #7b66ff 84%, #36e8c2 100%);
+  background-image: url("../assets/cosmos-stars.webp"), var(--holo-cosmos);
+  background-size: 200px 200px, 145% 145%; }
+.cv.f-cosmos-lite .cv-foil i::before, .cv.f-cosmos-lite .cv-pop-fx i::before {
+  background-image: var(--holo-cosmos); }
+.foil-sw.f-cosmos-lite { background-size: 92px 92px, 100% 100%; background-position: -53px -4px, 0 0; background-origin: border-box; }
+/* 4. 碎冰晶面（多角度折射切面） */
+.cv.f-cracked .cv-foil i, .cv.f-cracked .cv-pop-fx i, .foil-sw.f-cracked {
+  background-image:
+    repeating-conic-gradient(from 18deg at 35% 40%, rgba(255, 255, 255, 0.34) 0deg 14deg, transparent 14deg 36deg, rgba(140, 230, 255, 0.24) 36deg 52deg, transparent 52deg 72deg),
+    repeating-conic-gradient(from 54deg at 68% 62%, rgba(255, 210, 248, 0.3) 0deg 16deg, transparent 16deg 40deg, rgba(255, 255, 255, 0.24) 40deg 56deg, transparent 56deg 90deg),
+    var(--holo);
+  background-size: 84px 84px, 108px 108px, 140% 140%; }
+/* 5. 放射星芒 */
+.cv.f-sunburst .cv-foil i, .cv.f-sunburst .cv-pop-fx i, .foil-sw.f-sunburst {
+  background-image:
+    repeating-conic-gradient(from 0deg at 50% 46%, rgba(255, 255, 255, 0.36) 0deg 4deg, transparent 4deg 15deg, rgba(255, 224, 150, 0.22) 15deg 18deg, transparent 18deg 30deg),
+    var(--holo-sec);
+  background-size: 100% 100%, 140% 140%; }
+.cv.f-sunburst .cv-foil i::before, .cv.f-sunburst .cv-pop-fx i::before { background-image: var(--holo-sec); }
+/* 6. 蜂巢晶格 */
+.cv.f-hex .cv-foil i, .cv.f-hex .cv-pop-fx i, .foil-sw.f-hex {
+  background-image:
+    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.26) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(-60deg, rgba(255, 255, 255, 0.26) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(0deg, rgba(160, 235, 255, 0.16) 0 1px, transparent 1px 19px),
+    var(--holo);
+  background-size: auto, auto, auto, 140% 140%; }
+/* 7. 水波流光（同心丝绸涟漪） */
+.cv.f-wave .cv-foil i, .cv.f-wave .cv-pop-fx i, .foil-sw.f-wave {
+  background-image:
+    repeating-radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.34) 0 2px, transparent 2px 10px, rgba(168, 226, 255, 0.18) 10px 12px, transparent 12px 20px),
+    var(--holo);
+  background-size: 100% 100%, 140% 140%; }
+/* 8. 鎏金拉丝 */
+.cv.f-gold .cv-foil i, .cv.f-gold .cv-pop-fx i, .foil-sw.f-gold {
+  background-image: var(--foil-etch), var(--holo-gold); background-size: auto, 140% 140%; }
+.cv.f-gold .cv-foil i::before, .cv.f-gold .cv-pop-fx i::before { background-image: var(--holo-gold); }
 /* 反光、扫光：和卡面里同一个 .cv-glare（透明度照 --lit）、.cv-sheen，装在 .cv-pop-card 里由 applyFit 铺回整张卡的大小位置；以前是膜里的一小团白光，被膜的透明度压到看不见（作者：反光没生效） */
 .cv-pop-card { position: absolute; }
 .cv-pop-card .cv-glare { overflow: visible; }
