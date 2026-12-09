@@ -554,9 +554,8 @@
   const packTile = (c) => {
     const p = el("div", "pack-tile");
     const ser = CF.forge.seriesOf(c);
-    p.append(el("i", "pk-shine"), el("span", "pk-brand", "WAIFU TCG"));
+    p.append(el("span", "pk-brand", "WAIFU TCG"));
     if (ser) p.append(el("span", "pk-ser", ser));
-    p.append(el("span", "pk-tag", "未拆封"));
     return p;
   };
   const miniOf = (c) => {
@@ -1642,19 +1641,13 @@
     if (fresh && !sealed) setTimeout(() => (CF.sfx?.reveal(card.rarity), held.spin(-180)), 520);
     if (sealed) {
       const stage = el("div", "pack-stage");
-      const rk = String(card.rarity || "sr").toLowerCase();
-      stage.style.setProperty("--pk-rc", `var(--r-${rk}, #e6d7b8)`);
       const foil = el("div", "pack-foil");
       const top = el("div", "pack-top");
-      top.append(el("i", "pack-notch"));
-      const seam = el("div", "pack-seam");
-      seam.append(el("div", "pack-slit"));
       const body = el("div", "pack-body");
       const ser = CF.forge.seriesOf(card);
-      body.append(el("i", "pack-crest"), el("div", "pack-emblem", "WAIFU TCG"));
+      body.append(el("div", "pack-slit"), el("div", "pack-emblem", "WAIFU TCG"));
       if (ser) body.append(el("div", "pack-series", ser));
-      body.append(el("div", "pack-meta", "COLLECTOR PACK · 1 CARD"), el("div", "pack-hint", "向右滑动或轻点撕开"));
-      foil.append(top, seam, body);
+      foil.append(top, body);
       stage.append(foil);
       let ripped = false, drag = null;
       const rip = () => {
@@ -1669,13 +1662,13 @@
           stage.classList.add("done");
           flip.classList.remove("is-sealed");
           flip.classList.add("emerge");
-        }, 220);
+        }, 480);
         setTimeout(() => {
           CF.sfx?.reveal(card.rarity);
           held.spin(-180);
           ensureThumb(card);
-        }, 520);
-        setTimeout(() => stage.remove(), 760);
+        }, 1150);
+        setTimeout(() => stage.remove(), 1380);
       };
       foil.addEventListener("pointerdown", (e) => {
         if (ripped) return;
@@ -1687,7 +1680,7 @@
         if (!drag || ripped) return;
         const dx = Math.abs(e.clientX - drag.x);
         if (dx > 8) drag.moved = true;
-        const p = Math.min(1, dx / (drag.w * 0.55));
+        const p = Math.min(1, dx / (drag.w * 0.58));
         stage.style.setProperty("--tear", p.toFixed(3));
         if (p >= 0.82) rip();
       });
