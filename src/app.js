@@ -430,6 +430,42 @@
     }
   };
   document.body.append(importInput);
+  function manualCardSheet() {
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "手动建卡"));
+      const f = el("div", "form");
+      const nm = input("", "角色名（必填）");
+      const pr = input("", "头衔（可选）");
+      const tt = input("", "副标题 / 称号（可选）");
+      const wk = input("", "作品 / 系列（可选）");
+      const rs = el("select");
+      for (const r of CF.util.RARITY) rs.append(Object.assign(el("option", null, r), { value: r, selected: r === "SR" }));
+      const bio = area("", "简介 / 来历（可选）", 3);
+      const go = btn("创建卡牌", "check", "primary wide", () => {
+        const name = nm.value.trim();
+        if (!name) return toast("先填角色名");
+        const work = wk.value.trim();
+        const card = CF.forge.normalize(
+          {
+            name,
+            pre: pr.value.trim() || undefined,
+            title: tt.value.trim(),
+            rarity: rs.value || "SR",
+            bio: bio.value.trim(),
+            stats: CF.util.STATS.map((k) => ({ k, v: 70 })),
+            ...(work ? { from: work } : {}),
+          },
+          { source: { kind: work ? "canon" : "original", work } }
+        );
+        CF.forge.put(card);
+        sh.close();
+        toast("已创建新卡");
+        setTimeout(() => show(() => cardPage(card.id)), 220);
+      });
+      f.append(field("名字", nm), field("头衔", pr), field("副标题 / 称号", tt), field("作品 / 系列", wk), field("稀有度", rs), field("简介 / 来历", bio), go);
+      body.append(f);
+    });
+  }
   function addCardSheet() {
     openSheet((body, sh) => {
       body.append(el("h2", "sheet-h", "添加新卡"));
@@ -445,6 +481,7 @@
       };
       box.append(
         opt("抽一张新卡", "联网生成原作角色或原创角色卡", "sparkle", () => (sh.close(), setTimeout(() => show(draw), 220))),
+        opt("手动建卡", "不消耗 token，直接填基础信息创建空白卡", "pencil", () => (sh.close(), setTimeout(manualCardSheet, 260))),
         opt("导入卡牌（.wtcg.zip / JSON）", "无损导入完整原图立绘、空间图层、镭射镀膜与卡砖", "upload", () => { importInput.click(); sh.close(); })
       );
       body.append(box);
