@@ -460,7 +460,7 @@ CF.forge = (() => {
     if (nt.length) source.terms = nt.map((t) => ({ n: U.str(t.n, 30), d: U.str(t.d, 200), ...(t.sure === false ? { sure: false } : {}) }));
     let card = normalize({ ...raw, ...(input.lock || {}) }, { source, pre, ...(from ? { from } : {}) });
     card = pinFig(card);
-    return lift(await polish(card, { onStep, onText, signal, onThought, onRetry, onCard: onCard && ((c) => onCard(lift(c))) }));
+    return anonymizePlayer(lift(await polish(card, { onStep, onText, signal, onThought, onRetry, onCard: onCard && ((c) => onCard(lift(c))) })));
   }
 
   async function rewrite(card, ask, { onStep, onText, signal, onThought, onRetry, onCard } = {}) {
@@ -469,12 +469,12 @@ CF.forge = (() => {
     let c = normalize(raw, card);
     if (!standard(card.stats) && card.stats.length) c.stats = card.stats;
     onCard?.(lift(c, false));
-    return lift(await review(c, { onStep, onText, signal, onThought, onRetry }), false);
+    return anonymizePlayer(lift(await review(c, { onStep, onText, signal, onThought, onRetry }), false));
   }
 
-  // 导出/分享时把分享者自己的玩家名换回「玩家」，避免导出卡残留分享者称呼
-  function anonymizePlayer(card) {
-    const u = player();
+  // 把指定玩家名统一换回通用占位词「玩家」（展示时再按当前客户端设置动态渲染），避免卡数据里写死个人称呼
+  function anonymizePlayer(card, targetName = player()) {
+    const u = U.str(targetName, 20);
     if (!u || u === "玩家") return U.clone(card);
     const c = U.clone(card);
     const sub = (t) => (typeof t === "string" ? t.split(u).join("玩家") : t);
@@ -489,9 +489,26 @@ CF.forge = (() => {
     for (const g of c.profile || []) for (const s of g?.s || []) if (s?.t) s.t = sub(s.t);
     return c;
   }
+  // 批量把当前存档所有老卡里写死的旧玩家名统一换回「玩家」
+  function replacePlayerName(oldName) {
+    const u = U.str(oldName, 20);
+    if (!u || u === "玩家") return 0;
+    const list = all();
+    let changed = 0;
+    const out = list.map((c) => {
+      const next = anonymizePlayer(c, u);
+      if (JSON.stringify(next) !== JSON.stringify(c)) {
+        changed++;
+        return next;
+      }
+      return c;
+    });
+    if (changed) save(out);
+    return changed;
+  }
 
   // 导出、导入（只有自己的 JSON；立绘不在里面）
-  const exportJSON = (ids) => ({ format: "card-forge", v: 2, t: Date.now(), cards: all().filter((c) => !ids || ids.includes(c.id)).map(anonymizePlayer) });
+  const exportJSON = (ids) => ({ format: "card-forge", v: 2, t: Date.now(), cards: all().filter((c) => !ids || ids.includes(c.id)).map((c) => anonymizePlayer(c)) });
   function importJSON(o) {
     const list = Array.isArray(o) ? o : o?.cards || (o?.name ? [o] : null);
     if (!list) throw new Error("没找到卡");
@@ -799,5 +816,5 @@ CF.forge = (() => {
     return imported;
   }
 
-  return { all, get, put, remove, removeAll, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  return { all, get, put, remove, removeAll, replacePlayerName, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();

@@ -2715,6 +2715,15 @@
       paintSaved();
       f.append(el("h3", null, "存的原作资料"), list);
     }
+    const oldIn = Object.assign(input("", "输入老卡里残留的旧玩家名"), { maxLength: 20 });
+    const fixName = btn("统一替换为「玩家」", "wand", "", () => {
+      const v = oldIn.value.trim();
+      if (!v) return toast("先输入要替换的旧称呼");
+      if (v === "玩家") return toast("已经是「玩家」了");
+      const n = CF.forge.replacePlayerName(v);
+      oldIn.value = "";
+      toast(n ? `已更新 ${n} 张卡（展示时会自动套用当前名字）` : `没有找到包含「${v}」的卡`);
+    });
     const clearAll = btn("删除本存档内所有卡", "trash", "ghost danger", () => {
       const n = CF.forge.all().length;
       if (!n) return toast("当前存档里没有卡");
@@ -2725,7 +2734,7 @@
       toast(`已清空全部 ${n} 张卡`);
       show(setDataPage, { replace: true });
     });
-    f.append(el("h3", null, "危险操作"), clearAll);
+    f.append(el("h3", null, "批量替换旧称呼"), oldIn, fixName, el("h3", null, "危险操作"), clearAll);
     w.append(f);
     return w;
   }

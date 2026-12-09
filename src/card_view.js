@@ -1031,6 +1031,10 @@ CF.view = (() => {
       b.append(sec("体格", spec));
     }
 
+    // 动态把通用占位词「玩家」渲染为当前客户端设置里的「我的名字」（【对玩家】标题保留原样）
+    const me = CF.util.str(CF.gemini?.settings?.().user, 20);
+    const say = (t) => (me && me !== "玩家" && typeof t === "string" ? t.split("玩家").join(me) : String(t ?? ""));
+
     // ── 技能、特征：一张一张，稀有度 + 名字（+ 主动被动），说明在下面 ──
     const rated = (list, kind) => {
       const box = el("div", "pf-list");
@@ -1040,7 +1044,7 @@ CF.view = (() => {
         top.append(rk(x.r), el("b", null, x.n));
         if (kind && x.t) top.append(el("i", null, x.t));
         t.append(top);
-        if (x.d) t.append(el("p", null, x.d));
+        if (x.d) t.append(el("p", null, say(x.d)));
         box.append(t);
       }
       return box;
@@ -1057,24 +1061,24 @@ CF.view = (() => {
     const sp = card.speech || {};
     const voice = [];
     const meta = el("div", "pf-list");
-    const chips = (label, list) => {
+    const chips = (label, list, sub = false) => {
       if (!list?.length) return;
       const r = el("div", "pf-item pf-row");
       r.append(el("span", "pf-lab", label));
       const cs = el("div", "pf-chips");
-      for (const x of list) cs.append(el("span", null, x));
+      for (const x of list) cs.append(el("span", null, sub ? say(x) : x));
       r.append(cs);
       meta.append(r);
     };
     chips("自称", sp.self);
-    chips("叫你", sp.callYou);
+    chips("叫你", sp.callYou, true);
     if (sp.habits) {
       const r = el("div", "pf-item pf-row");
-      r.append(el("span", "pf-lab", "口癖"), el("p", null, sp.habits));
+      r.append(el("span", "pf-lab", "口癖"), el("p", null, say(sp.habits)));
       meta.append(r);
     }
     if (meta.children.length) voice.push(meta);
-    for (const l of sp.lines || []) voice.push(el("blockquote", "pf-quote", l));
+    for (const l of sp.lines || []) voice.push(el("blockquote", "pf-quote", say(l)));
     let voiced = false;
     for (const c of cats) {
       const hot = CF.util.HOT.includes(c);
@@ -1085,7 +1089,7 @@ CF.view = (() => {
         if (gp.r) top.append(rk(gp.r)); // 出众的组才有稀有度，普通的不标
         top.append(el("b", null, gp.n));
         const body = el("p");
-        for (const x of gp.s || []) body.append(el("span", gcls(card, x, "gs"), x.t));
+        for (const x of gp.s || []) body.append(el("span", gcls(card, x, "gs"), say(x.t)));
         t.append(top, body);
         box.append(t);
       }
@@ -1096,7 +1100,7 @@ CF.view = (() => {
 
     const plain = (t) => {
       const d = el("div", "pf-item pf-plain");
-      d.append(el("p", null, t));
+      d.append(el("p", null, say(t)));
       return d;
     };
     if (card.bio) b.append(sec("来历", plain(card.bio)));
@@ -1109,7 +1113,7 @@ CF.view = (() => {
         const t = el("div", "pf-item");
         const top = el("div", "pf-k");
         top.append(el("b", null, parts[i]));
-        t.append(top, el("p", null, (parts[i + 1] || "").trim()));
+        t.append(top, el("p", null, say((parts[i + 1] || "").trim())));
         box.append(t);
       }
       b.append(sec("人设说明", box));
