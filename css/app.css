@@ -74,35 +74,28 @@ body { overflow: hidden; }
 .big-hd h1 { margin: 0; font: 900 38px/1.05 var(--sans); letter-spacing: 0.02em; }
 .big-hd small { margin: 0 auto 5px 2px; font: 700 15px var(--display); color: var(--faint); }
 
-/* ── 按钮：按下压一点、手指那里亮一下；放开像弹簧回来（.is-pressed 是 app.js 加的，iPhone 上 :active 不可靠） ── */
-.btn { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: transform 0.5s var(--spring), opacity 0.2s; -webkit-user-select: none; user-select: none; }
-.btn::after { content: ""; position: absolute; z-index: -1; left: var(--px, 50%); top: var(--py, 50%); width: 240%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 20%, transparent), transparent); opacity: 0; transform: scale(0.2); transition: opacity 0.5s var(--ease), transform 0.6s var(--ease); pointer-events: none; }
-.btn:active, .btn.is-pressed { transform: scale(0.955); transition: transform 0.16s var(--ease), opacity 0.2s; }
-.btn.is-pressed::after { opacity: 1; transform: scale(1); transition: opacity 0.12s, transform 0.5s var(--ease); }
-.btn:disabled { opacity: 0.5; }
+/* ── 按钮：现代扁平化风格（无拟物厚度与发光阴影，按压利落回弹） ── */
+.btn { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: transform 0.22s var(--ease), opacity 0.16s, background-color 0.16s; -webkit-user-select: none; user-select: none; }
+.btn:active, .btn.is-pressed { transform: scale(0.97); opacity: 0.78; transition: transform 0.12s var(--ease), opacity 0.12s; }
+.btn:disabled { opacity: 0.45; }
 .btn.icon { width: 40px; padding: 0; border-radius: 50%; background: transparent; border-color: transparent; }
-.btn.sm { min-height: 34px; padding: 0 10px; font-size: 13px; }
+.btn.sm { min-height: 34px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
 .btn.icon.sm { width: 34px; }
-.btn.primary { border: 0; color: var(--on-accent); font-weight: 800; background: var(--cta); box-shadow: 0 14px 30px -14px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
-.btn.primary::after { background: radial-gradient(closest-side, rgba(255, 255, 255, 0.45), transparent); }
-/* 主要的大按钮上隔一阵子扫过一道光 */
-.btn.primary.wide::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%); transform: translateX(-120%); animation: ctaShine 4s var(--ease) 1.2s infinite; pointer-events: none; }
-@keyframes ctaShine { 0% { transform: translateX(-120%); } 40%, 100% { transform: translateX(120%); } }
-.btn.ghost { background: transparent; color: var(--muted); }
-.btn.wide { width: 100%; margin-top: 14px; min-height: 54px; border-radius: 27px; font-size: 16px; }
+.btn.primary { border: 0; color: var(--on-accent); font-weight: 700; background: var(--accent); box-shadow: none; }
+.btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+.btn.wide { width: 100%; margin-top: 12px; min-height: 50px; border-radius: 14px; font-size: 16px; }
 .btn.sticky { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 14px); }
 
 /* ── 收藏页的底栏：浮起来的玻璃药丸，中间是抽卡 ── */
 .dock { position: fixed; z-index: 20; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; display: grid; grid-template-columns: 78px 66px 78px; align-items: center; gap: 6px; padding: 6px; border-radius: 34px; transition: transform 0.55s var(--ease), opacity 0.4s var(--ease); }
 /* 不在收藏页：往下滑出画面、淡掉（只动 transform / opacity） */
 .dock.away { transform: translateY(150%); opacity: 0; pointer-events: none; transition-duration: 0.42s, 0.3s; }
-.dock .btn { position: relative; z-index: 1; flex-direction: column; gap: 2px; min-height: 52px; padding: 0; border: 0; border-radius: 26px; background: transparent; font: 500 11px var(--sans); color: var(--muted); transition: color 0.35s var(--ease), transform 0.5s var(--spring); }
+.dock .btn { position: relative; z-index: 1; flex-direction: column; gap: 2px; min-height: 52px; padding: 0; border: 0; border-radius: 26px; background: transparent; font: 500 11px var(--sans); color: var(--muted); transition: color 0.3s var(--ease), transform 0.25s var(--ease); }
 .dock .btn.on { color: var(--text); }
 /* 亮着的底色：在收藏（第一格）和设置（第三格）之间弹过去 */
-.dock .ind { position: absolute; z-index: 0; left: 6px; top: 6px; width: 78px; height: calc(100% - 12px); border-radius: 26px; background: color-mix(in srgb, var(--text) 11%, transparent); transform: translateX(calc(var(--t, 0) * (78px + 6px + 66px + 6px))); transition: transform 0.55s var(--spring); pointer-events: none; }
-.dock .btn.draw { width: 66px; height: 66px; margin: -16px 0; border-radius: 50%; color: var(--on-accent); background: var(--cta); box-shadow: 0 14px 30px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
-.dock .btn.draw .ic { width: 26px; height: 26px; }
-.dock .btn.draw::after { background: radial-gradient(closest-side, rgba(255, 255, 255, 0.5), transparent); }
+.dock .ind { position: absolute; z-index: 0; left: 6px; top: 6px; width: 78px; height: calc(100% - 12px); border-radius: 26px; background: color-mix(in srgb, var(--text) 10%, transparent); transform: translateX(calc(var(--t, 0) * (78px + 6px + 66px + 6px))); transition: transform 0.45s var(--ease); pointer-events: none; }
+.dock .btn.draw { width: 62px; height: 62px; margin: -12px auto; border-radius: 50%; color: var(--on-accent); background: var(--accent); box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 55%, transparent); }
+.dock .btn.draw .ic { width: 25px; height: 25px; }
 
 /* ── 设置里的主题 ── */
 .veil { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
@@ -172,12 +165,16 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent2); }
 .saved-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
 .saved-row span { min-width: 0; overflow-wrap: anywhere; }
 .saved-row small { color: var(--muted); }
-.form h3, .notes h3, .lst h3 { margin: 10px 0 2px; font-size: 13px; color: var(--muted); letter-spacing: 0.12em; }
-.seg { --n: 2; --i: 0; position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; padding: 4px; margin-bottom: 14px; border-radius: 16px; background: color-mix(in srgb, var(--card) 70%, var(--bg)); box-shadow: inset 0 0 0 1px var(--line); }
-/* 指示块：滑到选中的那一格（弹簧） */
-.seg::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); border-radius: 12px; background: var(--card); box-shadow: 0 4px 14px -6px var(--shadow), inset 0 1px 0 var(--glass-hi); transform: translateX(calc(var(--i) * 100%)); transition: transform 0.55s var(--spring); }
-.seg .btn { border: 0; background: transparent; color: var(--muted); transition: color 0.4s var(--ease), transform 0.5s var(--spring); }
-.seg .btn.on { color: var(--text); font-weight: 700; }
+.form h3, .notes h3, .lst h3 { margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
+.form h3:first-child { margin-top: 2px; }
+.hint { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.seg { --n: 2; --i: 0; position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; padding: 3px; margin: 0 0 10px; border-radius: 11px; background: color-mix(in srgb, var(--text) 7%, var(--bg)); }
+.form .seg { margin-bottom: 0; }
+/* 扁平滑块（Apple iOS 分段控件风格：无厚度高光与重阴影） */
+.seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 8.5px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); transform: translateX(calc(var(--i) * 100%)); transition: transform 0.28s var(--ease); }
+.seg .btn { min-height: 36px; border: 0; border-radius: 8.5px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; transition: color 0.2s var(--ease); }
+.seg .btn:active, .seg .btn.is-pressed { transform: none; opacity: 0.7; }
+.seg .btn.on { color: var(--text); font-weight: 600; }
 .meta { margin: 0 0 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
 .warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.6; color: var(--warn); background: var(--warn-bg); }
 .empty { color: var(--faint); text-align: center; padding: 40px 0; grid-column: 1 / -1; }
@@ -741,11 +738,14 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 6px 0 14px; }
 .acts .btn { flex-direction: column; gap: 6px; min-height: 76px; padding: 10px 0; font-size: 14px; border-radius: 18px; }
 .btn.danger { color: var(--warn); }
-/* 卡页「⋯」的面板：两排小格子（一排四个）+ 一组清单（作者：以前一行一颗大按钮太臃肿） */
-.menu-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
-.menu-grid .btn.tile { flex-direction: column; gap: 6px; min-height: 70px; padding: 8px 0; font-size: 12.5px; border-radius: 16px; }
-.menu-grid .btn.tile .ic { width: 22px; height: 22px; }
-.menu-list { display: grid; border-radius: 16px; overflow: hidden; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+/* 卡页「⋯」的面板：全部统一为 3 列扁平方框按钮（常用功能与外观操作一目了然、顺手好点） */
+.menu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 4px 0 8px; }
+.menu-grid .btn.tile { flex-direction: column; gap: 5px; min-height: 78px; padding: 10px 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; }
+.menu-grid .btn.tile .ic { width: 21px; height: 21px; }
+.menu-grid .btn.tile .tile-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.menu-grid .btn.tile.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.menu-grid .btn.tile.danger { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 28%, var(--line)); }
+.menu-list { display: grid; border-radius: 14px; overflow: hidden; background: var(--card); border: 1px solid var(--line); }
 .menu-list + .menu-list { margin-top: 10px; }
 .menu-list .btn.mrow { justify-content: flex-start; gap: 12px; min-height: 50px; padding: 0 16px; border: 0; border-radius: 0; background: transparent; font-size: 15px; }
 .menu-list .btn.mrow + .btn.mrow { border-top: 1px solid var(--line); }
@@ -1054,18 +1054,14 @@ body.sheet-open { overflow: hidden; }
 .hd-acts { display: flex; align-items: center; gap: 2px; }
 .hd-acts .btn.icon.on { color: var(--accent); }
 
-/* ── 实体九宫格活页卡册（Binder View） ── */
+/* ── 九宫格卡册（Binder View：极简扁平卡页，无装订铁环） ── */
 .binder { display: grid; gap: 14px; }
-.binder-page { position: relative; padding: 14px 12px 14px 26px; border-radius: 20px; background: linear-gradient(155deg, color-mix(in srgb, var(--card) 94%, #000), color-mix(in srgb, var(--bg2) 96%, #000)); border: 1px solid var(--line); box-shadow: inset 14px 0 18px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-hi), 0 18px 40px -22px var(--shadow); touch-action: pan-y; }
-.binder-page::before { content: ""; position: absolute; left: 16px; top: 10px; bottom: 10px; width: 1px; background: linear-gradient(180deg, transparent, var(--line2) 15%, var(--line2) 85%, transparent); pointer-events: none; }
-.binder-rings { position: absolute; left: 5px; top: 16%; bottom: 16%; width: 14px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; pointer-events: none; }
-.binder-rings i { position: relative; width: 12px; height: 18px; border-radius: 6px; background: linear-gradient(90deg, #6b7280, #e5e7eb 42%, #9ca3af 75%, #4b5563); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.7); }
-.binder-rings i::after { content: ""; position: absolute; left: 3px; right: 3px; top: 5px; bottom: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); }
+.binder-page { position: relative; padding: 12px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: none; touch-action: pan-y; }
 .binder-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
-.binder-slot { position: relative; aspect-ratio: 10 / 15.2; border-radius: 10px; padding: 4px; background: color-mix(in srgb, var(--shade) 42%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px color-mix(in srgb, var(--line) 85%, transparent); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.binder-slot { position: relative; aspect-ratio: 10 / 15.2; border-radius: 10px; padding: 4px; background: color-mix(in srgb, var(--shade) 32%, transparent); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .binder-slot.filled { cursor: pointer; }
-.binder-slot.filled::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4; background: linear-gradient(122deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 28%, transparent 46%, rgba(255, 255, 255, 0.07) 72%, transparent 86%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24); }
-.binder-slot.vacant { background: color-mix(in srgb, var(--shade) 20%, transparent); border: 1px dashed color-mix(in srgb, var(--line2) 70%, transparent); box-shadow: none; }
+.binder-slot.filled::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4; background: linear-gradient(124deg, rgba(255, 255, 255, 0.1) 0%, transparent 42%, rgba(255, 255, 255, 0.04) 76%, transparent 90%); }
+.binder-slot.vacant { background: color-mix(in srgb, var(--shade) 14%, transparent); border: 1px dashed color-mix(in srgb, var(--line2) 65%, transparent); }
 .binder-slot.vacant::before { content: ""; width: 14px; height: 14px; border: 1px solid color-mix(in srgb, var(--faint) 45%, transparent); transform: rotate(45deg); border-radius: 2px; opacity: 0.55; }
 .binder-slot > .mini { width: 100%; height: 100%; margin: 0; }
 .binder-slot .eco, .binder-slot .pack-tile { border-radius: 7px; }

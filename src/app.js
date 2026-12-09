@@ -772,8 +772,6 @@
     binderPages[key] = pg;
     const wrap = el("div", "binder");
     const sheet = el("div", "binder-page");
-    const rings = el("div", "binder-rings");
-    rings.append(el("i"), el("i"), el("i"));
     const grid = el("div", "binder-grid");
     const nav = el("div", "binder-nav");
     const paint = () => {
@@ -818,7 +816,7 @@
         else if (dx > 0 && pg > 0) { pg--; CF.sfx?.page(); paint(); }
       }
     });
-    sheet.append(rings, grid);
+    sheet.append(grid);
     wrap.append(sheet, nav);
     new ResizeObserver(() => {
       const sw = grid.querySelector(".mini")?.clientWidth;
@@ -869,7 +867,6 @@
     const vBtn = btn(null, isBinder() ? "grid" : "book", "icon", () => {
       const next = isBinder() ? "grid" : "binder";
       store.set("cf.viewMode", next);
-      CF.sfx?.page();
       vBtn.replaceChildren(icon(next === "binder" ? "grid" : "book"));
       paintList();
     });
@@ -943,7 +940,6 @@
     const vBtn = btn(null, isBinder() ? "grid" : "book", "icon", () => {
       const next = isBinder() ? "grid" : "binder";
       store.set("cf.viewMode", next);
-      CF.sfx?.page();
       vBtn.replaceChildren(icon(next === "binder" ? "grid" : "book"));
       paintList();
     });
@@ -1847,60 +1843,45 @@
       });
     };
     const menu = () => openSheet((body, s) => {
-      const tile = (label, ic, on) => btn(label, ic, "tile", on);
+      const tile = (label, ic, on, { cls = "", sub = "" } = {}) => {
+        const b = btn(label, ic, "tile" + (cls ? " " + cls : ""), on);
+        if (sub) b.append(el("span", "tile-sub", sub));
+        return b;
+      };
+      const nt = notesOf(card);
       const grid = el("div", "menu-grid");
       grid.append(
         tile("档案", "book", () => later(s, () => show(() => profilePage(card.id)))),
         tile("编辑", "pencil", () => later(s, () => show(() => editPage(card.id)))),
         tile("立绘", "image", () => later(s, artBtn)),
-        tile("导出", "download", () => later(s, () => exportSheet(card.id)))
-      );
-      const row = (label, ic, cls, on, val = "") => {
-        const b = btn(label, ic, "mrow " + cls, on);
-        if (val) b.append(el("span", "mval", val));
-        b.append(icon("right", "chev"));
-        return b;
-      };
-      const grp = (...rows) => {
-        const l = el("div", "menu-list");
-        l.append(...rows.filter(Boolean));
-        return l;
-      };
-      const gVisual = grp(
-        row("镭射镀膜", "sparkle", "", () => later(s, () => foilSheet(card.id)), CF.view.foilName(card)),
-        row("空间场景", "layers", "", () => later(s, () => show(() => spatialPage(card.id))), card.spatial?.on ? "已开启" : ""),
-        row("评级盒", "award", "", () => later(s, () => slabSheet(card.id)), card.slab ? `PSAC ${card.slab.grade}` : ""),
-        row("换卡背", "flip", "", () => later(s, backSheet))
-      );
-      const gShare = grp(
-        row("高清保存", "download", "accent", () => later(s, () => hdSheet(card.id))),
-        row("分享我的卡牌", "share", "", () => later(s, () => show(() => sharePage(card.id))))
-      );
-      const nt = notesOf(card);
-      const gManage = grp(
-        row("复制一张", "copy", "", async () => {
+        tile("镭射镀膜", "sparkle", () => later(s, () => foilSheet(card.id)), { sub: CF.view.foilName(card) }),
+        tile("空间场景", "layers", () => later(s, () => show(() => spatialPage(card.id))), { sub: card.spatial?.on ? "已开启" : "" }),
+        tile("评级盒", "award", () => later(s, () => slabSheet(card.id)), { sub: card.slab ? `PSAC ${card.slab.grade}` : "" }),
+        tile("换卡背", "flip", () => later(s, backSheet)),
+        tile("制作海报", "share", () => later(s, () => show(() => sharePage(card.id)))),
+        tile("高清保存", "image", () => later(s, () => hdSheet(card.id)), { cls: "accent" }),
+        tile("导出卡牌", "download", () => later(s, () => exportSheet(card.id))),
+        tile("复制一张", "copy", async () => {
           const c = await CF.forge.copy(card.id).catch((e) => (toast("没复制好：" + e.message), null));
           if (!c) return;
           s.close();
           toast("复制好了");
           setTimeout(() => show(() => cardPage(c.id)), 320);
         }),
-        nt ? row("用这份资料抽新卡", "book", "", () => later(s, () => {
+        ...(nt ? [tile("同资料抽卡", "wand", () => later(s, () => {
           lib.put(clone(nt.data), nt.work, nt.name, nt.focus || "");
           Object.assign(draft, { mode: "canon", work: nt.work, name: nt.name, focus: nt.focus || "", pre: "", theme: "" });
           saveDraft();
           show(draw);
-        })) : null
-      );
-      const gDanger = grp(
-        btn("删除这张卡", "trash", "mrow danger", () => {
+        }))] : []),
+        tile("删除", "trash", () => {
           if (!confirm(`删掉「${card.name}」？`)) return;
           CF.forge.remove(card.id);
           s.close();
           setTimeout(back, 320);
-        })
+        }, { cls: "danger" })
       );
-      body.append(grid, gVisual, gShare, gManage, gDanger);
+      body.append(grid);
     });
     w.append(flip, ...(gyroBtn ? [gyroBtn] : []), file, bgFile, signFile, backFile);
     // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用；Safari 无 requestIdleCallback，等转场与立绘解码完再画）
@@ -2089,7 +2070,7 @@
     const card = CF.forge.get(id);
     const w = el("div");
     if (!card) return (w.append(header("找不到这张卡")), w);
-    w.append(header("分享"));
+    w.append(header("制作海报"));
     const pv = el("div", "share-pv");
     const pic = Object.assign(el("img"), { alt: "" });
     pv.append(pic, el("span", "spin"));
