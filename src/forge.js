@@ -129,7 +129,7 @@ CF.forge = (() => {
       cert: /^\d{8}$/.test(String(x.cert || "")) ? String(x.cert) : newCert(),
       label: U.str(x.label, 48).toUpperCase(),
       series: U.str(x.series, 40).toUpperCase(),
-      ...(x.look === "white" ? { look: "white" } : {}),
+      ...(x.look === "white" || x.look === "psa" ? { look: x.look } : {}),
     };
   };
   // 市场价（玩家自己填）：大于 0 的数字、币别 CNY / USD / JPY / EUR；没填就没有这个键

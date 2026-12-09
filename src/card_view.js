@@ -775,18 +775,17 @@ CF.view = (() => {
   function slab(card, { mini = false, back = false } = {}) {
     const sl = card.slab || {};
     const g = +sl.grade || 10;
-    const s = el("div", "slab" + (sl.look === "white" ? " white" : "") + (g === 10 ? " g10" : "") + (mini ? " mini" : "") + (back ? " rear" : ""));
+    const psa = sl.look === "psa";
+    const s = el("div", "slab" + (sl.look === "white" ? " white" : psa ? " psa" : "") + (g === 10 ? " g10" : "") + (mini ? " mini" : "") + (back ? " rear" : ""));
     const label = el("div", "sl-label");
     if (back) {
-      // 标签背面：字样和编号 | 全息标 | 二维码
-      // 照真的标签背面：上面 PSAC 大字 · 挂下来的盾形全息标 · 二维码；下面一条浅色底，条码和编号
-      label.innerHTML = `<div class="sl-top"><b class="sl-wm">PSAC</b><i class="sl-shield"><b>PSAC</b></i><i class="sl-qr">${qr(qrText(card, sl), "PSAC | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
+      label.innerHTML = psa
+        ? `<div class="sl-top"><i class="sl-qr">${qr(qrText(card, sl), "PSA | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`
+        : `<div class="sl-top"><b class="sl-wm">PSAC</b><i class="sl-shield"><b>PSAC</b></i><i class="sl-qr">${qr(qrText(card, sl), "PSAC | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
     } else {
       const year = new Date(card.created || Date.now()).getFullYear();
       const line1 = `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`.toUpperCase();
-      // 排法照真的评级标签（作者给的 PSA 实物照片）：左边三行 年份 系列 / 名字 / 稀有度 版本，右边三行 卡号 / 评分的叫法 / 分数，
-      //   六格全部同一个字、一样大；最底下一行左边条码、中间 PSAC、右边编号。正面不放二维码（真的标签二维码在背面）
-      label.innerHTML = `<div class="sl-left"><div class="sl-line sl-series"></div><div class="sl-line sl-name"></div><div class="sl-line sl-var"></div></div><span class="sl-r sl-no"></span><span class="sl-r sl-b">${gradeWord(g)}</span><span class="sl-r sl-b">${g}</span><div class="sl-foot">${barSvg(sl.cert)}<i class="sl-mark"><i></i><b>PSAC</b></i><span>${sl.cert || ""}</span></div>${labelSvg()}`;
+      label.innerHTML = `<div class="sl-left"><div class="sl-line sl-series"></div><div class="sl-line sl-name"></div><div class="sl-line sl-var"></div></div><span class="sl-r sl-no"></span><span class="sl-r sl-b">${gradeWord(g)}</span><span class="sl-r sl-b">${g}</span><div class="sl-foot">${barSvg(sl.cert)}${psa ? "" : '<i class="sl-mark"><i></i><b>PSAC</b></i>'}<span>${sl.cert || ""}</span></div>${psa ? "" : labelSvg()}`;
       label.querySelector(".sl-series").textContent = line1;
       const nEl = label.querySelector(".sl-name");
       nEl.textContent = nEl.dataset.raw = (sl.label || "").toUpperCase();
@@ -794,13 +793,13 @@ CF.view = (() => {
       const v = label.querySelector(".sl-var");
       const rar = String(card.rarity || "").toUpperCase();
       v.textContent = rar;
-      // 有烫金签名的卡最后加 AUTO（作者要的；评级标签上签名卡的通行写法，PSA 的签名评分也写 AUTO）
       const signed = card._sign ? Promise.resolve(true) : card.id ? Promise.resolve(CF.art?.url?.(SIGN(card.id))).then(Boolean, () => false) : Promise.resolve(false);
       Promise.all([artKind(card), signed]).then(([k, sg]) => ((v.textContent = [rar, k === "pop" ? "OUT OF FRAME" : k === "full" ? "FULL ART" : "", sg ? "AUTO" : ""].filter(Boolean).join(" ")), fitLabel(label)));
     }
     const well = el("div", "sl-well");
     well.append(back ? reverse({ mini, card }) : front(card, { mini }));
-    s.insertAdjacentHTML("beforeend", caseSvg(card));
+    if (psa) s.append(Object.assign(el("img", "sl-psa-img"), { src: back ? "assets/psa-back.webp" : "assets/psa-front.webp", alt: "", decoding: "async" }));
+    else s.insertAdjacentHTML("beforeend", caseSvg(card));
     s.append(label, well);
     fitLabel(label);
     return s;

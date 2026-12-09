@@ -1347,12 +1347,13 @@
       // 壳：透明（默认）或白色（两种都留着，可以切换）
       const lkCell = el("label", "cell");
       const lkSel = el("select");
-      for (const [v, t] of [["", "透明"], ["white", "白色"]]) lkSel.append(Object.assign(el("option", null, t), { value: v, selected: v === (sl.look || "") }));
-      const lkV = el("span", "v", sl.look === "white" ? "白色" : "透明");
+      const lkLabel = (v) => (v === "white" ? "白色" : v === "psa" ? "经典" : "透明");
+      for (const [v, t] of [["", "透明"], ["white", "白色"], ["psa", "经典"]]) lkSel.append(Object.assign(el("option", null, t), { value: v, selected: v === (sl.look || "") }));
+      const lkV = el("span", "v", lkLabel(sl.look));
       lkSel.onchange = () => {
         if (lkSel.value) sl.look = lkSel.value;
         else delete sl.look;
-        lkV.textContent = sl.look === "white" ? "白色" : "透明";
+        lkV.textContent = lkLabel(sl.look);
         paint();
       };
       lkCell.append(el("span", "k", "壳"), lkV, icon("down"), lkSel);

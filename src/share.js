@@ -421,54 +421,79 @@ CF.share = (() => {
   };
   async function slabDeco(card, k = 1) {
     if (!card.slab) return null;
+    if (card.slab.look === "psa") {
+      const psa = await within(img("assets/psa-front.webp"), 6000, null);
+      return { psa };
+    }
     const [cs, lb] = await within(Promise.all([svgIm(CF.view.caseSvg(card), k), svgIm(CF.view.labelSvg(), k)]), 6000, [null, null]);
     return { cs, lb };
   }
-  // 评级盒（作者自己设计的卡砖）：透明压克力壳、卡、上面的标签（尺寸照实测：盒 80.3 × 135.8 mm，卡 63.5 × 88.9 mm）
+  // 评级盒（透明 / 白色 / 经典 PSA）：压克力壳、卡、上面的标签（尺寸照实测：盒 80.3 × 135.8 mm，卡 63.5 × 88.9 mm）
   function drawSlab(g, card, art, x, y, cw, deco) {
     const mm = cw / 63.5, w = 80.3 * mm, h = 135.8 * mm;
     const sx = x - 8.4 * mm, sl = card.slab;
     const r = 3.5 * mm;
-    g.save();
-    g.shadowColor = "rgba(0,0,0,0.55)";
-    g.shadowBlur = 60;
-    g.shadowOffsetY = 24;
-    g.beginPath();
-    g.roundRect(sx, y, w, h, r);
-    const body = g.createLinearGradient(sx, y, sx + w, y + h);
-    const white = sl.look === "white"; // 白色的壳（评级面板里切换）；默认透明
-    (white ? [[0, "rgba(250,251,253,0.97)"], [0.45, "rgba(232,236,242,0.95)"], [1, "rgba(243,245,248,0.96)"]]
-      : [[0, "rgba(255,255,255,0.26)"], [0.3, "rgba(255,255,255,0.08)"], [0.6, "rgba(255,255,255,0.04)"], [1, "rgba(255,255,255,0.15)"]]).forEach(([o, c]) => body.addColorStop(o, c));
-    g.fillStyle = body;
-    g.fill();
-    g.restore();
-    g.lineWidth = 0.35 * mm;
-    g.strokeStyle = white ? "rgba(200,206,215,0.9)" : "rgba(255,255,255,0.5)";
-    g.beginPath();
-    g.roundRect(sx + 0.2 * mm, y + 0.2 * mm, w - 0.4 * mm, h - 0.4 * mm, r);
-    g.stroke();
-    if (deco?.cs) g.drawImage(deco.cs, sx, y, w, h);
-    // 卡槽
-    g.fillStyle = white ? "rgba(150,158,172,0.28)" : "rgba(0,0,0,0.2)";
-    g.beginPath();
-    g.roundRect(sx + 7.2 * mm, y + 37.3 * mm, w - 14.4 * mm, h - 44.5 * mm, 2.6 * mm);
-    g.fill();
-    drawCard(g, card, art, x, y + 38.5 * mm, cw);
+    const psa = sl.look === "psa";
+    if (psa) {
+      g.save();
+      g.shadowColor = "rgba(0,0,0,0.45)";
+      g.shadowBlur = 50;
+      g.shadowOffsetY = 20;
+      g.beginPath();
+      g.roundRect(sx, y, w, h, r);
+      g.fillStyle = "rgba(255,255,255,0.01)";
+      g.fill();
+      g.restore();
+      drawCard(g, card, art, x, y + 38.5 * mm, cw);
+      if (deco?.psa) g.drawImage(deco.psa, sx, y, w, h);
+    } else {
+      g.save();
+      g.shadowColor = "rgba(0,0,0,0.55)";
+      g.shadowBlur = 60;
+      g.shadowOffsetY = 24;
+      g.beginPath();
+      g.roundRect(sx, y, w, h, r);
+      const body = g.createLinearGradient(sx, y, sx + w, y + h);
+      const white = sl.look === "white"; // 白色的壳（评级面板里切换）；默认透明
+      (white ? [[0, "rgba(250,251,253,0.97)"], [0.45, "rgba(232,236,242,0.95)"], [1, "rgba(243,245,248,0.96)"]]
+        : [[0, "rgba(255,255,255,0.26)"], [0.3, "rgba(255,255,255,0.08)"], [0.6, "rgba(255,255,255,0.04)"], [1, "rgba(255,255,255,0.15)"]]).forEach(([o, c]) => body.addColorStop(o, c));
+      g.fillStyle = body;
+      g.fill();
+      g.restore();
+      g.lineWidth = 0.35 * mm;
+      g.strokeStyle = white ? "rgba(200,206,215,0.9)" : "rgba(255,255,255,0.5)";
+      g.beginPath();
+      g.roundRect(sx + 0.2 * mm, y + 0.2 * mm, w - 0.4 * mm, h - 0.4 * mm, r);
+      g.stroke();
+      if (deco?.cs) g.drawImage(deco.cs, sx, y, w, h);
+      // 卡槽
+      g.fillStyle = white ? "rgba(150,158,172,0.28)" : "rgba(0,0,0,0.2)";
+      g.beginPath();
+      g.roundRect(sx + 7.2 * mm, y + 37.3 * mm, w - 14.4 * mm, h - 44.5 * mm, 2.6 * mm);
+      g.fill();
+      drawCard(g, card, art, x, y + 38.5 * mm, cw);
+    }
     // 标签最后画：出框的头伸出卡槽时，标签照样压在上面（和卡页一样）
-    const lx = sx + 6.06 * mm, ly = y + 5.08 * mm, lw = 68.2 * mm, lh = 21.6 * mm;
-    g.beginPath();
-    g.roundRect(lx, ly, lw, lh, 0.5 * mm);
-    g.fillStyle = "#f8f7f2";
-    g.fill();
-    g.lineWidth = 0.12 * mm;
-    g.strokeStyle = "#d3d7dd";
-    g.stroke();
-    if (deco?.lb) g.drawImage(deco.lb, lx, ly, lw, lh);
-    // 和网页上的标签同一个排法（card_view 的 .sl-label，1cqw = 0.803mm）：
-    //   左边三行 年份 系列 / 名字（粗）/ 稀有度 版本，右边三行 卡号 / 评分的叫法（粗）/ 分数（粗）；最底下 条码 · PSAC · 编号
+    const lx = psa ? sx + 0.104 * w : sx + 6.06 * mm;
+    const ly = psa ? y + 0.058 * h : y + 5.08 * mm;
+    const lw = psa ? 0.794 * w : 68.2 * mm;
+    const lh = psa ? 0.116 * h : 21.6 * mm;
+    if (!psa) {
+      g.beginPath();
+      g.roundRect(lx, ly, lw, lh, 0.5 * mm);
+      g.fillStyle = "#f8f7f2";
+      g.fill();
+      g.lineWidth = 0.12 * mm;
+      g.strokeStyle = "#d3d7dd";
+      g.stroke();
+      if (deco?.lb) g.drawImage(deco.lb, lx, ly, lw, lh);
+    }
     const cq = 0.803 * mm;
-    const rowsMid = [4.62, 8.62, 12.82, 17.52].map((v) => ly + v * mm); // 每一行的中线
-    const tx = lx + 2.8 * mm, right = lx + lw - 3.5 * mm;
+    const rowsMid = psa
+      ? [0.16, 0.40, 0.64, 0.86].map((v) => ly + v * lh)
+      : [4.62, 8.62, 12.82, 17.52].map((v) => ly + v * mm);
+    const tx = psa ? lx + 0.024 * lw : lx + 2.8 * mm;
+    const right = psa ? lx + lw - 0.024 * lw : lx + lw - 3.5 * mm;
     const FONT = (px, wt = 400) => `${wt} ${px}px "Helvetica Neue", Arial, sans-serif`;
     const sz = 4.32 * cq, big = 4.8 * cq;
     g.textBaseline = "middle";
@@ -481,18 +506,19 @@ CF.share = (() => {
       g.fillText(t, right, rowsMid[i]);
       rw = Math.max(rw, g.measureText(t).width);
     });
-    // 左边三行：卡名太长时拆成两行，不然三行一起缩到同一个大小（和 card_view 的 fitLabel 共用 planLabel）
     const tw = right - rw - 4 * cq - tx;
     const year = new Date(card.created || Date.now()).getFullYear();
     const lines = [
       `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`,
       sl.label || "",
-      [card.rarity || "", art?.im ? (art.clear ? "OUT OF FRAME" : "FULL ART") : "", art?.sign ? "AUTO" : ""].filter(Boolean).join(" "), // 有烫金签名加 AUTO
+      [card.rarity || "", art?.im ? (art.clear ? "OUT OF FRAME" : "FULL ART") : "", art?.sign ? "AUTO" : ""].filter(Boolean).join(" "),
     ].map((t) => t.toUpperCase());
     const plan = CF.view.planLabel(lines, tw, sz, 3.55 * cq, 2.2 * cq, (t, b) => ((g.font = FONT(sz, b ? 700 : 400)), g.measureText(t).width));
     g.textAlign = "left";
     if (plan.wrap) {
-      const y0 = ly + 2.17 * mm, y1 = ly + 14.97 * mm, H = y1 - y0;
+      const y0 = psa ? ly + 0.05 * lh : ly + 2.17 * mm;
+      const y1 = psa ? ly + 0.74 * lh : ly + 14.97 * mm;
+      const H = y1 - y0;
       const lh1 = plan.fs * 1.1, lhN = plan.fs * 1.05, gap = (H - lh1 * 2 - lhN * 2) / 2;
       g.font = FONT(plan.fs, 400);
       g.fillText(lines[0], tx, y0 + lh1 / 2);
@@ -504,11 +530,9 @@ CF.share = (() => {
     } else {
       lines.forEach((t, i) => ((g.font = FONT(plan.fs, i === 1 ? 700 : 400)), g.fillText(t, tx, rowsMid[i])));
     }
-    // 最底下一行：条码 · PSAC · 编号
-    const bc = CF.view.bars(sl.cert), bw = 29.7 * cq, bh = 3.8 * cq, by0 = rowsMid[3] - bh / 2, unit = bw / (bc.n - 2 * bc.quiet);
+    const bc = CF.view.bars(sl.cert), bw = (psa ? 27 : 29.7) * cq, bh = (psa ? 3.2 : 3.8) * cq, by0 = rowsMid[3] - bh / 2, unit = bw / (bc.n - 2 * bc.quiet);
     for (const [bx, bwid] of bc.list) g.fillRect(tx + (bx - bc.quiet) * unit, by0, bwid * unit, bh);
-    // 中间：横的蓝红盾（和网页的 .sl-mark 同一套：宽 11、高 4.6 毫米，下面 4 成收成尖）
-    {
+    if (!psa) {
       const mw = 11 * mm, mh = 4.6 * mm, mx0 = lx + lw / 2 - mw / 2, my0 = rowsMid[3] - mh / 2;
       g.save();
       g.beginPath();
@@ -521,13 +545,11 @@ CF.share = (() => {
       g.fillRect(mx0, my0, mw, mh);
       g.restore();
       g.fillStyle = "#1d2468";
-            // 和网页的 .sl-mark b 同一套：字号 3.1cqw、字距归零，摆在盾上面方的那一截（上六成）正中
       if ("letterSpacing" in g) g.letterSpacing = "0px";
       const fs = 3.1 * cq;
       g.font = `900 ${fs}px "Unbounded", sans-serif`;
       g.textAlign = "center";
-      // 上下：字实际画出来的范围（actualBoundingBox）正中对准盾高 30%，和网页量出来的一样（作者：上下间距不一样；textBaseline middle 照的是字框不是字）
-      g.textBaseline = "alphabetic"; // 先换成 alphabetic 再量（量出来的上下是照当下的基线算的）
+      g.textBaseline = "alphabetic";
       const fm = g.measureText("PSAC"), ia = fm.actualBoundingBoxAscent, id = fm.actualBoundingBoxDescent;
       if (ia) g.fillText("PSAC", cx, my0 + mh * 0.3 + (ia - id) / 2);
       else ((g.textBaseline = "middle"), g.fillText("PSAC", cx, my0 + mh * 0.3));
@@ -535,19 +557,20 @@ CF.share = (() => {
       g.fillStyle = "#141019";
     }
     g.textAlign = "right";
-    g.font = FONT(4.6 * cq);
+    g.font = FONT((psa ? 4.3 : 4.6) * cq);
     g.fillText(sl.cert, right, rowsMid[3]);
     g.textBaseline = "alphabetic";
-    // 壳上的反光（整个盒子，压在标签、卡上面）
-    g.save();
-    g.beginPath();
-    g.roundRect(sx, y, w, h, r);
-    g.clip();
-    const gl = g.createLinearGradient(sx, y, sx + w, y + w * 0.62);
-    [[0.3, 0], [0.38, 0.28], [0.47, 0.1], [0.52, 0], [0.7, 0], [0.76, 0.14], [0.82, 0]].forEach(([o, a]) => gl.addColorStop(o, `rgba(255,255,255,${a})`));
-    g.fillStyle = gl;
-    g.fillRect(sx, y, w, h);
-    g.restore();
+    if (!psa) {
+      g.save();
+      g.beginPath();
+      g.roundRect(sx, y, w, h, r);
+      g.clip();
+      const gl = g.createLinearGradient(sx, y, sx + w, y + w * 0.62);
+      [[0.3, 0], [0.38, 0.28], [0.47, 0.1], [0.52, 0], [0.7, 0], [0.76, 0.14], [0.82, 0]].forEach(([o, a]) => gl.addColorStop(o, `rgba(255,255,255,${a})`));
+      g.fillStyle = gl;
+      g.fillRect(sx, y, w, h);
+      g.restore();
+    }
     return h;
   }
 
