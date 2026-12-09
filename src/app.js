@@ -429,7 +429,7 @@
         return b;
       };
       box.append(
-        opt("抽一张新卡", "联网生成原作角色或原创角色卡", "sparkle", () => later(sh, () => show(draw))),
+        opt("抽一张新卡", "联网生成原作角色或原创角色卡", "sparkle", () => (sh.close(), setTimeout(() => show(draw), 220))),
         opt("导入卡牌（.wtcg.zip / JSON）", "无损导入完整原图立绘、空间图层、镭射镀膜与卡砖", "upload", () => { importInput.click(); sh.close(); })
       );
       body.append(box);
