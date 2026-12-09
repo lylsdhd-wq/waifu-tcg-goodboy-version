@@ -389,8 +389,54 @@
     history.replaceState({ d: 1 }, "");
     render(0, { swap: true });
   };
-  dock.append(el("span", "ind"), btn("收藏", "grid", "tab", () => tab(home)), btn(null, "sparkle", "draw", () => show(draw)), btn("设置", "settings", "tab", () => tab(settings)));
-  dock.querySelector(".draw").setAttribute("aria-label", "抽一张");
+  // 全局文件导入器（挂在 body 上，iPhone Safari 同步 click() 唤起文件选择器且关掉面板后仍触发 onchange）
+  const importInput = Object.assign(el("input"), { type: "file", accept: ".zip,.wtcg,.json,application/zip,application/json", hidden: true });
+  importInput.onchange = async () => {
+    const fl = importInput.files[0];
+    importInput.value = "";
+    if (!fl) return;
+    try {
+      const u8 = new Uint8Array(await fl.arrayBuffer());
+      const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
+      if (isZip) {
+        const list = await CF.forge.importZip(u8);
+        CF.rev = (CF.rev || 0) + 1;
+        toast(`无损导入了 ${list.length} 张（含原图与图层）`);
+        if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id)), 260);
+        else if (stack.length === 1 && stack[0] === home) show(home, { replace: true });
+      } else {
+        const n = CF.forge.importJSON(JSON.parse(new TextDecoder().decode(u8)));
+        CF.rev = (CF.rev || 0) + 1;
+        toast(`导入了 ${n} 张`);
+        if (stack.length === 1 && stack[0] === home) show(home, { replace: true });
+      }
+    } catch (e) {
+      toast("导入失败：" + (e?.message || e));
+    }
+  };
+  document.body.append(importInput);
+  function addCardSheet() {
+    openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", "添加新卡"));
+      const box = el("div", "hd-opts");
+      const opt = (title, sub, ic, on) => {
+        const b = el("button", "hd-opt");
+        b.type = "button";
+        const tx = el("div", "hd-tx");
+        tx.append(el("b", null, title), el("span", null, sub));
+        b.append(icon(ic), tx, icon("right", "chev"));
+        b.onclick = on;
+        return b;
+      };
+      box.append(
+        opt("抽一张新卡", "联网生成原作角色或原创角色卡", "sparkle", () => later(sh, () => show(draw))),
+        opt("导入卡牌（.wtcg.zip / JSON）", "无损导入完整原图立绘、空间图层、镭射镀膜与卡砖", "upload", () => { importInput.click(); sh.close(); })
+      );
+      body.append(box);
+    });
+  }
+  dock.append(el("span", "ind"), btn("收藏", "grid", "tab", () => tab(home)), btn(null, "plus", "draw", addCardSheet), btn("设置", "settings", "tab", () => tab(settings)));
+  dock.querySelector(".draw").setAttribute("aria-label", "添加新卡");
   document.body.append(dock);
   // 顶栏：往下捲了才变成玻璃
   const stuck = () => cur?.querySelector(".hd")?.classList.toggle("stuck", cur.scrollTop > 6);
