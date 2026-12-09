@@ -528,9 +528,9 @@
   const ensureThumb = (c) => (thumbing = thumbing.then(async () => {
     if (!CF.share?.thumb || !eco()) return;
     const spStamps = await Promise.all((c.spatial?.layers || []).map((l) => CF.art.stamp(CF.view.SP(c.id, l.id))));
-    const [a, b, g] = await Promise.all([CF.art.stamp(c.id), CF.art.stamp(CF.view.BG(c.id)), CF.art.stamp(CF.view.SIGN(c.id))]);
+    const [a, b, g, th] = await Promise.all([CF.art.stamp(c.id), CF.art.stamp(CF.view.BG(c.id)), CF.art.stamp(CF.view.SIGN(c.id)), CF.art.stamp(THUMB(c.id))]);
     const sig = hash(JSON.stringify(["auto2", c, CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0], a, b, g, spStamps]));
-    if (thumbs()[c.id]?.sig === sig) return;
+    if (th && thumbs()[c.id]?.sig === sig) return;
     const r = await CF.share.thumb(c).catch(() => null);
     if (!r || !CF.forge.get(c.id)) return;
     await CF.art.put(THUMB(c.id), r.blob);

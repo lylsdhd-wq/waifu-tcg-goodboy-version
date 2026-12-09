@@ -20,6 +20,11 @@ CF.util = (() => {
         return false;
       }
     },
+    del(k) {
+      try {
+        localStorage.removeItem(k);
+      } catch (e) {}
+    },
   };
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
