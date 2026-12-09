@@ -2722,6 +2722,17 @@
       paintSaved();
       f.append(el("h3", null, "存的原作资料"), list);
     }
+    const clearAll = btn("删除本存档内所有卡", "trash", "ghost danger", () => {
+      const n = CF.forge.all().length;
+      if (!n) return toast("当前存档里没有卡");
+      if (!confirm(`确定删除本存档里的全部 ${n} 张卡吗？所有立绘、背景和空间图层都会一并清除，无法恢复。`)) return;
+      if (!confirm(`再次确认：真的要永久清空全部 ${n} 张卡吗？`)) return;
+      CF.forge.removeAll();
+      if (draft.ref) (draft.ref = ""), saveDraft();
+      toast(`已清空全部 ${n} 张卡`);
+      show(setDataPage, { replace: true });
+    });
+    f.append(el("h3", null, "危险操作"), clearAll);
     w.append(f);
     return w;
   }

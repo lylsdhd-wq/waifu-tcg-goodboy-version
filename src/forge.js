@@ -31,6 +31,20 @@ CF.forge = (() => {
     CF.art.del(id + "#sign").catch(() => {}); // 烫金签名
     for (const l of old?.spatial?.layers || []) CF.art.del(id + "#sp:" + l.id).catch(() => {}); // 空间场景的独立图层
   }
+  function removeAll() {
+    const list = all();
+    save([]);
+    for (const old of list) {
+      CF.art?.del(old.id).catch(() => {});
+      CF.art?.del(old.id + "#bg").catch(() => {});
+      CF.art?.del(old.id + "#thumb").catch(() => {});
+      CF.art?.del(old.id + "#sign").catch(() => {});
+      for (const l of old?.spatial?.layers || []) CF.art?.del(old.id + "#sp:" + l.id).catch(() => {});
+    }
+    U.store.del("cf.thumbs");
+    U.store.del("cf.order");
+    return list.length;
+  }
 
   // 玩家的名字（设置里填的），每个任务都带上，卡里提到玩家就写这个名字
   const player = () => U.str(CF.gemini?.settings?.().user, 20);
@@ -785,5 +799,5 @@ CF.forge = (() => {
     return imported;
   }
 
-  return { all, get, put, remove, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  return { all, get, put, remove, removeAll, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();
