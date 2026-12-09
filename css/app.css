@@ -599,6 +599,10 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .obj-e.r { right: calc(var(--d) / -2); transform: rotateY(90deg); }
 .obj-e.t { top: calc(var(--d) / -2); transform: rotateX(90deg); }
 .obj-e.b { bottom: calc(var(--d) / -2); transform: rotateX(-90deg); }
+/* 白色评级盒的侧面（实体白压克力，不透明带柔和明暗） */
+.obj:has(.slab.white) .obj-e { background: linear-gradient(90deg, #f7f8fa, #e1e5ec 30%, #d4d9e2 50%, #e1e5ec 70%, #f7f8fa); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85); }
+.obj:has(.slab.white) .obj-e.t, .obj:has(.slab.white) .obj-e.b, .obj:has(.slab.white) .obj-e.obj-c { background: linear-gradient(180deg, #f7f8fa, #e1e5ec 30%, #d4d9e2 50%, #e1e5ec 70%, #f7f8fa); }
+.obj:has(.slab.white) .obj-e.obj-c { box-shadow: none; }
 
 /* ── PSAC 评级盒：照实测的 PSA 盒子，外框 80.3 × 135.8 mm、卡槽里的卡 63.5 × 88.9 mm（标准卡）；--mm 是 1 毫米。
    卡两边各空 8.4 mm、底下也空 8.4 mm；上面是标签（宽 70.3 mm、高 22 mm，离顶 4.5 mm），标签和卡之间是一道隔条。
