@@ -427,7 +427,10 @@ CF.view = (() => {
       // 先在后台解码好、量好再放进去：不然图一出现就在画面上解码，换页、翻卡时会顿一下
       await img.decode().catch(() => {});
       const f = await fitOf(card.id + "|" + u, u, img);
-      done.set(u, f);
+      if (!String(u).startsWith("data:")) {
+        if (done.size >= 80) done.delete(done.keys().next().value);
+        done.set(u, f);
+      }
       place2(card, layer, pop, mini, ph, u, f);
     });
   }
@@ -827,6 +830,7 @@ CF.view = (() => {
     r.append(rearEl);
     obj.append(f, r);
     // depth、radius 是占宽度的几成（评级盒厚 6.3 mm、圆角 3.5 mm，盒宽 80.3 mm），照实际宽度换成 px
+    let ro = null;
     if (depth) {
       for (const k of ["l", "r", "t", "b"]) obj.append(el("i", "obj-e " + k));
       // 四个圆角也有侧面（作者：卡砖的四个角是空的）：每个角用几片小侧面沿着圆弧排一圈
@@ -846,7 +850,8 @@ CF.view = (() => {
           Object.assign(c.style, { width: chord.toFixed(1) + "px", height: d.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - d / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
         });
       };
-      new ResizeObserver(size).observe(obj);
+      ro = new ResizeObserver(size);
+      ro.observe(obj);
     }
     hold.append(obj);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -885,9 +890,12 @@ CF.view = (() => {
       }
     };
     const cleanupGyro = () => {
-      if (!gyroActive) return;
-      gyroActive = false;
-      window.removeEventListener("deviceorientation", onOri);
+      if (gyroActive) {
+        gyroActive = false;
+        window.removeEventListener("deviceorientation", onOri);
+      }
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (ro) { ro.disconnect(); ro = null; }
     };
     const step = () => {
       if (hold.isConnected) seen = true;

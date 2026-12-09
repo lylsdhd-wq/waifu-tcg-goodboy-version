@@ -117,7 +117,9 @@ CF.art = (() => {
     });
   };
   const urls = new Map();
+  const inflight = new Map();
   const dropUrl = (id) => {
+    inflight.delete(id);
     const old = urls.get(id);
     urls.delete(id);
     if (old && typeof URL !== "undefined" && URL.revokeObjectURL) setTimeout(() => URL.revokeObjectURL(old), 1500);
@@ -174,10 +176,18 @@ CF.art = (() => {
     peek: (id) => urls.get(id), // 已经拿过的网址（同步），没拿过是 undefined
     async url(id) {
       if (urls.has(id)) return urls.get(id);
-      const b = await tx("readonly", (s) => s.get(id)).catch(() => null);
-      const u = b ? URL.createObjectURL(b) : null;
-      urls.set(id, u);
-      return u;
+      if (inflight.has(id)) return inflight.get(id);
+      const p = tx("readonly", (s) => s.get(id))
+        .catch(() => null)
+        .then((b) => {
+          inflight.delete(id);
+          if (urls.has(id)) return urls.get(id);
+          const u = b ? URL.createObjectURL(b) : null;
+          urls.set(id, u);
+          return u;
+        });
+      inflight.set(id, p);
+      return p;
     },
   };
 })();

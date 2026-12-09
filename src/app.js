@@ -535,6 +535,7 @@
     if (!r || !CF.forge.get(c.id)) return;
     await CF.art.put(THUMB(c.id), r.blob);
     store.set("cf.thumbs", { ...thumbs(), [c.id]: { sig, top: +r.top.toFixed(4) } });
+    CF.rev = (CF.rev || 0) + 1;
     return true;
   }).catch(() => false));
   // 未拆封卡包状态：刚导入的卡，或节能模式下尚未生成小图的卡，在收藏/卡册中呈现为银箔未拆封卡包，首次打开触发撕包仪式
@@ -787,13 +788,14 @@
         cell.dataset.id = c.id;
         cell.append(miniOf(c));
         slot.append(cell);
-        slot.onclick = () => show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: slot });
+        slot.onclick = () => { if (!swiped) show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: slot }); };
         grid.append(slot);
       }
-      requestAnimationFrame(() => {
+      const syncK = () => {
         const sw = grid.querySelector(".mini")?.clientWidth;
         if (sw) grid.style.setProperty("--k", (sw / MINI_W).toFixed(4));
-      });
+      };
+      requestAnimationFrame(syncK);
       nav.replaceChildren();
       const prev = btn("上一页", "left", "ghost sm", () => { if (pg > 0) { pg--; CF.sfx?.page(); paint(); } });
       prev.disabled = pg <= 0;
@@ -806,17 +808,22 @@
       dots.append(el("span", null, `${pg + 1} / ${total}`));
       nav.append(prev, dots, next);
     };
-    let sx = 0, sy = 0;
-    sheet.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; });
+    let sx = 0, sy = 0, swiped = false;
+    sheet.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; swiped = false; });
     sheet.addEventListener("pointerup", (e) => {
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        swiped = true;
         if (dx < 0 && pg < total - 1) { pg++; CF.sfx?.page(); paint(); }
         else if (dx > 0 && pg > 0) { pg--; CF.sfx?.page(); paint(); }
       }
     });
     sheet.append(rings, grid);
     wrap.append(sheet, nav);
+    new ResizeObserver(() => {
+      const sw = grid.querySelector(".mini")?.clientWidth;
+      if (sw) grid.style.setProperty("--k", (sw / MINI_W).toFixed(4));
+    }).observe(grid);
     paint();
     return wrap;
   }
@@ -1638,7 +1645,7 @@
     const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh || sealed ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
-    if (fresh && !sealed) setTimeout(() => (CF.sfx?.reveal(card.rarity), held.spin(-180)), 520);
+    if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(card.rarity), held.spin(-180)); }, 520);
     if (sealed) {
       const stage = el("div", "pack-stage");
       const foil = el("div", "pack-foil");
@@ -1665,8 +1672,10 @@
           flip.classList.remove("is-sealed");
         }, 320);
         setTimeout(() => {
-          CF.sfx?.reveal(card.rarity);
-          held.spin(-180);
+          if (w.isConnected) {
+            CF.sfx?.reveal(card.rarity);
+            held.spin(-180);
+          }
           ensureThumb(card);
         }, 1050);
         setTimeout(() => stage.remove(), 1250);

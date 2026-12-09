@@ -1092,7 +1092,8 @@ body.sheet-open { overflow: hidden; }
 .pack-stage { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; touch-action: none; -webkit-user-select: none; user-select: none;
   background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--bg2) 96%, #181522), var(--bg) 74%); }
 .pack-stage.done { pointer-events: none; opacity: 0; transition: opacity 0.85s var(--ease); }
-.pack-foil { position: relative; width: min(74vw, 294px); aspect-ratio: 600 / 924; display: flex; flex-direction: column; filter: drop-shadow(0 32px 52px rgba(0, 0, 0, 0.82)); }
+.pack-foil { position: relative; width: min(74vw, 294px); aspect-ratio: 600 / 924; display: flex; flex-direction: column; }
+.pack-foil::before { content: ""; position: absolute; inset: 4% 3% 2%; border-radius: 8px; pointer-events: none; box-shadow: 0 32px 52px -8px rgba(0, 0, 0, 0.82); transition: opacity 0.45s var(--ease); }
 /* 顶部热封压纹撕口条（预渲染实体箔材） */
 .pack-top { position: relative; height: 13.85%; cursor: grab; transform-origin: 86% 92%;
   background: url("../assets/pack-top.webp") center / 100% 100% no-repeat;
@@ -1109,6 +1110,7 @@ body.sheet-open { overflow: hidden; }
 .pack-emblem { position: relative; font: 800 20px/1.15 var(--display); letter-spacing: 0.24em; color: rgba(245, 240, 230, 0.94); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7); }
 .pack-series { position: relative; font: 600 12px/1.35 var(--sans); letter-spacing: 0.18em; color: rgba(235, 220, 185, 0.74); text-transform: uppercase; }
 /* 撕开瞬间：顶条从容掀起飞离，撕口细光随即消散，主包身缓缓下退并与卡片交叉淡出 */
+.pack-stage.ripping .pack-foil::before { opacity: 0; }
 .pack-stage.ripping .pack-top { transition: transform 0.72s var(--out), opacity 0.58s var(--ease); transform: translate3d(105%, -38%, 0) rotate(17deg); opacity: 0; }
 .pack-stage.ripping .pack-slit { opacity: 0; transition: opacity 0.22s var(--ease); }
 .pack-stage.ripping .pack-body { transform: translate3d(0, 22%, 0) scale(0.96); opacity: 0; transition-delay: 0.22s; }

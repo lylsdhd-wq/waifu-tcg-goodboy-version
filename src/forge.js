@@ -45,6 +45,7 @@ CF.forge = (() => {
     }
     U.store.del("cf.thumbs");
     U.store.del("cf.order");
+    U.store.del("cf.sealed");
     return list.length;
   }
 
