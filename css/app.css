@@ -210,8 +210,8 @@ body.bare .eco-top { display: none; }
 .sort-move { margin-top: 14px; }
 .menu-list .btn.mrow.on { color: var(--accent); font-weight: 700; }
 .mini.stack { isolation: isolate; margin-bottom: 26px; }
-.mini.stack .mini-in { z-index: 1; }
-.mini.stack::before, .mini.stack::after { content: ""; position: absolute; inset: 0; border-radius: 5.1% / 3.64%; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 10px 24px -14px var(--shadow); }
+.mini.stack .mini-in, .mini.stack .eco { z-index: 1; }
+.mini.stack::before, .mini.stack::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 5.1% / 3.64%; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 10px 24px -14px var(--shadow); }
 .mini.stack::before { transform: translate(7px, -7px) rotate(4deg); opacity: 0.55; }
 .mini.stack::after { transform: translate(3.5px, -3.5px) rotate(2deg); opacity: 0.85; }
 .stack-cap { position: absolute; z-index: 2; left: 2px; right: 2px; top: calc(100% + 8px); display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
