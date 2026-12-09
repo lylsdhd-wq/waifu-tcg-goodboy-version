@@ -84,18 +84,21 @@
 
   function gaps(card) {
     const miss = [];
+    const monster = card.source?.cast === "monster";
     if (!card.name) miss.push("名字");
     if (!card.bio) miss.push("来历");
     if (!card.persona) miss.push("人设说明");
     if (!(card.stats || []).length) miss.push("属性");
     if (!(card.skills || []).length) miss.push("技能");
-    if (!(card.speech?.lines || []).length) miss.push("台词样本");
+    if (!monster && !(card.speech?.lines || []).length) miss.push("台词样本");
     const has = (c) => groups(card).some((g) => g.c === c && lines(g).length);
     if (!has("外貌")) miss.push("外貌");
     if (!has("性格")) miss.push("性格");
-    const f = card.figure || {};
-    const lack = [["h", "身高"], ["kg", "体重"]].filter(([k]) => f[k] == null || f[k] === "").map(([, n]) => n);
-    if (lack.length) miss.push("体格：" + lack.join("、"));
+    if (!monster) {
+      const f = card.figure || {};
+      const lack = [["h", "身高"], ["kg", "体重"]].filter(([k]) => f[k] == null || f[k] === "").map(([, n]) => n);
+      if (lack.length) miss.push("体格：" + lack.join("、"));
+    }
     for (const p of missingParts(card)) miss.push("部位：" + p);
     return { missing: miss };
   }
@@ -120,13 +123,14 @@
     容貌: "容貌|长相|相貌|长得|好看|美|貌", 头发: "头发|发|髻|辫|刘海", 发型: "头发|发|髻|辫|刘海", 刘海: "刘海|发",
     眼睛: "眼|瞳|视", 鼻子: "鼻", 眉毛: "眉", 睫毛: "睫毛",
     脸: "脸|面|鼻|颊|下巴|五官|嘴|唇|眉|眼", 脸颊: "脸|颊", 五官: "五官|脸|鼻|嘴|唇|眉|眼",
-    皮肤: "皮肤|肤", 肤色: "肤", 嘴: "嘴|唇", 嘴唇: "唇|嘴", 牙齿: "牙", 耳朵: "耳",
-    脖子: "脖子|颈", 肩膀: "肩", 后背: "背", 背: "背", 手臂: "手臂|胳膊|臂",
-    手: "手|指|掌|腕", 手指: "指", 指甲: "指甲|甲",
+    皮肤: "皮肤|肤", 肤色: "肤", 嘴: "嘴|唇", 嘴唇: "唇|嘴", 牙齿: "牙|獠", 獠牙: "牙|獠", 耳朵: "耳",
+    脖子: "脖子|颈", 肩膀: "肩", 胸膛: "胸", 后背: "背", 背: "背", 手臂: "手臂|胳膊|臂",
+    手: "手|指|掌|腕", 手指: "指", 指甲: "指甲|甲", 爪子: "爪",
     腰: "腰", 腿: "腿|膝", 脚: "脚|足|趾|踝",
-    身高: "身高|个子|高", 身姿: "身姿|体态|站姿|仪态|体型|身形", 体型: "体型|身形|个子|胖|瘦|骨架", 体重: "体重|重|胖|瘦",
-    气味: "味|香|气", 声音: "声|嗓",
+    身高: "身高|个子|高", 身姿: "身姿|体态|站姿|仪态|体型|身形", 体型: "体型|身形|个子|胖|瘦|骨架|体长|庞大", 体重: "体重|重|胖|瘦",
+    气味: "味|香|气", 声音: "声|嗓|鸣|吼|嚎",
     疤痕: "疤", 痣: "痣", 纹身: "纹", 兽耳: "耳", 尾巴: "尾", 角: "角", 翅膀: "翅|翼", 鳞片: "鳞",
+    触手: "触手|触须", 甲壳: "甲|壳", 皮毛: "毛|皮", 羽毛: "羽|毛", 躯干: "躯|体|身", 头部: "头|颅",
   };
   const PARTS = new Set(Object.keys(ALIAS));
   const OTHER = new Set(["穿着", "衣着", "打扮", "服饰", "饰品", "外貌"]);

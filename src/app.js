@@ -772,6 +772,20 @@
         sf.append(el("span", null, "世界观和用词"), sx);
         body.append(field("名字", nb), field("心愿", ws), btn("导入文本", "upload", "ghost wide", () => tf.click()), tf, sf);
       }
+      if (store.get("cf.anyKind")) {
+        const cs = el("div", "seg seg3");
+        const curCast = () => (draft.cast === "male" || draft.cast === "monster" ? draft.cast : "");
+        const paintCast = () => cs.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.v === curCast(); b.classList.toggle("on", on); if (on) cs.style.setProperty("--i", i); });
+        for (const [v, label] of [["", "女性"], ["male", "男性"], ["monster", "人外 / 怪兽"]]) {
+          const b = btn(label, null, "", () => ((draft.cast = v), saveDraft(), paintCast()));
+          b.dataset.v = v;
+          cs.append(b);
+        }
+        paintCast();
+        const cfld = el("div", "fld");
+        cfld.append(el("span", null, "角色类型"), cs);
+        body.append(cfld);
+      }
       body.append(field("参考卡", refRow()));
       const rs = el("select");
       for (const r of ["", ...CF.util.RARITY]) rs.append(Object.assign(el("option", null, r || "由它定"), { value: r, selected: r === draft.rarity }));
@@ -1189,6 +1203,7 @@
     if (input.mode === "original" && !String(input.wish || "").trim() && !input.lock?.name) return toast("先写名字或心愿");
     if (draft.rarity) input.lock = { ...(input.lock || {}), rarity: draft.rarity };
     input.opts = CF.util.opts(draft.opts);
+    if (store.get("cf.anyKind") && (draft.cast === "male" || draft.cast === "monster")) input.cast = draft.cast;
     const ref = draft.ref && CF.forge.get(draft.ref);
     if (ref) input.ref = ref;
     const finish = (card, kept = false) => {
@@ -2442,6 +2457,19 @@
     }
     paintRefs();
     f.append(el("h3", null, "档案显示资料来源"), refs);
+    const anySeg = el("div", "seg");
+    const paintAny = () => anySeg.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === !!store.get("cf.anyKind"); b.classList.toggle("on", on); if (on) anySeg.style.setProperty("--i", i); });
+    for (const [v, label] of [["0", "关"], ["1", "开"]]) {
+      const b = btn(label, null, "", () => {
+        store.set("cf.anyKind", v === "1");
+        if (v === "0" && draft.cast) (draft.cast = ""), saveDraft();
+        paintAny();
+      });
+      b.dataset.v = v;
+      anySeg.append(b);
+    }
+    paintAny();
+    f.append(el("h3", null, "允许生成男性 / 人外角色"), anySeg);
     const backRow = el("div", "back-row");
     const backPv = el("div", "back-pv");
     const paintBack = () => backPv.replaceChildren(CF.view.reverse({ mini: true }));

@@ -313,7 +313,7 @@ CF.forge = (() => {
       for (const need of batches) {
         onStep?.(`补齐少了的部分${round > 1 ? `（第 ${round} 轮）` : ""}：${need.slice(0, 3).join("、")}${need.length > 3 ? ` 等 ${need.length} 样` : ""}`);
         try {
-          const add = await CF.gemini.run("fill", { user: player(), self: selfOf(c), focus: focusOf(c), theme: themeOf(c), pre: c.pre || "", terms: terms(c), card: bare(c), need: { missing: need }, opts: optsOf(c) }, { onText, signal, onThought, onRetry });
+          const add = await CF.gemini.run("fill", { user: player(), self: selfOf(c), focus: focusOf(c), theme: themeOf(c), pre: c.pre || "", cast: c.source?.cast || "", terms: terms(c), card: bare(c), need: { missing: need }, opts: optsOf(c) }, { onText, signal, onThought, onRetry });
           c = addFill(c, add);
           onCard?.(c);
         } catch (e) {
@@ -459,6 +459,7 @@ CF.forge = (() => {
     if (self) source.self = self;
     if (focus) source.focus = focus;
     if (theme) source.theme = theme;
+    if (input.cast === "male" || input.cast === "monster") source.cast = input.cast;
     if (input.mode === "canon" && input.notes) source.notes = { work: U.str(input.work, 60), name: U.str(input.name, 60), ...(focus ? { focus } : {}), t: Date.now(), data: input.notes };
     if (nt.length) source.terms = nt.map((t) => ({ n: U.str(t.n, 30), d: U.str(t.d, 200), ...(t.sure === false ? { sure: false } : {}) }));
     let card = normalize({ ...raw, ...(input.lock || {}) }, { source, pre, ...(from ? { from } : {}) });

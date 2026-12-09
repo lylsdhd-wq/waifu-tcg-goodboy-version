@@ -213,8 +213,8 @@ ${STYLE}`,
       feats: { type: "ARRAY", description: "特征：她独特、在原作里重要的东西；普通人可以没有", items: FEAT },
       figure: {
         type: "OBJECT",
-        description: "体格数据（身高、体重）；原作有就照原作，原作没有的照设定推一个数字，并把推的那几项的键名写进 guess",
-        properties: { h: { type: "INTEGER", minimum: 10, maximum: 999, description: "身高 cm" }, kg: { type: "INTEGER", minimum: 1, maximum: 999, description: "体重 kg" }, guess: { type: "ARRAY", description: "推出来的项目的键名（h、kg）", items: { type: "STRING" } }, fan: { type: "ARRAY", description: "照粉丝推测填的项目的键名（不是官方数据）", items: { type: "STRING" } } },
+        description: "体格数据（身高、体重）；原作有就照原作，原作没有的照设定推一个数字，并把推的那几项的键名写进 guess；若 cast 为 monster 且为无形体或无法测量则可留空",
+        properties: { h: { type: "INTEGER", minimum: 1, maximum: 999999, description: "身高/体长 cm" }, kg: { type: "INTEGER", minimum: 1, maximum: 9999999, description: "体重 kg" }, guess: { type: "ARRAY", description: "推出来的项目的键名（h、kg）", items: { type: "STRING" } }, fan: { type: "ARRAY", description: "照粉丝推测填的项目的键名（不是官方数据）", items: { type: "STRING" } } },
       },
       profile: { type: "ARRAY", description: "档案：分类、组名、一句一项", items: GROUP },
       speech: {
@@ -297,16 +297,21 @@ ${NAMING}
 - 原作里的其他重要人物（self 不是空的时，指主角以外的人）照原作写进来历和关系。
 - 说话方式和台词照原作（self 不是空的时，对主角说的台词照收）。
 
-${OPTIONS}`;
+${OPTIONS}
+
+【角色类型（cast）】
+- 输入的 cast 为空时，按默认角色设定写。
+- cast 为 "male"：本角色为男性角色，全文统一使用「他」称呼，外貌、体格与声音语气照男性特征自然描写。
+- cast 为 "monster"：本角色为非人类、人外或怪兽/异形生物，人称按设定使用「它」「他」或「她」；外貌与体格照生物或异形特征描写；体型巨大时身高体重如实填写，无形体或无法测量时 figure 可留空；若不会说人话，说话方式可写鸣叫、心灵感应或留空。`;
 
   const card = {
     system: `${ABOUT}
 
 你在设计一张角色卡。卡要能放进一个跨作品的卡牌游戏，不同作品的角色用同一种格式。玩家给的是下面两种之一：
 - mode 为 canon：作品里的角色。notes 是已经和玩家核对过的原作资料，照它写，致力于还原原作：外貌、性格、能力、经历、说话方式、台词都以 notes 为准；notes 没提到的才由你补，补的内容不能和原作矛盾。sure 为 false 的条目谨慎使用。notes.terms 是原作的专有名词，卡里说到这些东西时原样用这些名词。notes 里 fan 为 true 的条目是粉丝推测、不是官方数据：照它写的句子、技能、特征填 fan: true（canon 填 false）；照它填的身高体重数字，把键名写进 figure.fan（不写进 guess）。
-- mode 为 original：玩家的原创心愿。照 wish 设计一个完整的人，没写到的由你补，补得和 wish 一致。
+- mode 为 original：玩家的原创心愿。照 wish 设计一个完整角色，没写到的由你补，补得和 wish 一致。
 lock 里是玩家已经定好的字段，照抄不改。options 是玩家抽卡时选的，照【玩家的选项】做。theme 是玩家要的同人设定，照【同人设定】做。pre 是玩家起的头衔，照【头衔】做。world 是为这张原创卡联网搜索到的资料：世界观、地方、组织、职业照它写，world.terms 里的名词原样用；和 wish 冲突时照 wish。
-ref 是玩家挑的参考卡，新卡和它是同一个系列，必须模仿它：主题、世界观、用词、写法、篇幅、档案分组的方式、稀有度和属性的给法都照 ref。ref 是另一个人，她的名字、外貌、经历、台词不抄进新卡；新卡的人物照 notes 或 wish。
+ref 是玩家挑的参考卡，新卡和它是同一个系列，必须模仿它：主题、世界观、用词、写法、篇幅、档案分组的方式、稀有度和属性的给法都照 ref。ref 是另一个角色，它的名字、外貌、经历、台词不抄进新卡；新卡的角色照 notes 或 wish。
 
 ${CARD_RULES}
 
@@ -314,7 +319,7 @@ ${THEME}
 ${PRE}
 
 ${STYLE}`,
-    user: (x) => JSON.stringify({ user: x.user || "", self: x.self || "", mode: x.mode, work: x.work || "", name: x.name || "", focus: x.focus || "", theme: x.theme || "", pre: x.pre || "", wish: x.wish || "", ...(x.world ? { world: x.world } : {}), ...(x.ref ? { ref: x.ref } : {}), notes: x.notes || null, lock: x.lock || {}, options: optsText(x.opts, x.user) }),
+    user: (x) => JSON.stringify({ user: x.user || "", self: x.self || "", mode: x.mode, ...(x.cast ? { cast: x.cast } : {}), work: x.work || "", name: x.name || "", focus: x.focus || "", theme: x.theme || "", pre: x.pre || "", wish: x.wish || "", ...(x.world ? { world: x.world } : {}), ...(x.ref ? { ref: x.ref } : {}), notes: x.notes || null, lock: x.lock || {}, options: optsText(x.opts, x.user) }),
     schema: CARD,
   };
 
@@ -325,9 +330,9 @@ ${STYLE}`,
 这是一张已经写好的角色卡（card），本地检查发现少了一些内容（need）。只补 need 里列的内容，和 card 已有的内容保持一致，不改、不重复已有的。
 - need.missing 里的项目：照项目补。档案的分类写进 profile（只写新的组），台词写进 lines，其他文字写进对应字段。没有要补的字段就留空。
 - 「部位：X」：在外貌里开一组写 X（组名照 X 写）。
-- 「体格：……」：figure 里列出的身高或体重填上数字。原作没写的照她的设定推，推出来的键名写进 figure.guess。
-- options 是玩家抽卡时选的，照【玩家的选项】。theme 是这张卡的同人设定，补的内容照【同人设定】放进这个设定里。pre 是这张卡的头衔，补的内容照【头衔】。
-- 提到玩家的地方写 user 的名字（空的就写「玩家」，self 不是空的时写 self）。玩家不是原作里的任何人；self 不是空的时，玩家就是原作里玩家扮演的主角（self 是对主角的称呼），她和主角的关系、感情、台词都是对玩家的。
+- 「体格：……」：figure 里列出的身高或体重填上数字。原作没写的照设定推，推出来的键名写进 figure.guess。
+- options 是玩家抽卡时选的，照【玩家的选项】。theme 是这张卡的同人设定，补的内容照【同人设定】放进这个设定里。pre 是这张卡的头衔，补的内容照【头衔】。cast 为 "male" 时用「他」照男性特征补，cast 为 "monster" 时照人外/怪兽特征补。
+- 提到玩家的地方写 user 的名字（空的就写「玩家」，self 不是空的时写 self）。玩家不是原作里的任何人；self 不是空的时，玩家就是原作里玩家扮演的主角（self 是对主角的称呼），与主角的关系、感情、台词都是对玩家的。
 - 原作角色补的时候照原作；terms 是原作的专有名词，原样照用。补上的每一句、每个技能都填 canon（原作有写 true，推出来的 false）。
 ${NAMING}
 
@@ -337,7 +342,7 @@ ${PRE}
 ${OPTIONS}
 
 ${STYLE}`,
-    user: (x) => JSON.stringify({ user: x.user || "", self: x.self || "", focus: x.focus || "", theme: x.theme || "", pre: x.pre || "", card: x.card, need: x.need, terms: x.terms || [], options: optsText(x.opts, x.user) }),
+    user: (x) => JSON.stringify({ user: x.user || "", self: x.self || "", ...(x.cast ? { cast: x.cast } : {}), focus: x.focus || "", theme: x.theme || "", pre: x.pre || "", card: x.card, need: x.need, terms: x.terms || [], options: optsText(x.opts, x.user) }),
     schema: {
       type: "OBJECT",
       properties: {
