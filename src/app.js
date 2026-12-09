@@ -303,7 +303,7 @@
     else {
       page = el("div", "page" + (v === home ? " solo" : ""));
       page.append(v());
-      if (page.querySelector(".flip, .grid")) page.classList.add("solo"); // 卡页、系列页也透出背景的光
+      if (page.querySelector(".flip, .grid, .binder")) page.classList.add("solo"); // 卡页、系列页、卡册也透出背景的光
     }
     page.classList.remove("leaving", "coming", "under");
     page.style.zIndex = "";
@@ -415,9 +415,10 @@
       const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
       if (isZip) {
         const list = await CF.forge.importZip(u8);
+        sealCards(list.map((c) => c.id));
         CF.rev = (CF.rev || 0) + 1;
-        toast(`无损导入了 ${list.length} 张（含原图与图层）`);
-        if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id)), 260);
+        toast(`无损导入了 ${list.length} 张（点击可撕开卡包）`);
+        if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id, { sealed: true })), 260);
         else if (stack.length === 1 && stack[0] === home) show(home, { replace: true });
       } else {
         const n = CF.forge.importJSON(JSON.parse(new TextDecoder().decode(u8)));
@@ -536,7 +537,30 @@
     store.set("cf.thumbs", { ...thumbs(), [c.id]: { sig, top: +r.top.toFixed(4) } });
     return true;
   }).catch(() => false));
+  // 未拆封卡包状态：刚导入的卡，或节能模式下尚未生成小图的卡，在收藏/卡册中呈现为银箔未拆封卡包，首次打开触发撕包仪式
+  const sealedIds = () => new Set(store.get("cf.sealed") || []);
+  const sealCards = (ids) => {
+    const s = sealedIds();
+    ids.forEach((id) => s.add(id));
+    store.set("cf.sealed", [...s]);
+  };
+  const unsealCard = (id) => {
+    const s = sealedIds();
+    if (!s.delete(id)) return;
+    store.set("cf.sealed", [...s]);
+    CF.rev = (CF.rev || 0) + 1;
+  };
+  const isSealed = (c) => sealedIds().has(c.id) || (eco() && !thumbs()[c.id]);
+  const packTile = (c) => {
+    const p = el("div", "pack-tile");
+    const ser = CF.forge.seriesOf(c);
+    p.append(el("i", "pk-shine"), el("span", "pk-brand", "WAIFU TCG"));
+    if (ser) p.append(el("span", "pk-ser", ser));
+    p.append(el("span", "pk-tag", "未拆封"));
+    return p;
+  };
   const miniOf = (c) => {
+    if (isSealed(c)) return packTile(c);
     if (eco()) {
       const t = ecoTile(c), th = thumbs()[c.id];
       if (th) {
@@ -687,7 +711,7 @@
         cell.addEventListener("click", () => !arranging && show(() => seriesPage(x.stack.name)));
       } else {
         cell.dataset.id = c.id;
-        cell.addEventListener("click", () => !arranging && show(() => cardPage(c.id), { from: cell }));
+        cell.addEventListener("click", () => !arranging && show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: cell }));
       }
       grid.append(cell);
     });
@@ -699,41 +723,245 @@
     if (arranging) arrangeGrid(grid);
     return grid;
   }
+  // ── 轻量搜索、筛选与九宫格活页卡册（Binder View） ──
+  const flt = { open: false, q: "", tag: "" };
+  const binderPages = {};
+  const isBinder = () => !arranging && store.get("cf.viewMode") === "binder";
+  const applyFilter = (cards) => {
+    const q = flt.q.trim().toLowerCase();
+    return cards.filter((c) => {
+      if (flt.tag === "high" && CF.view.tierOf(c.rarity) < 6) return false;
+      if (flt.tag === "slab" && !c.slab) return false;
+      if (flt.tag === "spatial" && !c.spatial?.on) return false;
+      if (flt.tag === "sealed" && !isSealed(c)) return false;
+      if (!q) return true;
+      const hay = [CF.view.fullName(c), c.title, c.job, CF.forge.seriesOf(c), c.source?.work, c.slab?.label, c.slab?.series, c.rarity].filter(Boolean).join(" ").toLowerCase();
+      return hay.includes(q);
+    });
+  };
+  function makeFilterBar(allCards, onChange) {
+    const bar = el("div", "flt-bar");
+    const sbox = el("div", "flt-search");
+    const inp = Object.assign(el("input"), { type: "search", value: flt.q, placeholder: "搜卡名、系列、原作或稀有度…" });
+    const clr = btn(null, "x", "flt-clr", () => { flt.q = ""; inp.value = ""; clr.hidden = true; onChange(); });
+    clr.hidden = !flt.q;
+    inp.oninput = () => { flt.q = inp.value; clr.hidden = !flt.q; onChange(); };
+    sbox.append(icon("search"), inp, clr);
+    const pills = el("div", "flt-pills");
+    const sealedN = allCards.filter(isSealed).length;
+    const defs = [
+      ["", "全部"],
+      ["high", "SEC · SP"],
+      ["slab", "已评级"],
+      ["spatial", "空间场景"],
+      ...(sealedN ? [["sealed", `未拆封 ${sealedN}`]] : []),
+    ];
+    for (const [k, label] of defs) {
+      const p = el("button", "flt-pill" + (flt.tag === k ? " on" : "") + (k === "sealed" ? " has-new" : ""), label);
+      p.type = "button";
+      p.onclick = () => { flt.tag = flt.tag === k && k ? "" : k; onChange(); };
+      pills.append(p);
+    }
+    bar.append(sbox, pills);
+    return bar;
+  }
+  function binderView(cards, { key = "home" } = {}) {
+    const PER = 9;
+    const total = Math.max(1, Math.ceil(cards.length / PER));
+    let pg = Math.max(0, Math.min(total - 1, binderPages[key] || 0));
+    binderPages[key] = pg;
+    const wrap = el("div", "binder");
+    const sheet = el("div", "binder-page");
+    const rings = el("div", "binder-rings");
+    rings.append(el("i"), el("i"), el("i"));
+    const grid = el("div", "binder-grid");
+    const nav = el("div", "binder-nav");
+    const paint = () => {
+      binderPages[key] = pg;
+      grid.replaceChildren();
+      const slice = cards.slice(pg * PER, (pg + 1) * PER);
+      for (let i = 0; i < PER; i++) {
+        const c = slice[i];
+        if (!c) { grid.append(el("div", "binder-slot vacant")); continue; }
+        const slot = el("div", "binder-slot filled tap");
+        const cell = el("div", "mini");
+        cell.dataset.id = c.id;
+        cell.append(miniOf(c));
+        slot.append(cell);
+        slot.onclick = () => show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: slot });
+        grid.append(slot);
+      }
+      requestAnimationFrame(() => {
+        const sw = grid.querySelector(".mini")?.clientWidth;
+        if (sw) grid.style.setProperty("--k", (sw / MINI_W).toFixed(4));
+      });
+      nav.replaceChildren();
+      const prev = btn("上一页", "left", "ghost sm", () => { if (pg > 0) { pg--; CF.sfx?.page(); paint(); } });
+      prev.disabled = pg <= 0;
+      const next = btn("下一页", "right", "ghost sm", () => { if (pg < total - 1) { pg++; CF.sfx?.page(); paint(); } });
+      next.disabled = pg >= total - 1;
+      const dots = el("div", "binder-dots");
+      if (total <= 7) {
+        for (let i = 0; i < total; i++) dots.append(el("i", "binder-dot" + (i === pg ? " on" : "")));
+      }
+      dots.append(el("span", null, `${pg + 1} / ${total}`));
+      nav.append(prev, dots, next);
+    };
+    let sx = 0, sy = 0;
+    sheet.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; });
+    sheet.addEventListener("pointerup", (e) => {
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        if (dx < 0 && pg < total - 1) { pg++; CF.sfx?.page(); paint(); }
+        else if (dx > 0 && pg > 0) { pg--; CF.sfx?.page(); paint(); }
+      }
+    });
+    sheet.append(rings, grid);
+    wrap.append(sheet, nav);
+    paint();
+    return wrap;
+  }
+  async function exportSeriesPack(name, cards, bEl) {
+    if (!cards.length) return toast("这个系列没有卡");
+    if (bEl) bEl.disabled = true;
+    try {
+      const blob = await CF.forge.exportZip(cards.map((c) => c.id));
+      const safe = (name || "series").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40);
+      const fname = `${safe}.wtcg-set.zip`;
+      const fObj = new File([blob], fname, { type: "application/zip" });
+      if (navigator.canShare?.({ files: [fObj] })) {
+        await navigator.share({ files: [fObj], title: `${name} 系列卡包（${cards.length} 张）` });
+      } else {
+        const u = URL.createObjectURL(blob);
+        const a = Object.assign(el("a"), { href: u, download: fname });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 2000);
+        toast(`已打包导出 ${cards.length} 张（${kb(blob.size)}）`);
+      }
+    } catch (e) {
+      if (e?.name !== "AbortError") toast("打包失败：" + (e?.message || e));
+    } finally {
+      if (bEl) bEl.disabled = false;
+    }
+  }
   function home() {
     const w = el("div");
     const cards = CF.forge.all();
     const hd = el("div", "big-hd");
     const tt = el("div");
     tt.append(el("span", "brand", "WAIFU TCG"), el("h1", null, "收藏"));
-    hd.append(tt, el("small", null, cards.length ? String(cards.length) : ""), sortBtn());
-    w.append(hd);
-    // 同一个系列（评级盒上的系列，或作品名）有两张以上就收成一叠，排在这个系列最前面那张的位置（作者要的）
-    const by = new Map();
-    for (const c of cards) {
-      const k = CF.forge.seriesOf(c);
-      if (k) by.set(k, [...(by.get(k) || []), c]);
-    }
-    const items = [], seen = new Set();
-    for (const c of cards) {
-      const k = CF.forge.seriesOf(c), g = k && by.get(k);
-      if (g && g.length > 1) {
-        if (seen.has(k)) continue;
-        seen.add(k);
-        items.push({ card: g[0], stack: { name: k, cards: g } });
-      } else items.push({ card: c });
-    }
-    const grid = miniGrid(sortItems(items));
-    if (!cards.length) grid.append(el("p", "empty", "还没有卡"));
+    const body = el("div");
+    const fltWrap = el("div");
+    const fltActive = () => !!(flt.q.trim() || flt.tag);
+    const fBtn = btn(null, "search", "icon" + (flt.open || fltActive() ? " on" : ""), () => {
+      flt.open = !flt.open;
+      if (!flt.open && !fltActive()) fltWrap.replaceChildren();
+      else paintList();
+      fBtn.classList.toggle("on", flt.open || fltActive());
+    });
+    fBtn.setAttribute("aria-label", "搜索与筛选");
+    const vBtn = btn(null, isBinder() ? "grid" : "book", "icon", () => {
+      const next = isBinder() ? "grid" : "binder";
+      store.set("cf.viewMode", next);
+      CF.sfx?.page();
+      vBtn.replaceChildren(icon(next === "binder" ? "grid" : "book"));
+      paintList();
+    });
+    vBtn.setAttribute("aria-label", "切换网格与九宫格卡册");
+    const acts = el("div", "hd-acts");
+    acts.append(fBtn, vBtn, sortBtn());
+    hd.append(tt, el("small", null, cards.length ? String(cards.length) : ""), acts);
+    w.append(hd, fltWrap, body);
+    const paintList = () => {
+      fBtn.classList.toggle("on", flt.open || fltActive());
+      if (flt.open || fltActive()) {
+        if (!fltWrap.firstChild) fltWrap.append(makeFilterBar(cards, paintList));
+        else {
+          fltWrap.querySelectorAll(".flt-pill").forEach((p, idx) => {
+            const keys = ["", "high", "slab", "spatial", ...(cards.some(isSealed) ? ["sealed"] : [])];
+            p.classList.toggle("on", flt.tag === keys[idx]);
+          });
+        }
+      } else fltWrap.replaceChildren();
+      body.replaceChildren();
+      const filtered = applyFilter(cards);
+      if (!cards.length) { body.append(el("p", "empty", "还没有卡")); return; }
+      if (!filtered.length) { body.append(el("p", "empty", "没有符合筛选条件的卡")); return; }
+      if (isBinder()) {
+        const ordered = sortItems(filtered.map((card) => ({ card }))).map((x) => x.card);
+        body.append(binderView(ordered, { key: "home" }));
+        return;
+      }
+      if (fltActive()) {
+        body.append(miniGrid(sortItems(filtered.map((card) => ({ card })))));
+        return;
+      }
+      // 同一个系列（评级盒上的系列，或作品名）有两张以上就收成一叠，排在这个系列最前面那张的位置
+      const by = new Map();
+      for (const c of filtered) {
+        const k = CF.forge.seriesOf(c);
+        if (k) by.set(k, [...(by.get(k) || []), c]);
+      }
+      const items = [], seen = new Set();
+      for (const c of filtered) {
+        const k = CF.forge.seriesOf(c), g = k && by.get(k);
+        if (g && g.length > 1) {
+          if (seen.has(k)) continue;
+          seen.add(k);
+          items.push({ card: g[0], stack: { name: k, cards: g } });
+        } else items.push({ card: c });
+      }
+      body.append(miniGrid(sortItems(items)));
+    };
+    paintList();
     // 闲着的时候先把收藏里（叠起来看不到的那些）的立绘解好，点开系列就不用在滑动中途解图
     if (!eco()) (window.requestIdleCallback || setTimeout)(() => CF.view.warm(cards), { timeout: 1500 });
-    w.append(grid);
     return w;
   }
   // 一个系列的卡
   function seriesPage(name) {
     const w = el("div");
     const cards = CF.forge.all().filter((c) => CF.forge.seriesOf(c) === name);
-    w.append(header(name, { right: [el("small", "hd-n", String(cards.length)), sortBtn()] }), miniGrid(sortItems(cards.map((card) => ({ card })))));
+    const body = el("div");
+    const fltWrap = el("div");
+    const fltActive = () => !!(flt.q.trim() || flt.tag);
+    const expBtn = btn(null, "download", "icon", () => exportSeriesPack(name, cards, expBtn));
+    expBtn.setAttribute("aria-label", "打包导出本系列");
+    const fBtn = btn(null, "search", "icon" + (flt.open || fltActive() ? " on" : ""), () => {
+      flt.open = !flt.open;
+      if (!flt.open && !fltActive()) fltWrap.replaceChildren();
+      else paintList();
+      fBtn.classList.toggle("on", flt.open || fltActive());
+    });
+    fBtn.setAttribute("aria-label", "搜索与筛选");
+    const vBtn = btn(null, isBinder() ? "grid" : "book", "icon", () => {
+      const next = isBinder() ? "grid" : "binder";
+      store.set("cf.viewMode", next);
+      CF.sfx?.page();
+      vBtn.replaceChildren(icon(next === "binder" ? "grid" : "book"));
+      paintList();
+    });
+    vBtn.setAttribute("aria-label", "切换网格与九宫格卡册");
+    w.append(header(name, { right: [el("small", "hd-n", String(cards.length)), expBtn, fBtn, vBtn, sortBtn()] }), fltWrap, body);
+    const paintList = () => {
+      fBtn.classList.toggle("on", flt.open || fltActive());
+      if (flt.open || fltActive()) {
+        if (!fltWrap.firstChild) fltWrap.append(makeFilterBar(cards, paintList));
+        else {
+          fltWrap.querySelectorAll(".flt-pill").forEach((p, idx) => {
+            const keys = ["", "high", "slab", "spatial", ...(cards.some(isSealed) ? ["sealed"] : [])];
+            p.classList.toggle("on", flt.tag === keys[idx]);
+          });
+        }
+      } else fltWrap.replaceChildren();
+      body.replaceChildren();
+      const filtered = applyFilter(cards);
+      if (!filtered.length) { body.append(el("p", "empty", "没有符合筛选条件的卡")); return; }
+      const ordered = sortItems(filtered.map((card) => ({ card })));
+      if (isBinder()) body.append(binderView(ordered.map((x) => x.card), { key: "s:" + name }));
+      else body.append(miniGrid(ordered));
+    };
+    paintList();
     return w;
   }
 
@@ -1382,14 +1610,10 @@
     });
   }
 
-  function cardPage(id, { fresh = false } = {}) {
+  function cardPage(id, { fresh = false, sealed = false } = {}) {
     const card = CF.forge.get(id);
     const w = el("div");
     if (!card) return (w.append(header("找不到这张卡")), w);
-    // 右上角一颗「⋯」：档案、编辑、改写、立绘、评级、导出、删除都收在里面（作者：下面那排按钮收起来）
-    // 卡页右上一颗小眼睛：显示 / 隐藏卡面上排的稀有度和作品名（作者要的：观赏时不挡画，不放在「⋯」里）；记在 cf.bare，下次打开照旧
-    // 两颗开关管整个网页（卡页、收藏和系列的小图、评级盒、分享图都照它），类名挂在 body 上（CF.view.faceFlags）；
-    //   小眼睛 cf.bare 默认不显示（作者：小图也默认不显示稀有度、技能、作品）
     const bare = () => CF.view.bareOn();
     const eye = btn(null, bare() ? "eyeOff" : "eye", "icon", () => {
       store.set("cf.bare", !bare());
@@ -1397,7 +1621,6 @@
       eye.replaceChildren(icon(bare() ? "eyeOff" : "eye"));
     });
     eye.setAttribute("aria-label", "显示或隐藏稀有度和作品名");
-    // 再一颗小闪电：显示 / 隐藏卡面上的技能，默认不显示（作者要的；和小眼睛分开、各管各的），记在 cf.skills
     const skillsOn = () => CF.view.skillsOn();
     const bolt = btn(null, skillsOn() ? "bolt" : "boltOff", "icon", () => {
       store.set("cf.skills", !skillsOn());
@@ -1406,19 +1629,73 @@
     });
     bolt.setAttribute("aria-label", "显示或隐藏技能");
     w.append(header(CF.view.fullName(card), { right: [bolt, eye, btn(null, "more", "icon", () => menu())] }));
-    w.classList.add("cardview"); // 卡页不上下捲：卡照画面的高度缩放，整页放得下
-    // 卡（装进评级盒的就是整个盒子）拿在手上：手指拖着转，拖过一半就翻到卡背，点一下也翻面；抽到时先是卡背再转过来
+    w.classList.add("cardview");
     const flip = el("div", "flip" + (fresh ? " fresh" : ""));
     const inner = el("div", "flip-in");
     const frontEl = card.slab ? CF.view.slab(card) : CF.view.front(card);
     let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
-    // 评级盒的厚度照实测 6.3 mm、圆角 3.5 mm（盒宽 80.3 mm）；卡本身薄到看不出来
     const spOn = !!card.spatial?.on;
     const spMode = store.get("cf.spMode") === "gyro" ? "gyro" : "drag";
-    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh ? 180 : 0, spatial: spOn, spatialMode: spMode });
+    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh || sealed ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
-    if (fresh) setTimeout(() => held.spin(-180), 520);
+    if (fresh && !sealed) setTimeout(() => (CF.sfx?.reveal(card.rarity), held.spin(-180)), 520);
+    if (sealed) {
+      const stage = el("div", "pack-stage");
+      const rk = String(card.rarity || "sr").toLowerCase();
+      stage.style.setProperty("--pk-rc", `var(--r-${rk}, var(--gold))`);
+      const foil = el("div", "pack-foil");
+      const top = el("div", "pack-top");
+      const prog = el("div", "pack-tear-prog");
+      top.append(el("div", "pack-tear-line"), prog);
+      const body = el("div", "pack-body");
+      const ser = CF.forge.seriesOf(card);
+      body.append(el("div", "pack-emblem", "WAIFU TCG"));
+      if (ser) body.append(el("div", "pack-series", ser));
+      body.append(el("div", "pack-hint", "← 滑动或轻点撕开卡包 →"));
+      const flash = el("div", "pack-flash");
+      foil.append(flash, top, body);
+      stage.append(foil);
+      let ripped = false, drag = null;
+      const rip = () => {
+        if (ripped) return;
+        ripped = true;
+        stage.style.setProperty("--tear", "1");
+        stage.classList.add("ripping");
+        CF.sfx?.tear();
+        unsealCard(card.id);
+        setTimeout(() => {
+          flip.classList.add("fresh");
+          CF.sfx?.reveal(card.rarity);
+          held.spin(-180);
+          ensureThumb(card);
+        }, 260);
+        setTimeout(() => stage.classList.add("done"), 520);
+        setTimeout(() => stage.remove(), 980);
+      };
+      foil.addEventListener("pointerdown", (e) => {
+        if (ripped) return;
+        drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false };
+        foil.setPointerCapture(e.pointerId);
+      });
+      foil.addEventListener("pointermove", (e) => {
+        if (!drag || ripped) return;
+        const dx = Math.abs(e.clientX - drag.x);
+        if (dx > 8) drag.moved = true;
+        const p = Math.min(1, dx / (drag.w * 0.52));
+        stage.style.setProperty("--tear", p.toFixed(3));
+        if (p >= 0.85) rip();
+      });
+      foil.addEventListener("pointerup", () => {
+        if (!drag || ripped) return;
+        const wasTap = !drag.moved;
+        drag = null;
+        if (wasTap) rip();
+        else stage.style.setProperty("--tear", "0");
+      });
+      foil.addEventListener("pointercancel", () => { drag = null; if (!ripped) stage.style.setProperty("--tear", "0"); });
+      w.append(stage);
+    }
     // iPhone Safari 陀螺仪模式需要用户点一次按钮才能授权访问陀螺仪；手指把玩模式不弹此按钮
     let gyroBtn = null;
     if (spOn && spMode !== "drag" && CF.view.gyroNeedPerm?.()) {
@@ -2692,9 +2969,10 @@
         const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
         if (isZip) {
           const list = await CF.forge.importZip(u8);
+          sealCards(list.map((c) => c.id));
           CF.rev = (CF.rev || 0) + 1;
-          toast(`无损导入了 ${list.length} 张（含原图与图层）`);
-          if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id)), 320);
+          toast(`无损导入了 ${list.length} 张（点击可撕开卡包）`);
+          if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id, { sealed: true })), 320);
         } else {
           const n = CF.forge.importJSON(JSON.parse(new TextDecoder().decode(u8)));
           CF.rev = (CF.rev || 0) + 1;
@@ -2787,10 +3065,29 @@
       spSeg.append(b);
     }
     paintSp();
+    const sfxSeg = el("div", "seg");
+    const paintSfx = () => sfxSeg.querySelectorAll("button").forEach((b, i) => {
+      const on = (b.dataset.v === "1") === (store.get("cf.sfx") !== false);
+      b.classList.toggle("on", on);
+      if (on) sfxSeg.style.setProperty("--i", i);
+    });
+    for (const [v, label] of [["1", "开"], ["0", "关"]]) {
+      const b = btn(label, null, "", () => {
+        store.set("cf.sfx", v === "1");
+        paintSfx();
+        if (v === "1") CF.sfx?.flip();
+      });
+      b.dataset.v = v;
+      sfxSeg.append(b);
+    }
+    paintSfx();
     f.append(
       el("h3", null, "空间场景驱动方式"),
       spSeg,
-      el("p", "hint", "默认「手指把玩」，空间纵深与手指拖动旋转实时同步；「陀螺仪」随手机倾斜自动产生纵深视差。")
+      el("p", "hint", "默认「手指把玩」，空间纵深与手指拖动旋转实时同步；「陀螺仪」随手机倾斜自动产生纵深视差。"),
+      el("h3", null, "交互音效"),
+      sfxSeg,
+      el("p", "hint", "极轻量的浏览器合成音效（零音频体积），包含撕卡包、出卡和弦、翻面与卡册翻页轻响。")
     );
     w.append(f);
     return w;

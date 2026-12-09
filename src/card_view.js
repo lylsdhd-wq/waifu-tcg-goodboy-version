@@ -1025,7 +1025,7 @@ CF.view = (() => {
       touch = null;
       tx = 0;
       ty = Math.round(ty / 180) * 180; // 停在比较近的那一面
-      if (tap) spin(180);
+      if (tap) (CF.sfx?.flip(), spin(180));
       else if (still) (ay = ty), (ax = 0), paint();
       kick();
     };

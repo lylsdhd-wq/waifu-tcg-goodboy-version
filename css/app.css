@@ -1036,3 +1036,84 @@ body.sheet-open { overflow: hidden; }
 
 
 
+
+/* ── 轻量搜索与筛选条（收藏 / 系列页） ── */
+.flt-bar { display: grid; gap: 8px; margin: 0 0 14px; animation: fade 0.25s var(--out) backwards; }
+.flt-search { position: relative; display: flex; align-items: center; }
+.flt-search .ic { position: absolute; left: 12px; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+.flt-search input { width: 100%; height: 38px; padding: 0 34px 0 36px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: 400 14px var(--sans); outline: none; }
+.flt-search input:focus { border-color: var(--accent); }
+.flt-clr { position: absolute; right: 4px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.flt-clr .ic { position: static; width: 14px; height: 14px; }
+.flt-pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.flt-pills::-webkit-scrollbar { display: none; }
+.flt-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: 600 12px/1 var(--sans); cursor: pointer; transition: background 0.18s, color 0.18s, border-color 0.18s; }
+.flt-pill.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.flt-pill.has-new { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); color: var(--gold); }
+.flt-pill.has-new.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.hd-acts { display: flex; align-items: center; gap: 2px; }
+.hd-acts .btn.icon.on { color: var(--accent); }
+
+/* ── 实体九宫格活页卡册（Binder View） ── */
+.binder { display: grid; gap: 14px; }
+.binder-page { position: relative; padding: 14px 12px 14px 26px; border-radius: 20px; background: linear-gradient(155deg, color-mix(in srgb, var(--card) 94%, #000), color-mix(in srgb, var(--bg2) 96%, #000)); border: 1px solid var(--line); box-shadow: inset 14px 0 18px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-hi), 0 18px 40px -22px var(--shadow); touch-action: pan-y; }
+.binder-page::before { content: ""; position: absolute; left: 16px; top: 10px; bottom: 10px; width: 1px; background: linear-gradient(180deg, transparent, var(--line2) 15%, var(--line2) 85%, transparent); pointer-events: none; }
+.binder-rings { position: absolute; left: 5px; top: 16%; bottom: 16%; width: 14px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; pointer-events: none; }
+.binder-rings i { position: relative; width: 12px; height: 18px; border-radius: 6px; background: linear-gradient(90deg, #6b7280, #e5e7eb 42%, #9ca3af 75%, #4b5563); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+.binder-rings i::after { content: ""; position: absolute; left: 3px; right: 3px; top: 5px; bottom: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); }
+.binder-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.binder-slot { position: relative; aspect-ratio: 10 / 15.2; border-radius: 10px; padding: 4px; background: color-mix(in srgb, var(--shade) 42%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px color-mix(in srgb, var(--line) 85%, transparent); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.binder-slot.filled { cursor: pointer; }
+.binder-slot.filled::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4; background: linear-gradient(122deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 28%, transparent 46%, rgba(255, 255, 255, 0.07) 72%, transparent 86%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24); }
+.binder-slot.vacant { background: color-mix(in srgb, var(--shade) 20%, transparent); border: 1px dashed color-mix(in srgb, var(--line2) 70%, transparent); box-shadow: none; }
+.binder-slot.vacant::before { content: ""; width: 14px; height: 14px; border: 1px solid color-mix(in srgb, var(--faint) 45%, transparent); transform: rotate(45deg); border-radius: 2px; opacity: 0.55; }
+.binder-slot > .mini { width: 100%; height: 100%; margin: 0; }
+.binder-slot .eco, .binder-slot .pack-tile { border-radius: 7px; }
+.binder-slot .eco-img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+.binder-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.binder-dots { display: flex; align-items: center; gap: 6px; font: 600 13px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.binder-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); transition: transform 0.2s, background 0.2s; }
+.binder-dot.on { background: var(--accent); transform: scale(1.35); }
+
+/* ── 未拆封银箔卡包小图（替代刚导入未建小图时的暗灰占位） ── */
+.pack-tile { position: relative; width: 100%; height: 100%; border-radius: 5.1% / 3.64%; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 14% 8%; text-align: center;
+  background: linear-gradient(142deg, #2d283c 0%, #585074 24%, #9c93ba 44%, #4c4566 66%, #262234 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26), 0 10px 24px -14px rgba(0, 0, 0, 0.75); }
+.pack-tile::before, .pack-tile::after { content: ""; position: absolute; left: 0; right: 0; height: 9%; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.26) 0 2px, rgba(0, 0, 0, 0.22) 2px 4px); opacity: 0.7; }
+.pack-tile::before { top: 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.42); }
+.pack-tile::after { bottom: 0; border-top: 1px solid rgba(255, 255, 255, 0.2); }
+.pack-tile .pk-shine { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, transparent 28%, rgba(255, 255, 255, 0.28) 46%, rgba(168, 224, 255, 0.16) 53%, transparent 66%); }
+.pack-tile .pk-brand { position: relative; font: 900 10px/1.1 var(--display); letter-spacing: 0.16em; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
+.pack-tile .pk-ser { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10px/1.2 var(--sans); color: rgba(255, 255, 255, 0.8); }
+.pack-tile .pk-tag { position: relative; margin-top: 2px; padding: 3px 8px; border-radius: 99px; background: rgba(15, 11, 24, 0.55); border: 1px solid rgba(255, 211, 107, 0.55); color: var(--gold); font: 700 10px/1 var(--sans); letter-spacing: 0.06em; }
+.binder-slot .pack-tile .pk-brand { font-size: 8px; letter-spacing: 0.1em; }
+.binder-slot .pack-tile .pk-ser { font-size: 8px; }
+.binder-slot .pack-tile .pk-tag { font-size: 8px; padding: 2px 6px; }
+
+/* ── 撕卡包开包仪式覆盖层（首次打开未拆封卡时触发） ── */
+.pack-stage { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--bg2) 86%, transparent), rgba(8, 6, 14, 0.94)); touch-action: none; -webkit-user-select: none; user-select: none; animation: fade 0.25s var(--out) backwards; }
+.pack-stage.done { pointer-events: none; opacity: 0; transition: opacity 0.42s var(--ease); }
+.pack-foil { position: relative; width: min(74vw, 290px); aspect-ratio: 5 / 7.6; display: flex; flex-direction: column; filter: drop-shadow(0 28px 46px rgba(0, 0, 0, 0.72)); }
+.pack-top { position: relative; height: 15.5%; border-radius: 10px 10px 0 0; overflow: hidden; cursor: grab;
+  background: linear-gradient(142deg, #433d59 0%, #8e85ae 35%, #d9d3eb 52%, #635b82 78%, #352f49 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  transition: transform 0.52s var(--ease), opacity 0.42s var(--ease); will-change: transform, opacity; }
+.pack-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 42%; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.3) 0 3px, rgba(0, 0, 0, 0.22) 3px 6px); opacity: 0.75; }
+.pack-tear-line { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.75) 0 6px, transparent 6px 11px); }
+.pack-tear-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--tear, 0) * 100%); background: linear-gradient(90deg, var(--gold), #fff); box-shadow: 0 0 12px var(--gold); }
+.pack-body { position: relative; flex: 1; border-radius: 0 0 12px 12px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14% 10%; text-align: center; cursor: pointer;
+  background: linear-gradient(148deg, #282338 0%, #4f476b 26%, #8f86b0 48%, #474061 70%, #1e1a2c 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+  transition: transform 0.52s var(--ease), opacity 0.44s var(--ease); will-change: transform, opacity; }
+.pack-body::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(122deg, transparent 22%, rgba(255, 255, 255, 0.3) 44%, rgba(160, 224, 255, 0.18) 52%, transparent 66%); }
+.pack-body::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8%; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.26) 0 3px, rgba(0, 0, 0, 0.22) 3px 6px); opacity: 0.7; }
+.pack-emblem { position: relative; font: 900 22px/1.1 var(--display); letter-spacing: 0.18em; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55); }
+.pack-series { position: relative; font: 700 13px/1.3 var(--sans); letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.82); text-transform: uppercase; }
+.pack-hint { position: relative; margin-top: 16px; padding: 7px 14px; border-radius: 99px; background: rgba(12, 9, 20, 0.55); border: 1px solid rgba(255, 211, 107, 0.55); color: var(--gold); font: 600 12px/1 var(--sans); letter-spacing: 0.06em; }
+.pack-flash { position: absolute; inset: -35%; border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(0.3);
+  background: radial-gradient(circle, #fff 0%, color-mix(in srgb, var(--pk-rc, var(--gold)) 75%, transparent) 32%, transparent 68%);
+  transition: transform 0.55s var(--out), opacity 0.45s var(--out); }
+.pack-stage.ripping .pack-top { transform: translate3d(115%, -42%, 0) rotate(24deg); opacity: 0; }
+.pack-stage.ripping .pack-body { transform: translate3d(0, 26%, 0) scale(0.92); opacity: 0; }
+.pack-stage.ripping .pack-flash { opacity: 1; transform: scale(1.45); }
