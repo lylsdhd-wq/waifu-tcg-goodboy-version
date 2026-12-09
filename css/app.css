@@ -740,7 +740,6 @@ body.noskill .cv-skills { display: none; }
    所以开网页时用 canvas 量一次这个字体的上下空白和大写字母的高度（app.js 的 capFix），算出要往上或往下垫多少（--cap-t、--cap-b），
    不靠 text-box（iPhone 上作者看还是偏，量出来的才准） */
 .rk { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 16px; min-width: 2.4em; margin-right: 6px; padding: calc(var(--cap-t, 0) * 1em) 4px calc(var(--cap-b, 0) * 1em); border-radius: 4px; font: 800 10px/1 var(--sans); text-align: center; vertical-align: middle; position: relative; top: -0.1em; color: var(--rc); border: 1px solid color-mix(in srgb, var(--rc) 55%, transparent); background: color-mix(in srgb, var(--rc) 14%, transparent); }
-}
 .rk.r-lr, .rk.r-ssp, .rk.r-sec { border-color: transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--rainbow) border-box; }
 .rk.r-sp { border-color: transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--gilt) border-box; }
 .cv-face .rk.r-lr, .cv-face .rk.r-ssp, .cv-face .rk.r-sec { background: linear-gradient(var(--face2), var(--face2)) padding-box, var(--rainbow) border-box; }
@@ -761,11 +760,11 @@ body.noskill .cv-skills { display: none; }
 .pf-name { font: 900 22px/1.3 var(--name-font, var(--serif)); overflow-wrap: anywhere; }
 .pf-from { font-size: 13px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .pf-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.pf-tags span { padding: 2px 8px; border-radius: 6px; font-size: 11px; line-height: 16px; color: var(--muted); background: var(--bg2); }
+.pf-tags span { display: inline-flex; align-items: center; justify-content: center; min-height: 20px; padding: 2px 8px; border-radius: 6px; font-size: 11px; line-height: 1.15; color: var(--muted); background: var(--bg2); }
 /* 小签：黏在顶栏下面，横着捲；捲到哪段亮哪颗（页面很长，跳着看） */
 .pf-nav { position: sticky; top: var(--pf-top); z-index: 4; display: flex; gap: 8px; margin: 16px -20px 0; padding: 8px 20px; overflow-x: auto; scrollbar-width: none; background: color-mix(in srgb, var(--bg) 94%, transparent); box-shadow: 0 1px 0 var(--line); }
 .pf-nav::-webkit-scrollbar { display: none; }
-.pf-pill { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; font: 600 13px/32px var(--sans); color: var(--muted); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: color 0.25s, background-color 0.25s, transform 0.15s; }
+.pf-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; font: 600 13px/1 var(--sans); color: var(--muted); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: color 0.25s, background-color 0.25s, transform 0.15s; }
 .pf-pill.on { color: var(--on-accent); background: var(--accent); box-shadow: none; }
 .pf-pill:active, .pf-pill.is-pressed { transform: scale(0.94); }
 .pf-sec { margin-top: 24px; scroll-margin-top: calc(var(--pf-top) + 56px); }
@@ -774,14 +773,14 @@ body.noskill .cv-skills { display: none; }
 /* 体格：身高、体重 */
 .pf-spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 24px; padding: 12px 0; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
 .pf-spec.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pf-cell { position: relative; display: grid; justify-items: center; gap: 4px; min-width: 0; }
+.pf-cell { position: relative; display: grid; align-content: start; justify-items: center; gap: 4px; min-width: 0; text-align: center; }
 .pf-cell:not(:nth-child(3n + 1))::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--line); }
 .pf-cell:nth-child(n + 4)::after { content: ""; position: absolute; left: 0; right: 0; top: -12px; height: 1px; background: var(--line); } /* 两行之间一条线 */
 .pf-cell b { font: 700 19px/24px var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pf-cell b small { margin-left: 1px; font-size: 11px; font-weight: 500; color: var(--faint); }
-.pf-cell span { font-size: 11px; line-height: 14px; color: var(--faint); }
+.pf-cell > span { display: inline-flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 14px; text-align: center; color: var(--faint); }
 .pf-cell.guess b { text-decoration: underline dashed color-mix(in srgb, var(--warn) 70%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; } /* 推出来的：虚线，不加框，数字才对得齐 */
-.pf-cell.fan > span::after { content: "非官方"; display: block; width: max-content; margin: 2px auto 0; padding: 0 4px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.6; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.pf-cell.fan > span::after { content: "非官方"; display: inline-flex; align-items: center; justify-content: center; width: max-content; margin-top: 3px; padding: 2px 5px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
 /* 一类一张卡，里面一组一行、细线隔开：组名（出众的有稀有度）在上，句子在下；左右都缩 16px，和段标题对齐 */
 .pf-list { display: grid; gap: 1px; border-radius: 20px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
 .pf-item { padding: 12px var(--pf-in); background: var(--card); }
@@ -791,11 +790,11 @@ body.noskill .cv-skills { display: none; }
 .pf-item.pf-plain p { margin: 0; }
 .pf-k { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 22px; }
 .pf-k .rk { margin: 0; top: 0; }
-.pf-k b { font-size: 15px; font-weight: 700; line-height: 22px; color: var(--accent2); }
-.pf-k i { padding: 0 6px; border-radius: 6px; font-size: 11px; line-height: 18px; font-style: normal; color: var(--muted); background: var(--bg2); }
+.pf-k b { display: inline-flex; flex-wrap: wrap; align-items: center; font-size: 15px; font-weight: 700; line-height: 22px; color: var(--accent2); }
+.pf-k i { display: inline-flex; align-items: center; justify-content: center; min-height: 18px; padding: 2px 6px; border-radius: 6px; font-size: 11px; line-height: 1; font-style: normal; color: var(--muted); background: var(--bg2); }
 .pf-item.h .pf-k b { color: var(--accent); }
 .pf-item.guess { outline: 1px dashed color-mix(in srgb, var(--warn) 60%, transparent); outline-offset: -4px; border-radius: 12px; }
-.pf-item.fan .pf-k b::after, .pf-item span.fan::after { content: "非官方"; display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1.6; vertical-align: 1px; white-space: nowrap; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.pf-item.fan .pf-k b::after, .pf-item span.fan::after { content: "非官方"; display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; padding: 2px 5px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 1; vertical-align: middle; white-space: nowrap; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
 /* 推出来的那一句：虚线框 */
 .pf-item p span + span { margin-left: 0.15em; }
 .pf-item span.gs { padding: 1px 3px; border: 1px dashed color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 6px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -804,7 +803,7 @@ body.noskill .cv-skills { display: none; }
 .pf-lab { font-size: 13px; line-height: 26px; color: var(--faint); }
 .pf-row > p { margin: 0; }
 .pf-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.pf-chips span { padding: 0 10px; border-radius: 13px; font-size: 13px; font-weight: 600; line-height: 26px; color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pf-chips span { display: inline-flex; align-items: center; justify-content: center; min-height: 26px; padding: 4px 10px; border-radius: 13px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .pf-quote { position: relative; overflow: hidden; margin: 8px 0 0; padding: 16px var(--pf-in); border-radius: 20px; font: 500 15px/1.8 var(--serif); background: var(--card); border: 1px solid var(--line); }
 .pf-quote::before { content: "\201C"; position: absolute; right: 12px; top: -24px; font: 120px/1 Georgia, var(--serif); color: color-mix(in srgb, var(--accent) 20%, transparent); pointer-events: none; }
 /* 原作名词：名词一行、说明一行 */
@@ -815,7 +814,7 @@ body.noskill .cv-skills { display: none; }
 .pf-terms > div.guess { background: color-mix(in srgb, var(--warn) 6%, var(--card)); }
 .pf-terms > div.guess b { text-decoration: underline dashed color-mix(in srgb, var(--warn) 70%, transparent); text-underline-offset: 3px; }
 
-.fld.fan > span::after { content: "非官方"; margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 1.6; vertical-align: 1px; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.fld.fan > span::after { content: "非官方"; display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; padding: 2px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 1; vertical-align: middle; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .note.fan textarea { border-style: dashed; border-color: var(--warn); color: var(--warn); }
 .lst-row.fan > .btn.canon, .grp-line.fan > .btn.canon { color: var(--warn); }
 
