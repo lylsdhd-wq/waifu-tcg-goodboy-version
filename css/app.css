@@ -559,32 +559,35 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv.f-gold .cv-foil i, .cv.f-gold .cv-pop-fx i, .foil-sw.f-gold {
   background-image: var(--foil-etch), var(--holo-gold); background-size: auto, 140% 140%; }
 .cv.f-gold .cv-foil i::before, .cv.f-gold .cv-pop-fx i::before { background-image: var(--holo-gold); }
-/* 9. 极彩虹光（全卡面高饱和彩虹全息：正片叠底保黑字与暗部锐利、浅色/银白底透出鲜艳青绿金粉紫光谱，覆盖整卡 100%） */
+/* 9. 极彩虹光（光学级局部彩虹衍射光带：静止时 100% 还原原卡本色不偏绿不偏色；把玩倾斜时一道鲜艳七彩光带随角度滑过卡面） */
 .cv.f-rainbow .cv-foil, .cv.f-rainbow .cv-pop-fx .cv-foil {
   mix-blend-mode: multiply;
   -webkit-mask-image: none; mask-image: none;
-  opacity: calc(0.46 + var(--lit, 0) * 0.28); }
-.cv.f-rainbow.mini .cv-foil { mix-blend-mode: multiply; opacity: 0.36; }
-.cv.f-rainbow .cv-foil i, .cv.f-rainbow .cv-pop-fx i, .foil-sw.f-rainbow {
+  opacity: calc(var(--lit, 0) * 0.82); }
+.cv.f-rainbow.mini .cv-foil { opacity: 0; }
+.cv.f-rainbow .cv-foil i, .cv.f-rainbow .cv-pop-fx i {
   background-image:
-    repeating-linear-gradient(126deg,
-      rgba(130, 112, 255, 0.92) 0%,
-      rgba(28, 234, 255, 0.94) 17%,
-      rgba(54, 246, 148, 0.92) 34%,
-      rgba(255, 236, 58, 0.94) 51%,
-      rgba(255, 68, 190, 0.94) 68%,
-      rgba(138, 108, 255, 0.92) 85%,
-      rgba(28, 234, 255, 0.94) 100%);
-  background-size: 165% 165%; }
-.cv.f-rainbow .cv-foil i::before, .cv.f-rainbow .cv-pop-fx i::before {
-  background-image: linear-gradient(48deg, rgba(255, 80, 200, 0.45), rgba(60, 245, 255, 0.48), rgba(255, 240, 80, 0.45), rgba(130, 120, 255, 0.48));
-  background-size: 150% 150%; opacity: 0.45; mix-blend-mode: overlay; }
+    linear-gradient(126deg,
+      transparent 33%,
+      rgba(126, 98, 255, 0.56) 39%,
+      rgba(20, 224, 255, 0.78) 45%,
+      rgba(62, 236, 150, 0.52) 49.5%,
+      rgba(255, 226, 52, 0.7) 54.5%,
+      rgba(255, 68, 192, 0.76) 60%,
+      rgba(132, 102, 255, 0.42) 65.5%,
+      transparent 71%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 58%), calc((0.5 - var(--my, 0.5)) * 46%), 0); }
+.cv.f-rainbow .cv-foil i::before, .cv.f-rainbow .cv-pop-fx i::before { display: none; }
 .cv.f-rainbow .cv-foil i::after, .cv.f-rainbow .cv-pop-fx i::after {
-  background: linear-gradient(118deg, transparent 34%, rgba(255, 255, 255, 0.58) 48%, rgba(255, 255, 255, 0.82) 50%, rgba(255, 255, 255, 0.52) 53%, transparent 66%);
-  opacity: calc(0.28 + var(--lit, 0) * 0.62); }
-.cv.f-rainbow .cv-sheen { width: 80%;
-  background: linear-gradient(104deg, transparent 8%, rgba(255, 92, 195, 0.34) 26%, rgba(255, 246, 120, 0.44) 40%, rgba(255, 255, 255, 0.55) 50%, rgba(64, 240, 255, 0.38) 64%, rgba(145, 118, 255, 0.32) 78%, transparent 92%);
-  animation-duration: 3.4s; }
+  background: linear-gradient(126deg, transparent 44%, rgba(255, 255, 255, 0.48) 49%, rgba(255, 255, 255, 0.72) 50.5%, rgba(255, 255, 255, 0.35) 53%, transparent 58%);
+  opacity: calc(var(--lit, 0) * 0.75); }
+.cv.f-rainbow .cv-sheen { width: 46%;
+  background: linear-gradient(106deg, transparent 14%, rgba(255, 92, 195, 0.22) 34%, rgba(255, 255, 255, 0.48) 50%, rgba(48, 232, 255, 0.24) 66%, transparent 86%);
+  animation-duration: 4.8s; }
+.foil-sw.f-rainbow {
+  background-image: linear-gradient(126deg, #e9e7f0 12%, #866aff 28%, #1ee2ff 42%, #44ea98 53%, #ffe438 65%, #ff48be 78%, #e9e7f0 92%); }
 /* 反光、扫光：和卡面里同一个 .cv-glare（透明度照 --lit）、.cv-sheen，装在 .cv-pop-card 里由 applyFit 铺回整张卡的大小位置；以前是膜里的一小团白光，被膜的透明度压到看不见（作者：反光没生效） */
 .cv-pop-card { position: absolute; }
 .cv-pop-card .cv-glare { overflow: visible; }
