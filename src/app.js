@@ -2621,7 +2621,7 @@
         cv.style.setProperty("--spy", sy.toFixed(4));
         cv.style.setProperty("--mx", (0.5 + sx * 0.36).toFixed(3));
         cv.style.setProperty("--my", (0.5 + sy * 0.36).toFixed(3));
-        cv.style.setProperty("--lit", (Math.min(1, Math.hypot(sx, sy)) * 0.5).toFixed(3));
+        cv.style.setProperty("--lit", Math.min(1, Math.hypot(sx, sy) * 0.95).toFixed(3));
         cv.style.transform = `perspective(900px) rotateX(${(-sy * 6).toFixed(2)}deg) rotateY(${(sx * 6).toFixed(2)}deg)`;
       } else {
         const cur = getActiveObj().fit;
@@ -2703,12 +2703,12 @@
       const allL = [
         { k: "bg", name: "背景", z: sp.bg.z },
         { k: "art", name: "人物", z: sp.art.z },
-        ...sp.layers.map((l) => ({ k: l.id, name: l.name, z: l.z })),
+        ...sp.layers.map((l) => ({ k: l.id, name: l.name, z: l.z, fx: l.fx })),
       ].sort((a, b) => a.z - b.z);
       for (const it of allL) {
         const b = el("button", "sp-chip" + (active === it.k ? " on" : ""));
         b.type = "button";
-        b.append(el("span", null, it.name), el("em", null, zTag(it.z)));
+        b.append(el("span", null, (it.fx ? "✦ " : "") + it.name), el("em", null, zTag(it.z)));
         b.onclick = () => ((active = it.k), paintChips(), paintControls());
         chips.append(b);
       }
@@ -2760,6 +2760,30 @@
         );
       }
       ctrl.append(bar);
+
+      if (cur.kind === "layer") {
+        const fxRow = el("div", "sp-fx-row");
+        const fxSeg = el("div", "seg seg4");
+        const paintFx = () => fxSeg.querySelectorAll("button").forEach((b, i) => {
+          const on = b.dataset.fx === (cur.layer.fx || "");
+          b.classList.toggle("on", on);
+          if (on) fxSeg.style.setProperty("--i", i);
+        });
+        for (const it of CF.view.SP_FX) {
+          const b = btn(it.n, null, "", () => {
+            if (it.k) cur.layer.fx = it.k;
+            else delete cur.layer.fx;
+            paintFx();
+            paintChips();
+            rebuildCard();
+          });
+          b.dataset.fx = it.k;
+          fxSeg.append(b);
+        }
+        paintFx();
+        fxRow.append(el("span", null, "图层局部烫箔材质"), fxSeg);
+        ctrl.append(fxRow);
+      }
 
       const mkRow = (label, valText, min, max, curVal, onCh) => {
         const row = el("div", "sp-sli-row");

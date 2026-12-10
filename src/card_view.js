@@ -350,6 +350,12 @@ CF.view = (() => {
       el2.style.zIndex = String(Math.round(((l.z || 0) + 2) * 100));
     }
   }
+  const SP_FX = [
+    { k: "", n: "普通" },
+    { k: "holo", n: "极彩激光" },
+    { k: "gold", n: "立体烫金" },
+    { k: "chrome", n: "冷烫镜面" },
+  ];
   function spatialInto(card, layer) {
     const sp = card.spatial;
     if (!sp?.layers?.length) return;
@@ -357,9 +363,19 @@ CF.view = (() => {
     for (const l of sp.layers) {
       const put = (u) => {
         if (!u) return;
-        const img = Object.assign(el("img", "cv-sp"), { alt: "", src: u, decoding: "async" });
-        img.dataset.spId = l.id;
-        layer.append(img);
+        let node;
+        if (l.fx) {
+          node = el("div", `cv-sp cv-sp-fx fx-${l.fx}`);
+          const base = Object.assign(el("img", "cv-sp-base"), { alt: "", src: u, decoding: "async" });
+          const foil = el("div", "cv-sp-foil");
+          foil.style.setProperty("--m", `url("${u}")`);
+          foil.innerHTML = "<i></i><b></b><u></u>";
+          node.append(base, foil);
+        } else {
+          node = Object.assign(el("img", "cv-sp"), { alt: "", src: u, decoding: "async" });
+        }
+        node.dataset.spId = l.id;
+        layer.append(node);
         if (cv) applySpatial(cv, card.spatial, card.bgFit);
       };
       if (card._sp?.[l.id]) { put(card._sp[l.id]); continue; }
@@ -1330,5 +1346,5 @@ CF.view = (() => {
   if (typeof document !== "undefined" && document.body) faceFlags();
   else if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", faceFlags);
 
-  return { FOILS, BORDERS, POP_MODES, foilName, craftSummary, cgcLinesOf, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
+  return { FOILS, BORDERS, POP_MODES, SP_FX, foilName, craftSummary, cgcLinesOf, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
 })();

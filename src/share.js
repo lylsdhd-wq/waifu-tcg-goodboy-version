@@ -173,8 +173,42 @@ CF.share = (() => {
         g.restore();
       },
     });
+    const drawSpLayer = (im, l) => {
+      const blur = l.blur || 0;
+      if (!l.fx) return drawCover(im, l, blur);
+      drawCover(im, l, blur);
+      const tw = Math.max(1, Math.round(fw)), th = Math.max(1, Math.round(fh));
+      const tmp = document.createElement("canvas");
+      tmp.width = tw;
+      tmp.height = th;
+      const tg = tmp.getContext("2d");
+      if (!tg) return;
+      const s = l.s || 1;
+      tg.save();
+      if (blur > 0.05) tg.filter = `blur(${(blur * u * 0.35).toFixed(2)}px)`;
+      tg.translate(tw / 2 + (l.x || 0) * tw, th / 2 + (l.y || 0) * th);
+      tg.scale(s, s);
+      cover(tg, im, -tw / 2, -th / 2, tw, th, 0.5);
+      tg.restore();
+      tg.globalCompositeOperation = "source-in";
+      const gr = tg.createLinearGradient(0, 0, tw, th * 0.85);
+      const stops = l.fx === "gold"
+        ? [[0, "#6e4609"], [0.22, "#e8b63c"], [0.38, "#fff6c2"], [0.54, "#8a5c12"], [0.74, "#f4c84c"], [0.88, "#fff2ad"], [1, "#6e4609"]]
+        : l.fx === "chrome"
+        ? [[0, "#10172b"], [0.18, "#2a7bff"], [0.34, "#5ef5ff"], [0.48, "#ffffff"], [0.62, "#ffd964"], [0.78, "#203366"], [0.92, "#9af4ff"], [1, "#10172b"]]
+        : [[0, "#231a46"], [0.16, "#3e5aff"], [0.3, "#00f0ff"], [0.44, "#42f5a6"], [0.58, "#ffea2e"], [0.74, "#ff32b4"], [0.88, "#8e44ff"], [1, "#00e8ff"]];
+      for (const [p, col] of stops) gr.addColorStop(p, col);
+      tg.fillStyle = gr;
+      tg.fillRect(0, 0, tw, th);
+      g.save();
+      g.globalAlpha = l.fx === "gold" ? 0.64 : 0.56;
+      g.drawImage(tmp, fx, fy, fw, fh);
+      g.restore();
+      tmp.width = 0;
+      tmp.height = 0;
+    };
     if (spOn && art?.sp?.length) {
-      for (const { l, im: lim } of art.sp) items.push({ z: l.z || 0, fn: () => drawCover(lim, l, l.blur || 0) });
+      for (const { l, im: lim } of art.sp) items.push({ z: l.z || 0, fn: () => drawSpLayer(lim, l) });
     }
     if (items.length) {
       items.sort((a, b) => a.z - b.z);

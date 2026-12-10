@@ -465,6 +465,81 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
   transform: translate3d(calc(var(--tx, 0%) + var(--spx, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--ty, 0%) + var(--spy, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), 0) scale(var(--sc, 1));
   filter: var(--bl, none); } /* 背景与空间景深图层：铺满卡面，叠合位置/缩放与空间视差 */
 .cv.is-spatial .cv-bg, .cv.is-spatial .cv-sp { will-change: transform; }
+/* 空间图层独立局部烫箔材质（严格按图层自身 PNG 透明通道遮罩：极彩激光 / 立体烫金 / 冷烫镜面） */
+.cv-sp-fx { object-fit: initial; }
+.cv-sp-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+  filter: drop-shadow(0 -0.15cqw 0.12cqw rgba(255, 255, 255, 0.42)) drop-shadow(0 0.28cqw 0.34cqw rgba(0, 0, 0, 0.42)) contrast(1.06) saturate(1.08); }
+.cv-sp-fx.fx-gold .cv-sp-base { filter: drop-shadow(0 -0.16cqw 0.12cqw rgba(255, 245, 198, 0.5)) drop-shadow(0 0.32cqw 0.38cqw rgba(32, 18, 0, 0.54)) contrast(1.1); }
+.cv-sp-fx.fx-chrome .cv-sp-base { filter: drop-shadow(0 -0.14cqw 0.12cqw rgba(220, 246, 255, 0.46)) drop-shadow(0 0.26cqw 0.34cqw rgba(0, 10, 28, 0.48)) contrast(1.12); }
+.cv-sp-foil { position: absolute; inset: 0; overflow: hidden; pointer-events: none; isolation: isolate;
+  -webkit-mask-image: var(--m); -webkit-mask-position: center; -webkit-mask-size: cover; -webkit-mask-repeat: no-repeat;
+  mask-image: var(--m); mask-position: center; mask-size: cover; mask-repeat: no-repeat; }
+.cv-sp-foil i, .cv-sp-foil b, .cv-sp-foil u { position: absolute; inset: -100%; display: block; text-decoration: none; will-change: transform; }
+/* 1) 极彩激光：高反差金属暗谷 + 电光青/翠绿/熔金/洋红衍射峰 + 反向激光微蚀刻闪纹 + 镜面扫光 */
+.cv-sp-fx.fx-holo .cv-sp-foil { opacity: calc(0.42 + var(--lit, 0) * 0.46); }
+.cv-sp-fx.fx-holo .cv-sp-foil i {
+  background-image: repeating-linear-gradient(122deg,
+    #17122c 0%, #3d4eff 8%, #00efff 16%, #3cf5a0 24%, #ffe826 32%, #ff2cb6 40%, #863cff 48%, #151028 56%,
+    #00e8ff 64%, #ffe838 73%, #ff329c 82%, #4c58ff 91%, #17122c 100%);
+  background-size: 135% 135%;
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 54%), calc((0.5 - var(--my, 0.5)) * 44%), 0); }
+.cv-sp-fx.fx-holo .cv-sp-foil b {
+  background-image:
+    repeating-linear-gradient(116deg, transparent 0 14px, rgba(255, 255, 255, 0.64) 14px 16px, rgba(80, 242, 255, 0.44) 16px 19px, transparent 19px 42px),
+    repeating-linear-gradient(56deg, transparent 0 18px, rgba(255, 224, 96, 0.48) 18px 20px, rgba(255, 90, 220, 0.42) 20px 23px, transparent 23px 52px);
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.32 + var(--lit, 0) * 0.68);
+  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 58%), calc((var(--my, 0.5) - 0.5) * 48%), 0); }
+.cv-sp-fx.fx-holo .cv-sp-foil u {
+  background-image: linear-gradient(124deg, transparent 41%, rgba(255, 255, 255, 0.54) 48%, rgba(255, 255, 255, 0.94) 50%, rgba(255, 255, 255, 0.46) 52.5%, transparent 59%);
+  mix-blend-mode: overlay;
+  opacity: calc(0.24 + var(--lit, 0) * 0.76);
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 64%), calc((0.5 - var(--my, 0.5)) * 38%), 0); }
+/* 2) 立体烫金：深古铜暗面 ↔ 24K 纯金 ↔ 耀眼香槟白金高光 + 金属拉丝微纹 */
+.cv-sp-fx.fx-gold .cv-sp-foil { opacity: calc(0.54 + var(--lit, 0) * 0.36); }
+.cv-sp-fx.fx-gold .cv-sp-foil i {
+  background-image: repeating-linear-gradient(120deg,
+    #4b3006 0%, #9e6d17 12%, #e6b43c 24%, #fff6c2 33%, #f0bd38 42%, #7d520e 56%,
+    #d9a32e 70%, #fff3b0 80%, #c88e1e 90%, #4b3006 100%);
+  background-size: 145% 145%;
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 52%), calc((0.5 - var(--my, 0.5)) * 42%), 0); }
+.cv-sp-fx.fx-gold .cv-sp-foil b {
+  background-image:
+    repeating-linear-gradient(112deg, transparent 0 5px, rgba(255, 248, 200, 0.26) 5px 6px, transparent 6px 11px),
+    linear-gradient(58deg, transparent 36%, rgba(255, 244, 180, 0.66) 48%, rgba(255, 255, 255, 0.8) 50%, rgba(255, 210, 96, 0.46) 54%, transparent 64%);
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.28 + var(--lit, 0) * 0.68);
+  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 56%), calc((var(--my, 0.5) - 0.5) * 44%), 0); }
+.cv-sp-fx.fx-gold .cv-sp-foil u {
+  background-image: linear-gradient(122deg, transparent 40%, rgba(255, 250, 214, 0.56) 48%, rgba(255, 255, 255, 0.94) 50%, rgba(255, 232, 148, 0.48) 53%, transparent 60%);
+  mix-blend-mode: overlay;
+  opacity: calc(0.26 + var(--lit, 0) * 0.74);
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 62%), calc((0.5 - var(--my, 0.5)) * 36%), 0); }
+/* 3) 冷烫镜面：曜石黑蓝镜面 ↔ 电光冰蓝 ↔ 镜面纯银 ↔ 香槟金闪（还原 UA 波点/银签剧烈明暗反转） */
+.cv-sp-fx.fx-chrome .cv-sp-foil { opacity: calc(0.48 + var(--lit, 0) * 0.42); }
+.cv-sp-fx.fx-chrome .cv-sp-foil i {
+  background-image: repeating-linear-gradient(124deg,
+    #090d1a 0%, #1d6dff 11%, #4ff4ff 21%, #f7fbff 30%, #ffd75c 39%, #121728 50%,
+    #284699 60%, #52e8ff 70%, #ffffff 79%, #ffcf52 88%, #090d1a 100%);
+  background-size: 130% 130%;
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 56%), calc((0.5 - var(--my, 0.5)) * 46%), 0); }
+.cv-sp-fx.fx-chrome .cv-sp-foil b {
+  background-image:
+    repeating-linear-gradient(118deg, transparent 0 16px, rgba(255, 255, 255, 0.66) 16px 18px, rgba(90, 240, 255, 0.46) 18px 21px, transparent 21px 46px),
+    linear-gradient(62deg, transparent 38%, rgba(255, 230, 130, 0.54) 49%, rgba(255, 255, 255, 0.86) 50.5%, transparent 60%);
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.3 + var(--lit, 0) * 0.7);
+  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 60%), calc((var(--my, 0.5) - 0.5) * 48%), 0); }
+.cv-sp-fx.fx-chrome .cv-sp-foil u {
+  background-image: linear-gradient(124deg, transparent 42%, rgba(255, 255, 255, 0.62) 49%, rgba(255, 255, 255, 0.96) 50.5%, rgba(160, 238, 255, 0.46) 53%, transparent 59%);
+  mix-blend-mode: overlay;
+  opacity: calc(0.24 + var(--lit, 0) * 0.76);
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 66%), calc((0.5 - var(--my, 0.5)) * 40%), 0); }
+.cv.mini .cv-sp-base { filter: none; }
+.cv.mini .cv-sp-foil i, .cv.mini .cv-sp-foil b, .cv.mini .cv-sp-foil u { transform: none; will-change: auto; }
+.sp-fx-row { display: grid; gap: 6px; }
+.sp-fx-row span { font-size: 13px; color: var(--muted); }
+.sp-fx-row .seg { margin-bottom: 0; }
 .cv-art:has(.cv-bg) .cv-ph, .cv-art:has(.cv-sp:not([hidden])) .cv-ph { display: none; }
 .cv-sign { position: absolute; z-index: 1; height: auto; transform-origin: 50% 50%; pointer-events: none; } /* 烫金签名：压在立绘和字底的暗色上面、字（2）下面 */
 /* 立绘的位置、大小由 card_view 的 applyFit 算（left / top / width，以整张卡为准），高照比例 */

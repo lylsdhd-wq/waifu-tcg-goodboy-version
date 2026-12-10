@@ -224,6 +224,7 @@ CF.forge = (() => {
         const id = U.str(l.id, 24).replace(/[^a-zA-Z0-9_-]/g, "");
         if (!id || seen.has(id)) return null;
         seen.add(id);
+        const fx = ["holo", "gold", "chrome"].includes(l.fx) ? l.fx : "";
         return {
           id,
           name: U.str(l.name, 16) || "图层",
@@ -233,6 +234,7 @@ CF.forge = (() => {
           s: spClamp(l.s, 0.3, 3, 1.06),
           blur: spClamp(l.blur, 0, 12, 0),
           p: spClamp(l.p, 0, 2, 1),
+          ...(fx ? { fx } : {}),
         };
       })
       .filter(Boolean)
