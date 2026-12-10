@@ -17,6 +17,7 @@ CF.view = (() => {
   // 镭射镀膜图案（空字串表示跟随稀有度默认；none 为无镀膜）
   const FOILS = [
     { k: "", n: "默认" },
+    { k: "rainbow", n: "极彩虹光" },
     { k: "prism", n: "棱镜拉丝" },
     { k: "cross", n: "星格十字" },
     { k: "cosmos", n: "宇宙星尘" },
