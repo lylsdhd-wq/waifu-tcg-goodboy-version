@@ -280,7 +280,7 @@ CF.forge = (() => {
       ...((x) => (x ? { slabPrev: x } : {}))("slabPrev" in c ? slabOk(c.slabPrev) : slabOk(meta.slabPrev)),
       ...((x) => (x ? { pre: x } : {}))(preOk("pre" in meta ? meta.pre : c.pre)),
       ...((x) => (x ? { from: x } : {}))(U.str("from" in meta ? meta.from : c.from, 40)),
-      ...((x) => (x ? { back: x } : {}))(["def", "eva00", "eva", "eva02", "mtg", "own"].includes("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""),
+      ...((x) => (x ? { back: x } : {}))(["def", "eva00", "eva", "eva02", "mtg", "ua", "own"].includes("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""),
       ...((x) => (x ? { foil: x } : {}))(["prism", "cross", "cosmos", "cosmos-lite", "cracked", "sunburst", "hex", "wave", "gold", "none"].includes("foil" in c ? c.foil : meta.foil) ? ("foil" in c ? c.foil : meta.foil) : ""),
       ...((x) => (x ? { border: x } : {}))(["fractured"].includes("border" in c ? c.border : meta.border) ? ("border" in c ? c.border : meta.border) : ""),
       ...((x) => (x && x !== "top" ? { popMode: x } : {}))(["top", "all", "inner", "none"].includes("popMode" in c ? c.popMode : meta.popMode) ? ("popMode" in c ? c.popMode : meta.popMode) : ""),

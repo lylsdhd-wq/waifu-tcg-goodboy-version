@@ -592,6 +592,7 @@ CF.view = (() => {
     { k: "eva", n: "EVA-01", src: "img/back-eva.webp" },
     { k: "eva02", n: "EVA-02", src: "img/back-eva02.webp" },
     { k: "mtg", n: "MTG", src: "img/back-mtg.webp" },
+    { k: "ua", n: "UA", src: "img/back-ua.webp" },
   ];
   function reverse({ mini = false, card = null, k } = {}) {
     const c = el("div", "cv rev" + (mini ? " mini" : ""));
