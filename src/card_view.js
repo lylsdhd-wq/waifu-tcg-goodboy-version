@@ -352,9 +352,9 @@ CF.view = (() => {
   }
   const SP_FX = [
     { k: "", n: "普通" },
-    { k: "holo", n: "极彩激光" },
-    { k: "gold", n: "立体烫金" },
-    { k: "chrome", n: "冷烫镜面" },
+    { k: "holo", n: "钻石细闪" },
+    { k: "gold", n: "星砂烫金" },
+    { k: "chrome", n: "冷烫星银" },
   ];
   function spatialInto(card, layer) {
     const sp = card.spatial;
@@ -366,11 +366,12 @@ CF.view = (() => {
         let node;
         if (l.fx) {
           node = el("div", `cv-sp cv-sp-fx fx-${l.fx}`);
+          node.style.setProperty("--m", `url("${u}")`);
           const base = Object.assign(el("img", "cv-sp-base"), { alt: "", src: u, decoding: "async" });
-          const foil = el("div", "cv-sp-foil");
-          foil.style.setProperty("--m", `url("${u}")`);
-          foil.innerHTML = "<i></i><b></b><u></u>";
-          node.append(base, foil);
+          const sand = el("div", "cv-sp-sand");
+          const spark = el("div", "cv-sp-spark");
+          spark.innerHTML = "<i></i><b></b>";
+          node.append(base, sand, spark);
         } else {
           node = Object.assign(el("img", "cv-sp"), { alt: "", src: u, decoding: "async" });
         }

@@ -176,7 +176,12 @@ CF.share = (() => {
     const drawSpLayer = (im, l) => {
       const blur = l.blur || 0;
       if (!l.fx) return drawCover(im, l, blur);
+      g.save();
+      if (l.fx === "gold") g.filter = "sepia(0.6) saturate(2.1) hue-rotate(-10deg) contrast(1.08)";
+      else if (l.fx === "chrome") g.filter = "saturate(0.32) contrast(1.16)";
+      else g.filter = "saturate(1.35) contrast(1.06)";
       drawCover(im, l, blur);
+      g.restore();
       const tw = Math.max(1, Math.round(fw)), th = Math.max(1, Math.round(fh));
       const tmp = document.createElement("canvas");
       tmp.width = tw;
@@ -191,17 +196,23 @@ CF.share = (() => {
       cover(tg, im, -tw / 2, -th / 2, tw, th, 0.5);
       tg.restore();
       tg.globalCompositeOperation = "source-in";
-      const gr = tg.createLinearGradient(0, 0, tw, th * 0.85);
-      const stops = l.fx === "gold"
-        ? [[0, "#6e4609"], [0.22, "#e8b63c"], [0.38, "#fff6c2"], [0.54, "#8a5c12"], [0.74, "#f4c84c"], [0.88, "#fff2ad"], [1, "#6e4609"]]
+      const pal = l.fx === "gold"
+        ? ["#fff9dc", "#ffd966", "#ffeaa0", "#ffffff"]
         : l.fx === "chrome"
-        ? [[0, "#10172b"], [0.18, "#2a7bff"], [0.34, "#5ef5ff"], [0.48, "#ffffff"], [0.62, "#ffd964"], [0.78, "#203366"], [0.92, "#9af4ff"], [1, "#10172b"]]
-        : [[0, "#231a46"], [0.16, "#3e5aff"], [0.3, "#00f0ff"], [0.44, "#42f5a6"], [0.58, "#ffea2e"], [0.74, "#ff32b4"], [0.88, "#8e44ff"], [1, "#00e8ff"]];
-      for (const [p, col] of stops) gr.addColorStop(p, col);
-      tg.fillStyle = gr;
-      tg.fillRect(0, 0, tw, th);
+        ? ["#ffffff", "#8cf4ff", "#66b2ff", "#ffe8a6"]
+        : ["#ffffff", "#38f5ff", "#ff48c8", "#ffe842", "#46ffa8", "#7c6bff"];
+      const dot = Math.max(1, u * 0.55);
+      let seed = 1337;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+      const count = Math.min(2600, Math.round((tw * th) / Math.max(36, 110 * u * u)));
+      for (let i = 0; i < count; i++) {
+        tg.fillStyle = pal[i % pal.length];
+        tg.globalAlpha = 0.35 + rnd() * 0.65;
+        tg.fillRect(rnd() * tw, rnd() * th, dot, dot);
+      }
       g.save();
-      g.globalAlpha = l.fx === "gold" ? 0.64 : 0.56;
+      g.globalCompositeOperation = "screen";
+      g.globalAlpha = 0.72;
       g.drawImage(tmp, fx, fy, fw, fh);
       g.restore();
       tmp.width = 0;
