@@ -471,30 +471,30 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv-sp-sand, .cv-sp-spark { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   -webkit-mask-image: var(--m); -webkit-mask-position: center; -webkit-mask-size: cover; -webkit-mask-repeat: no-repeat;
   mask-image: var(--m); mask-position: center; mask-size: cover; mask-repeat: no-repeat; }
-.cv-sp-sand { mix-blend-mode: overlay; background-repeat: repeat; background-size: 76px 76px; }
-.cv-sp-spark { mix-blend-mode: screen; }
-.cv-sp-spark i, .cv-sp-spark b { position: absolute; inset: -25%; display: block; background-repeat: repeat; will-change: transform; }
+.cv-sp-sand { mix-blend-mode: soft-light; background-repeat: repeat; background-size: 76px 76px; }
+.cv-sp-spark { mix-blend-mode: color-dodge; }
+.cv-sp-spark i, .cv-sp-spark b { position: absolute; inset: -20%; display: block; background-repeat: repeat; will-change: transform; }
 .cv-sp-spark i { background-size: 91px 91px;
-  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 9%), calc((var(--my, 0.5) - 0.5) * 8%), 0); }
+  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 4.5%), calc((var(--my, 0.5) - 0.5) * 4%), 0); }
 .cv-sp-spark b { background-size: 67px 67px; mix-blend-mode: screen;
-  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 8%), calc((0.5 - var(--my, 0.5)) * 7%), 0) scaleX(-1); }
-/* 1) 钻石细闪：保留银/白字迹 100% 清晰，仅让彩色包边随倾角彩虹流转 + 沙沙彩虹细钻微粒原地闪烁 */
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 4%), calc((0.5 - var(--my, 0.5)) * 3.5%), 0) scaleX(-1); }
+/* 1) 钻石细闪：保留银/白字迹 100% 清晰，仅让彩色包边随倾角彩虹流转 + 高光内嵌沙沙细钻闪烁 */
 .cv-sp-fx.fx-holo .cv-sp-base {
-  filter: hue-rotate(calc((var(--mx, 0.5) - 0.5) * 280deg + (var(--my, 0.5) - 0.5) * 140deg)) saturate(calc(1.2 + var(--lit, 0) * 0.55)) contrast(1.06); }
-.cv-sp-fx.fx-holo .cv-sp-sand { background-image: url(../img/sand-prism.png); opacity: calc(0.62 + var(--lit, 0) * 0.34); }
-.cv-sp-fx.fx-holo .cv-sp-spark { opacity: calc(0.32 + var(--lit, 0) * 0.68); }
+  filter: hue-rotate(calc((var(--mx, 0.5) - 0.5) * 280deg + (var(--my, 0.5) - 0.5) * 140deg)) saturate(calc(1.18 + var(--lit, 0) * 0.52)) contrast(1.06); }
+.cv-sp-fx.fx-holo .cv-sp-sand { background-image: url(../img/sand-prism.png); opacity: calc(0.45 + var(--lit, 0) * 0.42); }
+.cv-sp-fx.fx-holo .cv-sp-spark { opacity: calc(0.16 + var(--lit, 0) * 0.8); }
 .cv-sp-fx.fx-holo .cv-sp-spark i, .cv-sp-fx.fx-holo .cv-sp-spark b { background-image: url(../img/spark-prism.png); }
 /* 2) 星砂烫金：磨砂 24K 金沙肌理 + 香槟金/白金细闪微粒 */
 .cv-sp-fx.fx-gold .cv-sp-base {
   filter: sepia(0.62) saturate(2.15) hue-rotate(-10deg) contrast(1.1) brightness(calc(0.98 + (var(--mx, 0.5) - 0.5) * 0.24)); }
-.cv-sp-fx.fx-gold .cv-sp-sand { background-image: url(../img/sand-gold.png); opacity: calc(0.66 + var(--lit, 0) * 0.3); }
-.cv-sp-fx.fx-gold .cv-sp-spark { opacity: calc(0.34 + var(--lit, 0) * 0.66); }
+.cv-sp-fx.fx-gold .cv-sp-sand { background-image: url(../img/sand-gold.png); opacity: calc(0.5 + var(--lit, 0) * 0.38); }
+.cv-sp-fx.fx-gold .cv-sp-spark { opacity: calc(0.18 + var(--lit, 0) * 0.78); }
 .cv-sp-fx.fx-gold .cv-sp-spark i, .cv-sp-fx.fx-gold .cv-sp-spark b { background-image: url(../img/spark-gold.png); }
 /* 3) 冷烫星银：冷金属明暗反转 + 冰蓝/碎银细砂微闪（适配 UA 银签与背景波点） */
 .cv-sp-fx.fx-chrome .cv-sp-base {
   filter: saturate(0.28) contrast(calc(1.14 + var(--lit, 0) * 0.28)) brightness(calc(0.94 + (var(--mx, 0.5) - 0.5) * 0.34)); }
-.cv-sp-fx.fx-chrome .cv-sp-sand { background-image: url(../img/sand-chrome.png); opacity: calc(0.64 + var(--lit, 0) * 0.32); }
-.cv-sp-fx.fx-chrome .cv-sp-spark { opacity: calc(0.36 + var(--lit, 0) * 0.64); }
+.cv-sp-fx.fx-chrome .cv-sp-sand { background-image: url(../img/sand-chrome.png); opacity: calc(0.48 + var(--lit, 0) * 0.4); }
+.cv-sp-fx.fx-chrome .cv-sp-spark { opacity: calc(0.18 + var(--lit, 0) * 0.78); }
 .cv-sp-fx.fx-chrome .cv-sp-spark i, .cv-sp-fx.fx-chrome .cv-sp-spark b { background-image: url(../img/spark-chrome.png); }
 .cv.mini .cv-sp-base { filter: none; }
 .cv.mini .cv-sp-spark i, .cv.mini .cv-sp-spark b { transform: none; will-change: auto; }
