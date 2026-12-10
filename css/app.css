@@ -428,8 +428,39 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
    边距一律 4.5cqw；上排两颗一样高（7.4cqw）、在同一条中线上；下面一块从下往上排，每块之间 1.8cqw。
    字的大小（大卡约 300px 宽，1cqw ≈ 3px）：名字 8cqw、属性数字 4.6cqw、技能 3.25cqw、最小的说明字 3cqw；卡号线 2.5cqw 是装饰。 */
 .cv-move { position: absolute; inset: calc(-1 * var(--bw)); z-index: 0; isolation: isolate; transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 2.4cqw), calc((0.5 - var(--my, 0.5)) * 2.4cqw), 0); }
-.cv.is-spatial .cv-move { transform: none; } /* 空间场景开启时由各图层按深度独立位移，不再整块平移 */
+.cv.is-spatial .cv-move, .cv.clean .cv-move, .cv.b-fractured .cv-move { transform: none; } /* 空间场景/纯净自绘/碎镜边框时底板贴齐卡边，避免无边框平移露出黑缝 */
 .cv-art { position: absolute; inset: 0; }
+.cv-art .cv-bg { z-index: 1; }
+.cv-art .cv-img { z-index: 3; }
+/* 纯净自绘卡面：隐藏默认边框，全出血画布 */
+.cv.clean { --bw: 0px; }
+.cv.clean .cv-frame { background: none; box-shadow: none; }
+.cv.clean .cv-face { background: #0e0b14; }
+/* 真·碎镜镭射边框（Fractured Foil）：实拍晶面基底 + 严格按碎钻轮廓遮罩的双向动态光谱与锐利爆闪（白双内框不受遮罩影响保持锐利） */
+.cv-fborder { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.cv.pop-none .cv-fborder { z-index: 4; }
+.cv-fb-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; filter: saturate(0.84) contrast(1.08); }
+.cv-fb-holo { position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask: url("../assets/fractured-mask.webp") center / 100% 100% no-repeat;
+  mask: url("../assets/fractured-mask.webp") center / 100% 100% no-repeat; }
+.cv-fb-holo i { position: absolute; inset: -65%;
+  background-image:
+    repeating-conic-gradient(from 14deg at 42% 46%, rgba(72, 236, 255, 0.72) 0deg 14deg, rgba(255, 84, 212, 0.66) 14deg 28deg, rgba(255, 224, 92, 0.7) 28deg 42deg, rgba(96, 255, 192, 0.65) 42deg 56deg, rgba(132, 118, 255, 0.68) 56deg 72deg),
+    linear-gradient(125deg, #25d4ff 0%, #ff4fd8 24%, #ffe55c 48%, #36f5b0 72%, #726bff 100%);
+  background-size: 96px 96px, 160% 160%;
+  mix-blend-mode: overlay;
+  opacity: calc(0.62 + var(--lit, 0) * 0.35);
+  transform: translate3d(calc((0.5 - var(--mx, 0.5)) * 46%), calc((0.5 - var(--my, 0.5)) * 34%), 0);
+  will-change: transform; }
+.cv-fb-holo b { position: absolute; inset: -65%;
+  background-image:
+    repeating-linear-gradient(118deg, transparent 0 18px, rgba(255, 255, 255, 0.54) 18px 22px, rgba(120, 240, 255, 0.38) 22px 26px, transparent 26px 54px),
+    repeating-linear-gradient(54deg, transparent 0 24px, rgba(255, 215, 110, 0.44) 24px 27px, rgba(255, 110, 230, 0.36) 27px 31px, transparent 31px 66px);
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.28 + var(--lit, 0) * 0.68);
+  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 58%), calc((var(--my, 0.5) - 0.5) * 44%), 0);
+  will-change: transform; }
+.cv.mini .cv-fb-holo i, .cv.mini .cv-fb-holo b { transform: none; will-change: auto; }
 .cv-bg, .cv-sp { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none;
   transform: translate3d(calc(var(--tx, 0%) + var(--spx, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--ty, 0%) + var(--spy, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), 0) scale(var(--sc, 1));
   filter: var(--bl, none); } /* 背景与空间景深图层：铺满卡面，叠合位置/缩放与空间视差 */
@@ -447,9 +478,11 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv-ph { position: absolute; inset: 0 0 34% 0; display: grid; place-items: center; }
 .cv-ph::before { content: ""; position: absolute; width: 80%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 30%, transparent), transparent); }
 .cv-ph b { position: relative; font: 900 58cqw/1 var(--serif); background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 55%, var(--shine)) 0%, color-mix(in srgb, var(--rc) 40%, transparent) 70%, transparent 100%); -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0.55; }
-/* 出框：卡上缘以上那一条；左右各多留 3% */
+/* 出框：默认卡上缘以上；全向出框（.pop-all）同时放开左右两侧，装进评级盒时自动收拢不穿出外壳 */
 .cv-popwrap { z-index: 4; pointer-events: none; } /* 压在装饰线（3）上面、上排两颗（5）下面 */
 .cv-pop { position: absolute; inset: var(--bw); clip-path: inset(-30% -3% calc(100% - 5cqw) -3%); }
+.cv.pop-all .cv-pop { clip-path: inset(-30% -26% 0% -26%); }
+.sl-well .cv.pop-all .cv-pop { clip-path: inset(-22% -3% 0% -3%); }
 .cv-pop img { position: absolute; }
 /* 出框那截的镀膜：和人物一样大的一层，人物这张图当遮罩；彩箔、反光照卡面里的算法（跟着 --mx --my --lit 动） */
 /*   卡面里的彩箔外层有透明度、里面的混色只和透明的底混，等于直接叠一层淡色；这层以前用 color-dodge 和人物混，浅色头发会被冲成白的、看不出来（作者：我的卡没生效），改成和卡面一样直接叠 */
@@ -677,6 +710,31 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .slab.psa.rear .sl-strip { padding: 0 4.2%; mix-blend-mode: multiply; opacity: 0.9; }
 .slab.psa.rear .sl-strip .sl-bars { width: 27cqw; height: 3.1cqw; fill: #24252e; }
 .slab.psa.rear .sl-strip span { font-size: 4.3cqw; color: #262730; }
+/* CGC Pristine 10 黑金评级盒（实拍透明壳 + 右侧黑金 10 锁死徽章 + 左侧拉丝金动态 4 行文字/真条码/编号 + 背面动态二维码与全息防伪标反光） */
+.slab.cgc { background: none; box-shadow: 0 24px 48px -22px rgba(0, 0, 0, 0.85); }
+.slab.cgc::after { content: none; }
+.slab.cgc .sl-well { background: none; box-shadow: none; z-index: 1; left: 10.75%; right: 10.75%; top: 28.9%; bottom: 5.8%; border-radius: calc(var(--mm) * 2.2); }
+.slab.cgc .sl-well > .cv { width: 100%; }
+.slab.cgc .sl-label { z-index: 3; background: none; box-shadow: none; border-radius: 0; }
+.slab.cgc:not(.rear) .sl-label { left: 13.9%; top: 10.4%; width: 50.6%; height: 12.6%; padding: 0.9% 1.2% 0.7% 1.5%; display: flex; flex-direction: column; justify-content: space-between; gap: 0; }
+.sl-cgc-lines { display: flex; flex-direction: column; gap: 0.2cqw; min-width: 0; }
+.sl-cgc-l { font: 700 3.7cqw/1.18 "Helvetica Neue", Arial, var(--sans); color: #161310; white-space: nowrap; overflow: hidden; letter-spacing: -0.01em; }
+.sl-cgc-l:empty { display: none; }
+.sl-cgc-foot { display: flex; align-items: center; justify-content: space-between; gap: 1.8cqw; margin-top: auto; }
+.sl-cgc-foot .sl-bars { width: 26cqw; height: 2.85cqw; fill: #161310; }
+.sl-cgc-foot span { font: 700 2.95cqw/1 "Helvetica Neue", Arial, var(--sans); color: #161310; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.slab.cgc.rear .sl-label { inset: 0; width: 100%; height: 100%; padding: 0; display: block; }
+.slab.cgc.rear .sl-qr { left: 37.1%; top: 10.54%; width: 17.31%; height: 10.23%; padding: 0; border-radius: 0; background: transparent; box-shadow: none; mix-blend-mode: multiply; opacity: 0.92; }
+.slab.cgc.rear .qr .q0 { fill: transparent; }
+.slab.cgc.rear .qr .q1 { fill: #1b1712; }
+.slab.cgc.rear .sl-cgc-holo { position: absolute; left: 13.2%; top: 7.5%; width: 23.2%; height: 15.1%; border-radius: 10%; pointer-events: none; overflow: hidden; mix-blend-mode: color-dodge; opacity: calc(0.14 + var(--lit, 0) * 0.42); }
+.slab.cgc.rear .sl-cgc-holo::before { content: ""; position: absolute; inset: -65%; background: linear-gradient(122deg, transparent 22%, rgba(90, 235, 255, 0.72) 38%, rgba(255, 110, 220, 0.65) 50%, rgba(255, 235, 120, 0.72) 62%, transparent 78%); transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 60%), calc((var(--my, 0.5) - 0.5) * 40%), 0); }
+/* 卡面工艺面板（卡面模式 / 边框工艺 / 破框方式 / 镭射镀膜） */
+.craft-sec { display: grid; gap: 8px; margin-bottom: 16px; }
+.craft-sec h3 { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.craft-sec .seg { margin-bottom: 0; }
+.seg.seg4 { --n: 4; }
+.seg.seg4 .btn { padding: 0 4px; font-size: 13px; }
 
 /* 装进评级盒的面板 */
 .slab-pv { display: grid; place-items: center; margin: 4px 0 14px; }

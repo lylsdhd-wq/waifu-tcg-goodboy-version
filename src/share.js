@@ -115,33 +115,39 @@ CF.share = (() => {
   }
 
   // 一张卡：照卡面画（和 card_view 的卡面同一套比例，u 是卡宽的 1%）——边框、立绘、上排两颗、内框、底下的名字、标签、属性、技能、特征、卡号线
-  function drawCard(g, card, art, x, y, w, { glow = true } = {}) {
+  function drawCard(g, card, art, x, y, w, { glow = true, inSlab = false } = {}) {
     const h = (w * 7) / 5, u = w / 100, t = tier(card.rarity);
-    const rad = 5.1 * u, bw = [0.6, 0.6, 0.6, 0.86, 0.86, 0.86, 1.15, 1.15, 1.43][t] * u;
+    const clean = !!card.cleanFace;
+    const rad = 5.1 * u, bw = clean ? 0 : [0.6, 0.6, 0.6, 0.86, 0.86, 0.86, 1.15, 1.15, 1.43][t] * u;
     const rc = rcOf(card.rarity), ink = "#ffffff", face2 = css("--face2") || "#140a22";
     const plain = CF.util.store.get("cf.face") === "name";
     g.save();
-    g.shadowColor = rgba(rc, 0.55);
-    g.shadowBlur = glow ? 80 : 0; // 静态小图不画外面那圈光（图的大小就是卡的大小，光只会剩上面一截）
+    g.shadowColor = clean ? "rgba(0,0,0,0.45)" : rgba(rc, 0.55);
+    g.shadowBlur = glow ? (clean ? 50 : 80) : 0; // 静态小图不画外面那圈光（图的大小就是卡的大小，光只会剩上面一截）
     g.beginPath();
     g.roundRect(x, y, w, h, rad);
-    g.fillStyle = frameFill(g, card.rarity, x, y, w, h);
+    g.fillStyle = clean ? "#0e0b14" : frameFill(g, card.rarity, x, y, w, h);
     g.fill();
     g.restore();
     // 卡面
     const fx = x + bw, fy = y + bw, fw = w - 2 * bw, fh = h - 2 * bw;
     g.save();
     g.beginPath();
-    g.roundRect(fx, fy, fw, fh, rad - bw);
+    g.roundRect(fx, fy, fw, fh, Math.max(0, rad - bw));
     g.clip();
-    const bg = g.createRadialGradient(fx + fw / 2, fy + fh * 0.22, 0, fx + fw / 2, fy + fh * 0.22, fh * 0.8);
-    bg.addColorStop(0, rgba(rc, 0.4));
-    bg.addColorStop(0.72, face2);
-    g.fillStyle = face2;
-    g.fillRect(fx, fy, fw, fh);
-    g.fillStyle = bg;
-    g.fillRect(fx, fy, fw, fh);
-    // 画背景、人物、空间场景额外图层（开着空间场景时照深度 z 从远到近排，并套上模糊）
+    if (clean) {
+      g.fillStyle = "#0e0b14";
+      g.fillRect(fx, fy, fw, fh);
+    } else {
+      const bg = g.createRadialGradient(fx + fw / 2, fy + fh * 0.22, 0, fx + fw / 2, fy + fh * 0.22, fh * 0.8);
+      bg.addColorStop(0, rgba(rc, 0.4));
+      bg.addColorStop(0.72, face2);
+      g.fillStyle = face2;
+      g.fillRect(fx, fy, fw, fh);
+      g.fillStyle = bg;
+      g.fillRect(fx, fy, fw, fh);
+    }
+    // 画背景、碎镜边框、人物、空间场景额外图层（开着空间场景时照深度 z 从远到近排，并套上模糊）
     const spOn = !!card.spatial?.on;
     const at = art?.at && { x: fx + art.at.l * fw, y: fy + art.at.t * fh, w: art.at.w * fw, h: art.at.h * fh };
     const drawCover = (im, f, blur) => {
@@ -155,6 +161,7 @@ CF.share = (() => {
     };
     const items = [];
     if (art?.bg) items.push({ z: spOn ? (card.spatial.bg?.z ?? -0.65) : -1, fn: () => drawCover(art.bg, card.bgFit, spOn ? (card.spatial.bg?.blur || 0) : 0) });
+    if (art?.fborder) items.push({ z: spOn ? 0 : (card.popMode === "none" ? 0.5 : -0.5), fn: () => g.drawImage(art.fborder, fx, fy, fw, fh) });
     if (art?.im) items.push({
       z: spOn ? (card.spatial.art?.z ?? 0.25) : 0,
       fn: () => {
@@ -172,21 +179,23 @@ CF.share = (() => {
     if (items.length) {
       items.sort((a, b) => a.z - b.z);
       for (const it of items) it.fn();
-    } else {
+    } else if (!clean) {
       g.fillStyle = rgba(rc, 0.35);
       g.font = `900 ${62 * u}px "Noto Serif SC", serif`;
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillText((card.name || "?").slice(0, 1), fx + fw / 2, fy + fh * 0.4);
     }
-    // 底下的暗色（和卡面一样：下面一半、半透明）
-    const sh = g.createLinearGradient(0, fy + fh * (plain ? 0.66 : 0.48), 0, fy + fh);
-    sh.addColorStop(0, rgba(face2, 0));
-    sh.addColorStop(0.4, rgba(face2, 0.45));
-    sh.addColorStop(0.75, rgba(face2, 0.8));
-    sh.addColorStop(1, rgba(face2, 0.92));
-    g.fillStyle = sh;
-    g.fillRect(fx, fy, fw, fh);
+    if (!clean) {
+      // 底下的暗色（和卡面一样：下面一半、半透明）
+      const sh = g.createLinearGradient(0, fy + fh * (plain ? 0.66 : 0.48), 0, fy + fh);
+      sh.addColorStop(0, rgba(face2, 0));
+      sh.addColorStop(0.4, rgba(face2, 0.45));
+      sh.addColorStop(0.75, rgba(face2, 0.8));
+      sh.addColorStop(1, rgba(face2, 0.92));
+      g.fillStyle = sh;
+      g.fillRect(fx, fy, fw, fh);
+    }
     // 烫金签名：压在暗色上面、字下面，位置和卡面一样（CF.view.SIGN0 加 signFit，以签名中间为准放大）
     if (art?.sign) {
       const f = card.signFit || {}, s0 = CF.view.SIGN0, k = f.s || 1;
@@ -201,6 +210,20 @@ CF.share = (() => {
     gl.addColorStop(0.5, "rgba(255,255,255,0)");
     g.fillStyle = gl;
     g.fillRect(fx, fy, fw, fh);
+    if (clean) {
+      g.restore();
+      const pm = card.popMode || "top";
+      if (at && art.clear && pm !== "inner" && pm !== "none") {
+        g.save();
+        g.beginPath();
+        if (pm === "all" && !inSlab) g.rect(fx - 0.26 * fw, fy - 0.3 * fh, fw * 1.52, fh * 1.3);
+        else g.rect(fx - 0.03 * fw, fy - 0.3 * fh, fw * 1.06, 0.3 * fh + 5 * u);
+        g.clip();
+        g.drawImage(art.im, at.x, at.y, at.w, at.h);
+        g.restore();
+      }
+      return h;
+    }
 
     // 下面一块，由下往上排
     // 和卡面一样：下面一块在卡面里（边框里面）往里 4.5u、离下缘 3.4u；卡号线的字底下还有字体的下缘空白
@@ -385,11 +408,13 @@ CF.share = (() => {
         }
       }
     }
-    // 出框：伸出卡上缘的那截画在边框上面（和卡页的 .cv-pop 一样：只露出卡面上缘往下 5% 卡宽以上的部分，左右多 3%）
-    if (at && art.clear) {
+    // 出框：按 popMode 决定顶部 / 全向破出卡外（inner / none 不超出卡身）
+    const pm = card.popMode || "top";
+    if (at && art.clear && pm !== "inner" && pm !== "none") {
       g.save();
       g.beginPath();
-      g.rect(fx - 0.03 * fw, fy - 0.3 * fh, fw * 1.06, 0.3 * fh + 5 * u);
+      if (pm === "all" && !inSlab) g.rect(fx - 0.26 * fw, fy - 0.3 * fh, fw * 1.52, fh * 1.3);
+      else g.rect(fx - 0.03 * fw, fy - 0.3 * fh, fw * 1.06, 0.3 * fh + 5 * u);
       g.clip();
       g.drawImage(art.im, at.x, at.y, at.w, at.h);
       g.restore();
@@ -421,6 +446,10 @@ CF.share = (() => {
   };
   async function slabDeco(card, k = 1) {
     if (!card.slab) return null;
+    if (card.slab.look === "cgc") {
+      const cgc = await within(img("assets/cgc-front.webp"), 6000, null);
+      return { cgc };
+    }
     if (card.slab.look === "psa") {
       const psa = await within(img("assets/psa-front.webp"), 6000, null);
       return { psa };
@@ -428,12 +457,51 @@ CF.share = (() => {
     const [cs, lb] = await within(Promise.all([svgIm(CF.view.caseSvg(card), k), svgIm(CF.view.labelSvg(), k)]), 6000, [null, null]);
     return { cs, lb };
   }
-  // 评级盒（透明 / 白色 / 经典 PSA）：压克力壳、卡、上面的标签（尺寸照实测：盒 80.3 × 135.8 mm，卡 63.5 × 88.9 mm）
+  // 评级盒（透明 / 白色 / 经典 PSA / CGC 10）：压克力壳、卡、上面的标签（尺寸照实测：盒 80.3 × 135.8 mm，卡 63.5 × 88.9 mm）
   function drawSlab(g, card, art, x, y, cw, deco) {
     const mm = cw / 63.5, w = 80.3 * mm, h = 135.8 * mm;
     const sx = x - 8.4 * mm, sl = card.slab;
     const r = 3.5 * mm;
     const psa = sl.look === "psa";
+    const cgc = sl.look === "cgc";
+    if (cgc) {
+      g.save();
+      g.shadowColor = "rgba(0,0,0,0.45)";
+      g.shadowBlur = 50;
+      g.shadowOffsetY = 20;
+      g.beginPath();
+      g.roundRect(sx, y, w, h, r);
+      g.fillStyle = "rgba(255,255,255,0.01)";
+      g.fill();
+      g.restore();
+      const ccw = 0.785 * w;
+      drawCard(g, card, art, sx + 0.1075 * w, y + 0.289 * h, ccw, { inSlab: true });
+      if (deco?.cgc) g.drawImage(deco.cgc, sx, y, w, h);
+      // CGC 正面左侧拉丝金区：4 行动态文字 + 底部条码与编号（右侧 PRISTINE 10 徽章已在底图上）
+      const cq = 0.803 * mm;
+      const lx = sx + 0.146 * w, ly = y + 0.109 * h, lw = 0.492 * w, lh = 0.118 * h;
+      const lines = CF.view.cgcLinesOf(card, sl).filter((s) => s != null);
+      const FONT = (px) => `700 ${px}px "Helvetica Neue", Arial, sans-serif`;
+      let fs = 3.7 * cq;
+      g.font = FONT(fs);
+      const widest = Math.max(...lines.map((t) => g.measureText(t).width), 1);
+      if (widest > lw) fs = Math.max(2.1 * cq, (fs * lw) / widest);
+      g.font = FONT(fs);
+      g.fillStyle = "#161310";
+      g.textAlign = "left";
+      g.textBaseline = "top";
+      const step = fs * 1.22;
+      lines.forEach((t, i) => t && g.fillText(t, lx, ly + i * step));
+      const bc = CF.view.bars(sl.cert), bw = 26 * cq, bh = 2.85 * cq, by0 = ly + lh - bh;
+      const unit = bw / (bc.n - 2 * bc.quiet);
+      for (const [bx, bwid] of bc.list) g.fillRect(lx + (bx - bc.quiet) * unit, by0, bwid * unit, bh);
+      g.textAlign = "right";
+      g.textBaseline = "middle";
+      g.font = FONT(2.95 * cq);
+      g.fillText(sl.cert || "", lx + lw, by0 + bh / 2);
+      g.textBaseline = "alphabetic";
+      return h;
+    }
     if (psa) {
       g.save();
       g.shadowColor = "rgba(0,0,0,0.45)";
@@ -444,7 +512,7 @@ CF.share = (() => {
       g.fillStyle = "rgba(255,255,255,0.01)";
       g.fill();
       g.restore();
-      drawCard(g, card, art, x, y + 38.5 * mm, cw);
+      drawCard(g, card, art, x, y + 38.5 * mm, cw, { inSlab: true });
       if (deco?.psa) g.drawImage(deco.psa, sx, y, w, h);
     } else {
       g.save();
@@ -471,7 +539,7 @@ CF.share = (() => {
       g.beginPath();
       g.roundRect(sx + 7.2 * mm, y + 37.3 * mm, w - 14.4 * mm, h - 44.5 * mm, 2.6 * mm);
       g.fill();
-      drawCard(g, card, art, x, y + 38.5 * mm, cw);
+      drawCard(g, card, art, x, y + 38.5 * mm, cw, { inSlab: true });
     }
     // 标签最后画：出框的头伸出卡槽时，标签照样压在上面（和卡页一样）
     const lx = psa ? sx + 0.104 * w : sx + 6.06 * mm;
@@ -574,16 +642,17 @@ CF.share = (() => {
     return h;
   }
 
-  // SEC 的烫金线框：读一次就留着
-  let secIm = null;
+  // SEC 的烫金线框 & 碎镜边框：读一次就留着
+  let secIm = null, fracIm = null;
   // 画之前要的东西：字体载好、立绘读好（分享图和收藏的静态小图共用）
   async function prep(card) {
-    if (!secIm && tier(card.rarity) >= 8) secIm = await within(svgIm(CF.view.secLines()), 4000, null);
+    if (!secIm && tier(card.rarity) >= 8 && !card.cleanFace) secIm = await within(svgIm(CF.view.secLines()), 4000, null);
+    if (!fracIm && card.border === "fractured") fracIm = await within(img("assets/fractured-border.webp"), 6000, null);
     // 网页字体是按字分批下载的：先把这张图上会画到的字全部载好，不然有几个字会用替代的字体（粗细不一样）
     const who0 = CF.gemini.settings().user || "我";
     const text = [card.pre, card.name, card.title, card.job, ...(card.tags || []), ...(card.stats || []).map((x) => CF.view.abbr(x.k) + x.v), ...(card.skills || []).map((x) => x.n + x.r),
       ...(card.feats || []).map((x) => x.n + x.r), ...(card.profile || []).filter((x) => x.c === "性格").map((x) => x.n), card.source?.work, card.rarity,
-      card.slab?.series, card.slab?.label, "原作原创市场价的收藏我 · WAIFU TCG No.0123456789 GEMNTMIEXVGOODPRSA¥$円€,.", who0].filter(Boolean).join("");
+      card.slab?.series, card.slab?.label, card.slab?.cgc1, card.slab?.cgc2, card.slab?.cgc3, card.slab?.cgc4, "原作原创市场价的收藏我 · WAIFU TCG No.0123456789 GEMNTMIEXVGOODPRSA¥$円€,.", who0].filter(Boolean).join("");
     await within(Promise.all([
       `900 96px "Noto Serif SC"`, `${CF.fonts.cur()[3]} 96px ${CF.fonts.cur()[2].split(",")[0]}`, `500 40px "Noto Sans SC"`, `600 40px "Noto Sans SC"`, `700 40px "Noto Sans SC"`, `800 40px "Noto Sans SC"`, `900 40px "Noto Sans SC"`,
       `700 40px "Unbounded"`, `900 80px "Unbounded"`, `400 40px "Smiley Sans"`, `700 40px "Barlow Condensed"`, `800 40px "Barlow Condensed"`,
@@ -611,8 +680,9 @@ CF.share = (() => {
     const incomplete = (!!artUrl && !im) || (!!bgR.u && !bgIm) || (!!signR.u && !signIm) || spR.some((x) => !!x.u && !x.im);
     // 出框还是铺满、人物外框，和卡页用同一份量法（fitOf），位置照 artRect
     const f = im ? await within(CF.view.fitOf(card.id + "|" + artUrl, artUrl, im), 12000, null) : null;
-    if (im || bgIm || signIm || spList.length || incomplete) {
-      return { im, clear: im ? (f ? !!f.pop : clear(im)) : false, at: im && f ? CF.view.artRect(card, f) : null, bg: bgIm, sign: signIm, sp: spList, incomplete };
+    const fborder = card.border === "fractured" ? fracIm : null;
+    if (im || bgIm || signIm || spList.length || fborder || incomplete) {
+      return { im, clear: im ? (f ? !!f.pop : clear(im)) : false, at: im && f ? CF.view.artRect(card, f) : null, bg: bgIm, sign: signIm, sp: spList, fborder, incomplete };
     }
     return null;
   }
@@ -624,7 +694,8 @@ CF.share = (() => {
     if (art?.incomplete) return null;
     const deco = await slabDeco(card);
     const mm = cw / 63.5;
-    const pad = !card.slab && art?.clear ? Math.round(0.3 * cw * 1.4) : 0;
+    const outerPop = !!(art?.clear && card.popMode !== "inner" && card.popMode !== "none");
+    const pad = !card.slab && outerPop ? Math.round(0.3 * cw * 1.4) : 0;
     const w = card.slab ? Math.round(80.3 * mm) : cw, h = card.slab ? Math.round(135.8 * mm) : Math.round(cw * 1.4) + pad;
     const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
     const g = c.getContext("2d");
@@ -717,8 +788,9 @@ CF.share = (() => {
   async function hd(card, { mode = "photo" } = {}) {
     const art = await prep(card);
     // 高清导出把 SEC 烫金线和评级盒 SVG 都按 2 倍分辨率栅格化
-    if (tier(card.rarity) >= 8) secIm = (await within(svgIm(CF.view.secLines(), 2), 4000, null)) || secIm;
+    if (tier(card.rarity) >= 8 && !card.cleanFace) secIm = (await within(svgIm(CF.view.secLines(), 2), 4000, null)) || secIm;
     const withSlab = mode !== "card" && !!card.slab;
+    const outerPop = !!(art?.clear && card.popMode !== "inner" && card.popMode !== "none");
     const deco = withSlab ? await slabDeco(card, 2) : null;
     let c;
     if (mode === "png" || mode === "card") {
@@ -730,7 +802,8 @@ CF.share = (() => {
         drawSlab(g, card, art, pad + 8.4 * mm, pad, 63.5 * mm, deco);
       } else {
         const cw = 1800, ch = Math.round(cw * 1.4);
-        const padX = 64, padTop = art?.clear ? Math.round(0.28 * ch) : 64, padBot = 64;
+        const padX = outerPop && card.popMode === "all" ? Math.round(0.24 * cw) : 64;
+        const padTop = outerPop ? Math.round(0.28 * ch) : 64, padBot = 64;
         c = Object.assign(document.createElement("canvas"), { width: cw + padX * 2, height: ch + padTop + padBot });
         const g = c.getContext("2d");
         if (!g) throw new Error("画布内存不足，请关闭其他页面后重试");
@@ -769,7 +842,7 @@ CF.share = (() => {
         drawSlab(g, card, art, (W2 - (objW * 63.5) / 80.3) / 2, top, (objW * 63.5) / 80.3, deco);
       } else {
         const objW = 1320, objH = (objW * 7) / 5;
-        const extraTop = art?.clear ? Math.round(objH * 0.1) : 0;
+        const extraTop = outerPop ? Math.round(objH * 0.1) : 0;
         const top = Math.round((H2 - objH) / 2 + extraTop * 0.5);
         drawCard(g, card, art, (W2 - objW) / 2, top, objW);
       }

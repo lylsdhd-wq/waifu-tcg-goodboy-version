@@ -121,16 +121,23 @@ CF.forge = (() => {
       profile: (card.profile || []).map((g) => { const r = up(g.r); return r === "N" ? g : { ...g, r }; }),
     };
   }
-  // 评级盒：评分 1～10 的整数、8 位编号、英文标签、系列名（大写）
+  // 评级盒：评分 1～10 的整数（CGC 锁 10）、8～10 位编号、英文标签、系列名（大写）；CGC 另存四行自定义标签文字
   const slabOk = (x) => {
     if (!x || typeof x !== "object") return null;
+    const look = ["white", "psa", "cgc"].includes(x.look) ? x.look : "";
     const g = Math.round(+x.grade);
+    const cgcFields = {};
+    for (const k of ["cgc1", "cgc2", "cgc3", "cgc4"]) {
+      const v = U.str(x[k], 48);
+      if (v) cgcFields[k] = v;
+    }
     return {
-      grade: g >= 1 && g <= 10 ? g : 10,
-      cert: /^\d{8}$/.test(String(x.cert || "")) ? String(x.cert) : newCert(),
+      grade: look === "cgc" ? 10 : g >= 1 && g <= 10 ? g : 10,
+      cert: /^\d{8,10}$/.test(String(x.cert || "")) ? String(x.cert) : newCert(),
       label: U.str(x.label, 48).toUpperCase(),
       series: U.str(x.series, 40).toUpperCase(),
-      ...(x.look === "white" || x.look === "psa" ? { look: x.look } : {}),
+      ...(look ? { look } : {}),
+      ...cgcFields,
     };
   };
   // 市场价（玩家自己填）：大于 0 的数字、币别 CNY / USD / JPY / EUR；没填就没有这个键
@@ -275,6 +282,9 @@ CF.forge = (() => {
       ...((x) => (x ? { from: x } : {}))(U.str("from" in meta ? meta.from : c.from, 40)),
       ...((x) => (x ? { back: x } : {}))(["def", "eva00", "eva", "eva02", "own"].includes("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""),
       ...((x) => (x ? { foil: x } : {}))(["prism", "cross", "cosmos", "cosmos-lite", "cracked", "sunburst", "hex", "wave", "gold", "none"].includes("foil" in c ? c.foil : meta.foil) ? ("foil" in c ? c.foil : meta.foil) : ""),
+      ...((x) => (x ? { border: x } : {}))(["fractured"].includes("border" in c ? c.border : meta.border) ? ("border" in c ? c.border : meta.border) : ""),
+      ...((x) => (x && x !== "top" ? { popMode: x } : {}))(["top", "all", "inner", "none"].includes("popMode" in c ? c.popMode : meta.popMode) ? ("popMode" in c ? c.popMode : meta.popMode) : ""),
+      ...(("cleanFace" in c ? c.cleanFace : meta.cleanFace) ? { cleanFace: true } : {}),
       ...((x) => (x ? { price: x } : {}))("price" in c ? priceOk(c.price) : priceOk(meta.price)),
     };
     if (out.source?.opts) {

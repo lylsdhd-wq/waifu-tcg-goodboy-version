@@ -30,6 +30,23 @@ CF.view = (() => {
   ];
   const foilName = (card) => (FOILS.find((x) => x.k === (card?.foil || "")) || FOILS[0]).n;
   const hasFoil = (card) => (card?.foil === "none" ? false : card?.foil ? true : tierOf(card?.rarity) >= 4);
+  const BORDERS = [
+    { k: "", n: "默认" },
+    { k: "fractured", n: "碎镜镭射" },
+  ];
+  const POP_MODES = [
+    { k: "top", n: "顶部" },
+    { k: "all", n: "全向" },
+    { k: "inner", n: "破内框" },
+    { k: "none", n: "关闭" },
+  ];
+  const craftSummary = (card) => {
+    const parts = [];
+    if (card?.cleanFace) parts.push("纯净");
+    if (card?.border === "fractured") parts.push("碎镜");
+    if (card?.foil) parts.push(foilName(card));
+    return parts.length ? parts.join(" · ") : foilName(card);
+  };
 
   // 技能、特征的稀有度小标签；没有就不放
   // 卡面上的技能：最多四个，不足四个全上；稀有度高的先上（从高排到低，一样高的照原来的顺序）。
@@ -180,22 +197,22 @@ CF.view = (() => {
   //   不透明的图 → 就用那张图本身铺满整张卡（卡本来就是全图卡的版式，字叠在图上，不另外设计）。
   //   两种都照玩家调过的位置和大小（card.artFit = { x, y, s }：往右挪几成卡宽、往下挪几成卡高、放大几倍）。
   //   base 是没调之前的位置（以卡宽为 1：左、上（以卡高为 1）、宽），applyFit 套上玩家调的。
-  function baseOf(f, mini) {
-    if (f.pop) {
+  function baseOf(f, mini, popMode = "top") {
+    if (f.pop && popMode !== "inner" && popMode !== "none") {
       const at = place(f, 0.085);
       return { l: at.left / 100, t: at.top / 100, w: at.width / 100, ar: f.ar };
     }
-    const w = Math.max(1, 1.4 * f.ar); // 铺满：宽至少一张卡宽，高至少一张卡高
+    const w = Math.max(1, 1.4 * f.ar); // 铺满：宽至少一张卡宽，高至少一张卡高（破内框/全图与同画布背景像素级对齐）
     const h = w / f.ar / 1.4;
     return { l: (1 - w) / 2, t: (1 - h) / 2, w, ar: f.ar };
   }
   const FIT0 = { x: 0, y: 0, s: 1 };
-  // 立绘在卡面里的位置（以卡面的宽、高为 1）：分享图照它画，和卡页上一样（作者：分享出来的卡图不是出框的）
   function artRect(card, f) {
-    const b = baseOf(f), fit = card.artFit || FIT0, s = fit.s || 1;
+    const pm = card.popMode || "top";
+    const b = baseOf(f, false, pm), fit = card.artFit || FIT0, s = fit.s || 1;
     const h = b.w / b.ar / 1.4;
     const cx = b.l + b.w / 2 + (fit.x || 0), cy = b.t + h / 2 + (fit.y || 0);
-    return { l: cx - (b.w * s) / 2, t: cy - (h * s) / 2, w: b.w * s, h: h * s, pop: !!f.pop };
+    return { l: cx - (b.w * s) / 2, t: cy - (h * s) / 2, w: b.w * s, h: h * s, pop: !!(f.pop && pm !== "inner" && pm !== "none") };
   }
   function applyFit(img, b, fit = FIT0) {
     const s = fit.s || 1;
@@ -203,33 +220,28 @@ CF.view = (() => {
     const cx = b.l + b.w / 2 + (fit.x || 0), cy = b.t + h / 2 + (fit.y || 0);
     const L = cx - (b.w * s) / 2, T = cy - (h * s) / 2, W = b.w * s, H = h * s;
     Object.assign(img.style, { left: L * 100 + "%", top: T * 100 + "%", width: W * 100 + "%" });
-    // 卡面里那份：SEC 的烫金线在人物那里挖掉（人物压在线上面，作者：线在出框人物上面成何体统），位置记在卡上给 CSS 的遮罩用
     if (img._cv) for (const [k, v] of [["--ml", L], ["--mt", T], ["--mw", W]]) img._cv.style.setProperty(k, v.toFixed(4));
-    // 出框镀膜里的反光、扫光：铺回整张卡那么大、那个位置，和卡面里的是同一团光、同一道扫光，接得起来
     if (img._glare) Object.assign(img._glare.style, { left: (-L / W) * 100 + "%", top: (-T / H) * 100 + "%", width: (100 / W) + "%", height: (100 / H) + "%" });
   }
-  // 整张卡上的立绘（卡面里那份和出框那份）一起换位置：调整立绘的画面在拖、捏的时候用
   function setFit(cv, fit) {
     for (const img of cv.querySelectorAll(".cv-img")) img._base && applyFit(img, img._base, fit);
   }
-  // 立绘放进卡里。这张图以前量过、解过（同一个网址）就当场放进去（同步）：从收藏点开、返回时，新的那一页一排好就有图，
-  //   飞过去的那张卡也带着图（作者：点进系列、点开单卡的时候小图立绘会消失）。第一次见到的图才在后台解码、量好再放
   const done = new Map(); // 网址 → 量好的结果
   function place2(card, layer, pop, mini, ph, u, f, now = false) {
     const cv = layer.closest(".cv") || pop.closest(".cv");
-    const base = baseOf(f, mini);
+    const pm = card.popMode || "top";
+    const outerPop = !!(f.pop && pm !== "inner" && pm !== "none");
+    const base = baseOf(f, mini, pm);
     const img = Object.assign(el("img", "cv-img" + (now ? " now" : "")), { alt: "", src: u, decoding: "async" });
     img._base = base;
-    if (f.pop && cv) (img._cv = cv), cv.style.setProperty("--mu", `url("${u}")`);
+    if (f.pop && pm !== "none" && cv) (img._cv = cv), cv.style.setProperty("--mu", `url("${u}")`);
     applyFit(img, base, card.artFit);
-    if (f.pop) {
+    if (outerPop) {
       const top = img.cloneNode();
       top._base = base;
       applyFit(top, base, card.artFit);
       pop.append(top);
       cv?.classList.add("has-pop");
-      // 高罕卡（UR 起，和卡面的彩箔同一档）：伸出卡外的那截也镀上彩箔、反光（作者：镀膜没覆盖到出框部分）。
-      //   一层和人物一样大、一样位置的膜，用人物这张图当遮罩，只盖在人物身上
       if (cv && hasFoil(card)) {
         const fx = el("div", "cv-img cv-pop-fx");
         fx._base = base;
@@ -307,7 +319,10 @@ CF.view = (() => {
     cv.style.setProperty("--art-dz", on ? (artZ * artP).toFixed(4) : "0");
     cv.style.setProperty("--art-bl", on ? blurCss(artBlur) : "none");
     const artImg = cv.querySelector(".cv-art .cv-img");
-    if (artImg) artImg.style.zIndex = on ? String(Math.round((artZ + 2) * 100)) : "";
+    const artZIdx = Math.round((artZ + 2) * 100);
+    if (artImg) artImg.style.zIndex = on ? String(artZIdx) : "";
+    const fbd = cv.querySelector(".cv-fborder");
+    if (fbd) fbd.style.zIndex = on ? (cv.classList.contains("pop-none") ? String(Math.max(200, artZIdx + 1)) : "200") : "";
     if (bgFit !== undefined) setBgFit(cv, bgFit, sp);
     else {
       const b = cv.querySelector(".cv-bg");
@@ -383,7 +398,9 @@ CF.view = (() => {
       if (!u) return;
       const b = Object.assign(el("img", "cv-sign"), { alt: "", src: u, decoding: "async" });
       setSignFit(b, card.signFit);
-      face.querySelector(".cv-shade")?.after(b);
+      const shade = face.querySelector(".cv-shade");
+      if (shade) shade.after(b);
+      else face.append(b);
     };
     if (card._sign) return put(card._sign);
     if (!card.id || !CF.art?.url) return;
@@ -460,17 +477,26 @@ CF.view = (() => {
   //   小卡只留稀有度、名字和八项属性的长条（看形状，不看数字）。
   function front(card, { mini = false } = {}) {
     const t = tierOf(card.rarity);
+    const clean = !!card.cleanFace;
     // 设置里的「卡面」：完整（默认）或只留名字（正面只有稀有度、名字、称号，属性和技能翻到档案看）
     const plain = CF.util.store.get("cf.face") === "name";
     const fCls = card.foil ? ` f-${card.foil}` : "";
-    const c = el("div", `cv ${rclass(card.rarity)}${fCls}${mini ? " mini" : ""}${plain ? " plain" : ""}`);
-    if (t >= 2) c.append(el("div", "cv-glow")); // SR 是不动的淡光，SSR 起会呼吸
+    const bCls = card.border ? ` b-${card.border}` : "";
+    const pCls = card.popMode && card.popMode !== "top" ? ` pop-${card.popMode}` : "";
+    const c = el("div", `cv ${rclass(card.rarity)}${fCls}${bCls}${pCls}${clean ? " clean" : ""}${mini ? " mini" : ""}${plain ? " plain" : ""}`);
+    if (!clean && t >= 2) c.append(el("div", "cv-glow")); // SR 是不动的淡光，SSR 起会呼吸
     const frame = el("div", "cv-frame");
-    if (t >= 5) frame.append(el("div", "cv-ring"));
+    if (!clean && t >= 5) frame.append(el("div", "cv-ring"));
     c.append(frame);
     const face = el("div", "cv-face");
     const move = el("div", "cv-move"); // 跟着倾斜微微移动（视差）
     const art = el("div", "cv-art");
+    if (card.border === "fractured") {
+      const fb = el("div", "cv-fborder");
+      fb.setAttribute("aria-hidden", "true");
+      fb.innerHTML = `<img class="cv-fb-base" src="assets/fractured-border.webp" alt="" decoding="async"/><div class="cv-fb-holo"><i></i><b></b></div>`;
+      art.append(fb);
+    }
     move.append(art);
     face.append(move);
     if (hasFoil(card)) {
@@ -478,81 +504,78 @@ CF.view = (() => {
       foil.append(el("i"));
       face.append(foil);
     }
-    face.append(el("div", "cv-shade"));
+    if (!clean) face.append(el("div", "cv-shade"));
     signInto(card, face);
 
-    const p = el("div", "cv-panel");
-    const id = el("div", "cv-id");
-    id.append(el("b", null, fullName(card) || "（没有名字）"));
-    const sub = subline(card);
-    if (sub) id.append(el("span", null, sub));
-    p.append(id);
-    const stats = (card.stats || []).slice(0, 8);
-    // 收藏页的小卡和大卡一模一样，只是缩小（作者：变成缩略图时卡面不能变）；字都用 cqw，跟着卡的宽度缩
-    if (!plain) {
-      // 卡面只放看得出她是谁、有多强的东西；技能的说明都在档案（作者：卡面放具体描述根本没法看）
-      //   字不截断、不出省略号，放不下就换行；没有一格一格的底，立绘从字后面透出来（全图卡，不是普卡的画法）
-      if (tagsOf(card).length) p.append(el("div", "cv-tags", tagsOf(card).slice(0, 4).join(" · ")));
-      const st = el("div", "cv-stats");
-      for (const s of stats) {
-        const d = el("div");
-        d.append(el("span", null, abbr(s.k)), el("b", null, String(s.v)));
-        st.append(d);
-      }
-      p.append(st);
-      const sk = faceList(card, card.skills);
-      if (sk.length) {
-        const box = el("div", "cv-skills");
-        for (const s of sk) {
-          const r = el("span");
-          r.append(rk(s.r), el("b", null, s.n));
-          box.append(r);
+    if (!clean) {
+      const p = el("div", "cv-panel");
+      const id = el("div", "cv-id");
+      id.append(el("b", null, fullName(card) || "（没有名字）"));
+      const sub = subline(card);
+      if (sub) id.append(el("span", null, sub));
+      p.append(id);
+      const stats = (card.stats || []).slice(0, 8);
+      if (!plain) {
+        if (tagsOf(card).length) p.append(el("div", "cv-tags", tagsOf(card).slice(0, 4).join(" · ")));
+        const st = el("div", "cv-stats");
+        for (const s of stats) {
+          const d = el("div");
+          d.append(el("span", null, abbr(s.k)), el("b", null, String(s.v)));
+          st.append(d);
         }
-        p.append(box);
+        p.append(st);
+        const sk = faceList(card, card.skills);
+        if (sk.length) {
+          const box = el("div", "cv-skills");
+          for (const s of sk) {
+            const r = el("span");
+            r.append(rk(s.r), el("b", null, s.n));
+            box.append(r);
+          }
+          p.append(box);
+        }
       }
-      // 卡面只放技能，特征只在档案（作者定的）
+      {
+        const foot = el("div", "cv-foot");
+        foot.append(el("span", null, "WAIFU TCG"), el("span", null, `${card.rarity || ""} · No.${serial(card.id || card.name)}`));
+        p.append(foot);
+      }
+      face.append(p);
     }
-    {
-      const foot = el("div", "cv-foot");
-      foot.append(el("span", null, "WAIFU TCG"), el("span", null, `${card.rarity || ""} · No.${serial(card.id || card.name)}`));
-      p.append(foot);
-    }
-    face.append(p);
     if (hasFoil(card)) face.append(el("div", "cv-sheen"));
-    if (!mini && t >= 3) face.append(el("div", "cv-burst"));
+    if (!mini && !clean && t >= 3) face.append(el("div", "cv-burst"));
     if (!mini) face.append(el("div", "cv-glare"));
     c.append(face);
 
-    // 出框的那一份：盖在边框上，只露出卡的上缘以上
     const popMove = el("div", "cv-move cv-popwrap");
     const pop = el("div", "cv-pop");
     popMove.append(pop);
     c.append(popMove);
     artInto(card, art, pop, mini);
 
-    // 上排的两颗（盖在出框的头上面，字不会被挡）
-    const top = el("div", "cv-top");
-    const rb = el("span", "cv-rar");
-    rb.append(el("b", null, card.rarity || ""));
-    top.append(rb);
-    const src = el("span", "cv-src");
-    const srcT = el("span", "cv-src-t", workOf(card));
-    src.append(srcT);
-    inkMid(srcT);
-    top.append(src);
-    // 作品名太长：把字缩小到放得下，不出省略号（作者最讨厌省略号）；照比例记下来，卡变大变小都一样
-    const fitSrc = () => {
-      if (!src.isConnected || !src.clientWidth) return;
-      src.style.fontSize = "";
-      const base = parseFloat(getComputedStyle(src).fontSize), w = c.clientWidth || 1;
-      let f = base;
-      while (src.scrollWidth > src.clientWidth + 0.5 && f > base * 0.45) src.style.fontSize = (f -= base * 0.04) + "px";
-      if (f < base) src.style.fontSize = ((f / w) * 100).toFixed(2) + "cqw";
-    };
-    requestAnimationFrame(() => requestAnimationFrame(fitSrc));
-    c.append(top);
-    const o = ornaments(t);
-    if (o) c.append(o);
+    if (!clean) {
+      const top = el("div", "cv-top");
+      const rb = el("span", "cv-rar");
+      rb.append(el("b", null, card.rarity || ""));
+      top.append(rb);
+      const src = el("span", "cv-src");
+      const srcT = el("span", "cv-src-t", workOf(card));
+      src.append(srcT);
+      inkMid(srcT);
+      top.append(src);
+      const fitSrc = () => {
+        if (!src.isConnected || !src.clientWidth) return;
+        src.style.fontSize = "";
+        const base = parseFloat(getComputedStyle(src).fontSize), w = c.clientWidth || 1;
+        let f = base;
+        while (src.scrollWidth > src.clientWidth + 0.5 && f > base * 0.45) src.style.fontSize = (f -= base * 0.04) + "px";
+        if (f < base) src.style.fontSize = ((f / w) * 100).toFixed(2) + "cqw";
+      };
+      requestAnimationFrame(() => requestAnimationFrame(fitSrc));
+      c.append(top);
+      const o = ornaments(t);
+      if (o) c.append(o);
+    }
     watch(c);
     return c;
   }
@@ -643,7 +666,7 @@ CF.view = (() => {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
     return `<svg class="qr" viewBox="-4 -4 ${n + 8} ${n + 8}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-4" y="-4" width="${n + 8}" height="${n + 8}" class="q0"/><path class="q1" d="${d}"/></svg>`;
   }
-  const qrText = (card, sl) => ["PSAC", sl.cert, `${gradeWord(sl.grade)} ${+sl.grade || 10}`, sl.label || "", "WAIFU TCG"].filter(Boolean).join(" | ");
+  const qrText = (card, sl) => [sl.look === "cgc" ? "CGC" : sl.look === "psa" ? "PSA" : "PSAC", sl.cert, sl.look === "cgc" ? "PRISTINE 10" : `${gradeWord(sl.grade)} ${+sl.grade || 10}`, sl.cgc1 || sl.label || "", sl.cgc2 || "WAIFU TCG"].filter(Boolean).join(" | ");
   // 条码：真的 Code 128（C 字集，两位数字一个码），把编号编进去，扫得出来（作者：以前照编号乱画的条码不真实）。
   //   回传 {list: [[起点, 宽], ...] 黑条, n: 总格数}，左右各留 10 格空白（标准要求的静区）
   const C128 = "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232".split(" ");
@@ -787,13 +810,51 @@ CF.view = (() => {
       `<rect x="${R - 0.2}" y="4.4" width="0.4" height="13.6" fill="${INK2}"/></svg>`;
   }
 
+  function fitCgcLabel(box) {
+    const run = () => {
+      if (!box.isConnected) return;
+      const wrap = box.querySelector(".sl-cgc-lines");
+      if (!wrap || !wrap.clientWidth) return;
+      const lines = [...wrap.querySelectorAll(".sl-cgc-l")];
+      lines.forEach((d) => (d.style.fontSize = ""));
+      const base = parseFloat(getComputedStyle(lines[0]).fontSize);
+      if (!base) return;
+      let f = base;
+      const over = () => lines.some((d) => d.scrollWidth > d.clientWidth + 0.5);
+      while (over() && f > base * 0.52) {
+        f -= 0.25;
+        lines.forEach((d) => (d.style.fontSize = f + "px"));
+      }
+    };
+    requestAnimationFrame(() => requestAnimationFrame(run));
+    document.fonts?.ready.then(run);
+  }
+  function cgcLinesOf(card, sl) {
+    const year = new Date(card.created || Date.now()).getFullYear();
+    return [
+      sl.cgc1 || card.name || sl.label || "",
+      sl.cgc2 || `WAIFU TCG (${year})`,
+      sl.cgc3 || [sl.series, serial(card.id || card.name)].filter(Boolean).join(" - "),
+      sl.cgc4 || [card.rarity || "", card.border === "fractured" ? "Fractured Foil" : ""].filter(Boolean).join(" - "),
+    ];
+  }
+
   function slab(card, { mini = false, back = false } = {}) {
     const sl = card.slab || {};
-    const g = +sl.grade || 10;
     const psa = sl.look === "psa";
-    const s = el("div", "slab" + (sl.look === "white" ? " white" : psa ? " psa" : "") + (g === 10 ? " g10" : "") + (mini ? " mini" : "") + (back ? " rear" : ""));
+    const cgc = sl.look === "cgc";
+    const g = cgc ? 10 : +sl.grade || 10;
+    const s = el("div", "slab" + (sl.look === "white" ? " white" : psa ? " psa" : cgc ? " cgc" : "") + (g === 10 ? " g10" : "") + (mini ? " mini" : "") + (back ? " rear" : ""));
     const label = el("div", "sl-label");
-    if (back) {
+    if (cgc) {
+      if (back) {
+        label.innerHTML = `<div class="sl-cgc-holo" aria-hidden="true"></div><i class="sl-qr">${qr(qrText(card, sl), "CGC | " + (sl.cert || ""))}</i>`;
+      } else {
+        const lines = cgcLinesOf(card, sl);
+        label.innerHTML = `<div class="sl-cgc-lines"><div class="sl-cgc-l"></div><div class="sl-cgc-l"></div><div class="sl-cgc-l"></div><div class="sl-cgc-l"></div></div><div class="sl-cgc-foot">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
+        label.querySelectorAll(".sl-cgc-l").forEach((d, i) => (d.textContent = lines[i] || ""));
+      }
+    } else if (back) {
       label.innerHTML = psa
         ? `<div class="sl-top"><i class="sl-qr">${qr(qrText(card, sl), "PSA | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`
         : `<div class="sl-top"><b class="sl-wm">PSAC</b><i class="sl-shield"><b>PSAC</b></i><i class="sl-qr">${qr(qrText(card, sl), "PSAC | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
@@ -813,10 +874,12 @@ CF.view = (() => {
     }
     const well = el("div", "sl-well");
     well.append(back ? reverse({ mini, card }) : front(card, { mini }));
-    if (psa) s.append(Object.assign(el("img", "sl-psa-img"), { src: back ? "assets/psa-back.webp" : "assets/psa-front.webp", alt: "", decoding: "async" }));
+    if (cgc) s.append(Object.assign(el("img", "sl-psa-img"), { src: back ? "assets/cgc-back.webp" : "assets/cgc-front.webp", alt: "", decoding: "async" }));
+    else if (psa) s.append(Object.assign(el("img", "sl-psa-img"), { src: back ? "assets/psa-back.webp" : "assets/psa-front.webp", alt: "", decoding: "async" }));
     else s.insertAdjacentHTML("beforeend", caseSvg(card));
     s.append(label, well);
-    fitLabel(label);
+    if (cgc && !back) fitCgcLabel(label);
+    else if (!cgc) fitLabel(label);
     return s;
   }
 
@@ -871,6 +934,7 @@ CF.view = (() => {
     let spx = 0, spy = 0, svx = 0, svy = 0, gx = 0, gy = 0, hx = 0, hy = 0;
     let gyroActive = false, baseB = null, baseG = null, seen = false;
     const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv");
+    const rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
     let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "";
     const rad = (d) => (d * Math.PI) / 180;
     const paint = () => {
@@ -898,6 +962,12 @@ CF.view = (() => {
           if (sx !== pSpx) (cvEl.style.setProperty("--spx", sx), (pSpx = sx));
           if (sy !== pSpy) (cvEl.style.setProperty("--spy", sy), (pSpy = sy));
         }
+      } else if (rearHolo && facing < 0) {
+        const mx = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
+        const my = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(rx)) * 0.9))).toFixed(3);
+        rearHolo.style.setProperty("--mx", mx);
+        rearHolo.style.setProperty("--my", my);
+        rearHolo.style.setProperty("--lit", lit.toFixed(3));
       }
     };
     const cleanupGyro = () => {
@@ -1254,5 +1324,5 @@ CF.view = (() => {
   if (typeof document !== "undefined" && document.body) faceFlags();
   else if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", faceFlags);
 
-  return { FOILS, foilName, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
+  return { FOILS, BORDERS, POP_MODES, foilName, craftSummary, cgcLinesOf, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
 })();

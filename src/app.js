@@ -431,10 +431,32 @@
     }
   };
   document.body.append(importInput);
+  const slabTag = (sl) => (sl ? (sl.look === "cgc" ? "CGC 10" : `${sl.look === "psa" ? "PSA" : "PSAC"} ${sl.grade}`) : "");
   function manualCardSheet() {
     openSheet((body, sh) => {
       body.append(el("h2", "sheet-h", "手动建卡"));
       const f = el("div", "form");
+      let clean = false;
+      const modeSeg = el("div", "seg");
+      const paintMode = () => {
+        modeSeg.querySelectorAll("button").forEach((b, i) => {
+          const on = (b.dataset.m === "clean") === clean;
+          b.classList.toggle("on", on);
+          if (on) modeSeg.style.setProperty("--i", i);
+        });
+        fPr.hidden = clean;
+        fTt.hidden = clean;
+        fRs.hidden = clean;
+        fBio.hidden = clean;
+        cleanHint.hidden = !clean;
+        nm.placeholder = clean ? "卡名（必填，仅用于档案与收藏列表）" : "角色名（必填）";
+      };
+      for (const [m, label] of [["std", "标准卡面"], ["clean", "纯净自绘"]]) {
+        const b = btn(label, null, "", () => ((clean = m === "clean"), paintMode()));
+        b.dataset.m = m;
+        modeSeg.append(b);
+      }
+      const cleanHint = el("p", "hint", "隐藏内置卡名、边框与技能区，适合导入外游 UI 图层与自定义立绘；建卡后可在「卡面工艺」里搭配碎镜镭射与破内框。");
       const nm = input("", "角色名（必填）");
       const pr = input("", "头衔（可选）");
       const tt = input("", "副标题 / 称号（可选）");
@@ -442,20 +464,28 @@
       const rs = el("select");
       for (const r of CF.util.RARITY) rs.append(Object.assign(el("option", null, r), { value: r, selected: r === "SR" }));
       const bio = area("", "简介 / 来历（可选）", 3);
+      const fNm = field("名字", nm);
+      const fPr = field("头衔", pr);
+      const fTt = field("副标题 / 称号", tt);
+      const fWk = field("作品 / 系列", wk);
+      const fRs = field("稀有度", rs);
+      const fBio = field("简介 / 来历", bio);
       const go = btn("创建卡牌", "check", "primary wide", () => {
         const name = nm.value.trim();
-        if (!name) return toast("先填角色名");
+        if (!name) return toast(clean ? "先填卡名" : "先填角色名");
         const work = wk.value.trim();
         const card = CF.forge.normalize(
-          {
-            name,
-            pre: pr.value.trim() || undefined,
-            title: tt.value.trim(),
-            rarity: rs.value || "SR",
-            bio: bio.value.trim(),
-            stats: CF.util.STATS.map((k) => ({ k, v: 70 })),
-            ...(work ? { from: work } : {}),
-          },
+          clean
+            ? { name, rarity: "SSR", cleanFace: true, popMode: "inner", stats: [], ...(work ? { from: work } : {}) }
+            : {
+                name,
+                pre: pr.value.trim() || undefined,
+                title: tt.value.trim(),
+                rarity: rs.value || "SR",
+                bio: bio.value.trim(),
+                stats: CF.util.STATS.map((k) => ({ k, v: 70 })),
+                ...(work ? { from: work } : {}),
+              },
           { source: { kind: work ? "canon" : "original", work } }
         );
         CF.forge.put(card);
@@ -463,7 +493,8 @@
         toast("已创建新卡");
         setTimeout(() => show(() => cardPage(card.id)), 220);
       });
-      f.append(field("名字", nm), field("头衔", pr), field("副标题 / 称号", tt), field("作品 / 系列", wk), field("稀有度", rs), field("简介 / 来历", bio), go);
+      f.append(modeSeg, cleanHint, fNm, fPr, fTt, fWk, fRs, fBio, go);
+      paintMode();
       body.append(f);
     });
   }
@@ -515,7 +546,7 @@
     t.append(el("b", "eco-name", CF.view.fullName(c)));
     const sub = CF.view.subline(c);
     if (sub) t.append(el("span", "eco-sub", sub));
-    if (c.slab) t.append(el("span", "eco-slab", `PSAC ${c.slab.grade}`));
+    if (c.slab) t.append(el("span", "eco-slab", slabTag(c.slab)));
     return t;
   };
   // 静态小图（作者：打开完整的卡以后截一张当缩图）：iPhone 的 Safari 不能把网页截成图，就用分享图那套 canvas
@@ -1545,14 +1576,15 @@
         paint();
       };
       serCell.append(el("span", "k", "系列"), serV, icon("down"), serSel);
-      // 评分
+      // 评分（CGC 锁定 PRISTINE 10）
       const grCell = el("label", "cell");
       const grSel = el("select");
       for (const [n, w] of CF.view.GRADES) grSel.append(Object.assign(el("option", null, `${w} ${n}`), { value: n, selected: n === +sl.grade }));
       const grV = el("span", "v", `${CF.view.gradeWord(sl.grade)} ${sl.grade}`);
+      const grChev = icon("down");
       grSel.onchange = () => ((sl.grade = +grSel.value), (grV.textContent = `${CF.view.gradeWord(sl.grade)} ${sl.grade}`), paint());
-      grCell.append(el("span", "k", "评分"), grV, icon("down"), grSel);
-      // 标签上的英文名：可以自己改；转圈钮让模型重起
+      grCell.append(el("span", "k", "评分"), grV, grChev, grSel);
+      // 标签上的英文名：可以自己改；转圈钮让模型重起（PSA / PSAC 样式）
       const lbCell = el("div", "cell");
       const lbIn = Object.assign(input(sl.label, "英文名"), { className: "v", maxLength: 48, autocapitalize: "characters" });
       lbIn.oninput = () => ((sl.label = lbIn.value.toUpperCase()), paint());
@@ -1570,24 +1602,58 @@
         reLb.classList.remove("spin-ic");
       });
       lbCell.append(el("span", "k", "名字"), lbIn, reLb);
-      // 编号：随机，可以重抽
+      // CGC 专属 4 行自定义标签（保留大小写，留空时自动用卡名/年份/系列/稀有度补全）
+      const cgcRows = [
+        ["cgc1", "第一行", card.name || "如 Spinerock Tyrant"],
+        ["cgc2", "第二行", "如 Magic: The Gathering (2026)"],
+        ["cgc3", "第三行", "如 Secrets of Strixhaven - 0287"],
+        ["cgc4", "第四行", "如 Mythic Rare - Fracture Foil"],
+      ].map(([k, label, ph]) => {
+        const row = el("div", "cell");
+        const inp = Object.assign(input(sl[k] || "", ph), { className: "v", maxLength: 48 });
+        inp.oninput = () => ((sl[k] = inp.value), paint());
+        row.append(el("span", "k", label), inp);
+        return row;
+      });
+      // 编号：支持手动输入 8-10 位数字，也可点右侧随机重抽
       const ceCell = el("div", "cell");
-      const ceV = el("span", "v ph", sl.cert);
-      ceCell.append(el("span", "k", "编号"), ceV, btn(null, "refresh", "icon sm re", () => ((sl.cert = CF.forge.newCert()), (ceV.textContent = sl.cert), paint())));
-      // 壳：透明（默认）或白色（两种都留着，可以切换）
+      const ceIn = Object.assign(input(sl.cert, "8-10 位数字"), { className: "v", maxLength: 10, inputMode: "numeric" });
+      ceIn.oninput = () => {
+        const d = ceIn.value.replace(/\D/g, "").slice(0, 10);
+        if (ceIn.value !== d) ceIn.value = d;
+        if (d) sl.cert = d;
+        paint();
+      };
+      ceCell.append(el("span", "k", "编号"), ceIn, btn(null, "refresh", "icon sm re", () => ((sl.cert = CF.forge.newCert()), (ceIn.value = sl.cert), paint())));
+      // 壳：透明 / 白色 / 经典 PSA / CGC 10
       const lkCell = el("label", "cell");
       const lkSel = el("select");
-      const lkLabel = (v) => (v === "white" ? "白色" : v === "psa" ? "经典" : "透明");
-      for (const [v, t] of [["", "透明"], ["white", "白色"], ["psa", "经典"]]) lkSel.append(Object.assign(el("option", null, t), { value: v, selected: v === (sl.look || "") }));
+      const lkLabel = (v) => (v === "white" ? "白色" : v === "psa" ? "经典 PSA" : v === "cgc" ? "CGC 10" : "透明");
+      for (const [v, t] of [["", "透明"], ["white", "白色"], ["psa", "经典 PSA"], ["cgc", "CGC 10"]]) lkSel.append(Object.assign(el("option", null, t), { value: v, selected: v === (sl.look || "") }));
       const lkV = el("span", "v", lkLabel(sl.look));
+      const syncLook = () => {
+        const isCgc = sl.look === "cgc";
+        grSel.disabled = isCgc;
+        grSel.hidden = isCgc;
+        grChev.hidden = isCgc;
+        if (isCgc) {
+          sl.grade = 10;
+          grV.textContent = "PRISTINE 10";
+        } else {
+          grV.textContent = `${CF.view.gradeWord(sl.grade)} ${sl.grade}`;
+        }
+        lbCell.hidden = isCgc;
+        for (const r of cgcRows) r.hidden = !isCgc;
+      };
       lkSel.onchange = () => {
         if (lkSel.value) sl.look = lkSel.value;
         else delete sl.look;
         lkV.textContent = lkLabel(sl.look);
+        syncLook();
         paint();
       };
       lkCell.append(el("span", "k", "壳"), lkV, icon("down"), lkSel);
-      cells.append(serCell, newRow, grCell, lkCell, lbCell, ceCell);
+      cells.append(serCell, newRow, lkCell, grCell, lbCell, ...cgcRows, ceCell);
       body.append(cells);
       body.append(btn(had ? "存好" : "装进去", "award", "primary wide", () => {
         const now = CF.forge.get(id);
@@ -1607,8 +1673,9 @@
         toast("拿出来了");
         setTimeout(() => render(0), 300);
       }));
+      syncLook();
       paint();
-      if (!sl.label) reLb.click(); // 第一次装：先让模型起英文名
+      if (!sl.label && sl.look !== "cgc" && !card.cleanFace) reLb.click(); // 第一次装：先让模型起英文名
     });
   }
 
@@ -1763,7 +1830,7 @@
           btn("换一张", "image", "", () => (file.click(), s.close())),
           btn("调位置和大小", "move", "", () => (s.close(), setTimeout(() => show(() => artPage(card.id), { still: true }), 260))),
           btn(card.spatial?.on ? "空间场景（已开启）" : "空间场景", "layers", "", () => (s.close(), setTimeout(() => show(() => spatialPage(card.id), { still: true }), 260))),
-          ...(kind === "pop" ? [btn(bg ? "换背景" : "加背景", "image", "", () => (bgFile.click(), s.close()))] : []),
+          ...(kind === "pop" || bg || card.cleanFace ? [btn(bg ? "换背景" : "加背景", "image", "", () => (bgFile.click(), s.close()))] : []),
           ...(bg ? [btn("拿掉背景", "trash", "ghost", async () => {
             await CF.art.del(CF.view.BG(card.id));
             const c = CF.forge.get(card.id);
@@ -1854,9 +1921,9 @@
         tile("档案", "book", () => later(s, () => show(() => profilePage(card.id)))),
         tile("编辑", "pencil", () => later(s, () => show(() => editPage(card.id)))),
         tile("立绘", "image", () => later(s, artBtn)),
-        tile("镭射镀膜", "sparkle", () => later(s, () => foilSheet(card.id)), { sub: CF.view.foilName(card) }),
+        tile("卡面工艺", "sparkle", () => later(s, () => foilSheet(card.id)), { sub: CF.view.craftSummary(card) }),
         tile("空间场景", "layers", () => later(s, () => show(() => spatialPage(card.id))), { sub: card.spatial?.on ? "已开启" : "" }),
-        tile("评级盒", "award", () => later(s, () => slabSheet(card.id)), { sub: card.slab ? `PSAC ${card.slab.grade}` : "" }),
+        tile("评级盒", "award", () => later(s, () => slabSheet(card.id)), { sub: slabTag(card.slab) }),
         tile("换卡背", "flip", () => later(s, backSheet)),
         tile("制作海报", "share", () => later(s, () => show(() => sharePage(card.id)))),
         tile("高清保存", "image", () => later(s, () => hdSheet(card.id)), { cls: "accent" }),
@@ -1890,34 +1957,83 @@
     return w;
   }
 
-  // 镭射镀膜图案选择：支持 8 种自定义图案 + 默认（跟随稀有度）+ 无镀膜，点选即时生效
+  // 卡面工艺：卡面模式（标准 / 纯净自绘）、边框工艺（默认 / 碎镜镭射）、破框方式（顶部 / 全向 / 破内框 / 关闭）+ 全卡镭射镀膜
   function foilSheet(id) {
     const card = CF.forge.get(id);
     if (!card) return;
-    openSheet((body, sh) => {
-      body.append(el("h2", "sheet-h", "镭射镀膜"));
-      const cur = card.foil || "";
+    let dirty = false;
+    const patch = (fn) => {
+      const now = CF.forge.get(id);
+      if (!now) return null;
+      const next = { ...now };
+      fn(next);
+      const saved = CF.forge.normalize(next, next);
+      CF.forge.put(saved);
+      dirty = true;
+      return saved;
+    };
+    const mkSeg = (items, curVal, onPick, cls = "") => {
+      const seg = el("div", "seg" + (cls ? " " + cls : ""));
+      let val = curVal;
+      const paint = () => seg.querySelectorAll("button").forEach((b, i) => {
+        const on = b.dataset.v === val;
+        b.classList.toggle("on", on);
+        if (on) seg.style.setProperty("--i", i);
+      });
+      for (const [v, label] of items) {
+        const b = btn(label, null, "", () => ((val = v), paint(), onPick(v)));
+        b.dataset.v = v;
+        seg.append(b);
+      }
+      paint();
+      return seg;
+    };
+    openSheet((body) => {
+      body.append(el("h2", "sheet-h", "卡面工艺"));
+      const craft = el("div", "craft-sec");
+      craft.append(
+        el("h3", null, "卡面模式"),
+        mkSeg([["std", "标准卡面"], ["clean", "纯净自绘"]], card.cleanFace ? "clean" : "std", (v) => {
+          patch((n) => (v === "clean" ? (n.cleanFace = true) : delete n.cleanFace));
+        }),
+        el("h3", null, "边框工艺"),
+        mkSeg(CF.view.BORDERS.map((b) => [b.k, b.n]), card.border || "", (v) => {
+          patch((n) => (v ? (n.border = v) : delete n.border));
+        }),
+        el("h3", null, "立绘破框方式"),
+        mkSeg(CF.view.POP_MODES.map((p) => [p.k, p.n]), card.popMode || "top", (v) => {
+          patch((n) => (v && v !== "top" ? (n.popMode = v) : delete n.popMode));
+        }, "seg4"),
+        el("p", "hint", "「破内框」让透明立绘压过碎镜边但工整裁在卡内，最适合装进评级盒与对齐外游 UI；「全向」在未装盒时允许左右及顶部破出卡外。"),
+        el("h3", null, "全卡镭射镀膜")
+      );
+      let curFoil = card.foil || "";
       const grid = el("div", "foil-grid");
+      const btns = [];
+      const paintFoil = () => {
+        for (const { b, k } of btns) {
+          const on = curFoil === k;
+          b.classList.toggle("on", on);
+          const ck = b.querySelector("svg.ic");
+          if (on && !ck) b.append(icon("check"));
+          else if (!on && ck) ck.remove();
+        }
+      };
       for (const f of CF.view.FOILS) {
-        const b = el("button", "foil-opt" + (cur === f.k ? " on" : ""));
+        const b = el("button", "foil-opt" + (curFoil === f.k ? " on" : ""));
         b.type = "button";
         b.append(el("i", "foil-sw f-" + (f.k || "auto")), el("span", null, f.n));
-        if (cur === f.k) b.append(icon("check"));
+        if (curFoil === f.k) b.append(icon("check"));
         b.onclick = () => {
-          const now = CF.forge.get(id);
-          if (!now) return sh.close();
-          const next = { ...now };
-          if (f.k) next.foil = f.k;
-          else delete next.foil;
-          CF.forge.put(CF.forge.normalize(next, next));
-          sh.close();
-          toast(f.k ? `已切换为「${f.n}」镀膜` : "已恢复默认镀膜");
-          setTimeout(() => show(() => cardPage(id), { replace: true }), 200);
+          curFoil = f.k;
+          patch((n) => (f.k ? (n.foil = f.k) : delete n.foil));
+          paintFoil();
         };
+        btns.push({ b, k: f.k });
         grid.append(b);
       }
-      body.append(grid);
-    });
+      body.append(craft, grid);
+    }, { onClose: () => dirty && setTimeout(() => show(() => cardPage(id), { replace: true }), 60) });
   }
 
   // 高清保存：按需画一次高分辨率 PNG（画完立即释放画布，不卡死），支持相册高清图（适合苹果相册开空间场景）和透明底 PNG
@@ -1947,7 +2063,8 @@
         status.textContent = mode === "card" ? "正在绘制卡牌本体高清图…" : mode === "png" ? "正在绘制透明底高清图…" : "正在绘制相册高清图…";
         try {
           const { blob: b, w, h } = await CF.share.hd(card, { mode });
-          const fname = `${CF.view.fullName(card) || "card"}${card.slab && mode !== "card" ? "-PSAC" : ""}${mode === "photo" ? "-HD" : "-透明"}.png`;
+          const slabSuf = card.slab && mode !== "card" ? (card.slab.look === "cgc" ? "-CGC" : card.slab.look === "psa" ? "-PSA" : "-PSAC") : "";
+          const fname = `${CF.view.fullName(card) || "card"}${slabSuf}${mode === "photo" ? "-HD" : "-透明"}.png`;
           status.textContent = `${w} × ${h} · ${kb(b.size)}`;
           try {
             const how = await deliver(b, fname);
@@ -2554,7 +2671,7 @@
       onToggle.textContent = "已开启";
       onToggle.className = "btn sm primary";
       const n = sp.layers.length + 1;
-      sp.layers.push({ id: lid, name: `图层 ${n}`, z: 0.6, x: 0, y: 0, s: 1.06, blur: 0, p: 1 });
+      sp.layers.push({ id: lid, name: `图层 ${n}`, z: 0.6, x: 0, y: 0, s: 1, blur: 0, p: 1 });
       active = lid;
       rebuildCard();
       paintChips();
@@ -2614,7 +2731,7 @@
           nm,
           btn("换图", "image", "ghost sm", () => ((repTarget = cur.layer.id), pickRep.click())),
           btn("复原", "undo", "ghost sm", () => {
-            Object.assign(cur.layer, { z: 0, x: 0, y: 0, s: 1.06, blur: 0, p: 1 });
+            Object.assign(cur.layer, { z: 0, x: 0, y: 0, s: 1, blur: 0, p: 1 });
             paintChips(); paintControls(); syncView();
           }),
           btn(null, "trash", "icon ghost sm danger", () => {
