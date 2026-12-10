@@ -710,24 +710,24 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .slab.psa.rear .sl-strip { padding: 0 4.2%; mix-blend-mode: multiply; opacity: 0.9; }
 .slab.psa.rear .sl-strip .sl-bars { width: 27cqw; height: 3.1cqw; fill: #24252e; }
 .slab.psa.rear .sl-strip span { font-size: 4.3cqw; color: #262730; }
-/* CGC Pristine 10 黑金评级盒（实拍透明壳 + 右侧黑金 10 锁死徽章 + 左侧拉丝金动态 4 行文字/真条码/编号 + 背面动态二维码与全息防伪标反光） */
+/* CGC Pristine 10 黑金评级盒（实拍透明壳 + 右侧黑金 10 锁死徽章 + 左侧拉丝金动态 4 行文字/真条码/编号 + 背面透明底动态二维码与全息防伪标反光） */
 .slab.cgc { background: none; box-shadow: 0 24px 48px -22px rgba(0, 0, 0, 0.85); }
 .slab.cgc::after { content: none; }
 .slab.cgc .sl-well { background: none; box-shadow: none; z-index: 1; left: 10.75%; right: 10.75%; top: 28.9%; bottom: 5.8%; border-radius: calc(var(--mm) * 2.2); }
 .slab.cgc .sl-well > .cv { width: 100%; }
 .slab.cgc .sl-label { z-index: 3; background: none; box-shadow: none; border-radius: 0; }
-.slab.cgc:not(.rear) .sl-label { left: 13.9%; top: 10.4%; width: 50.6%; height: 12.6%; padding: 0.9% 1.2% 0.7% 1.5%; display: flex; flex-direction: column; justify-content: space-between; gap: 0; }
-.sl-cgc-lines { display: flex; flex-direction: column; gap: 0.2cqw; min-width: 0; }
-.sl-cgc-l { font: 700 3.7cqw/1.18 "Helvetica Neue", Arial, var(--sans); color: #161310; white-space: nowrap; overflow: hidden; letter-spacing: -0.01em; }
+.slab.cgc:not(.rear) .sl-label { left: 14.8%; top: 11.1%; width: 49.0%; height: 11.5%; padding: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; text-align: left; gap: 0; }
+.sl-cgc-lines { display: flex; flex-direction: column; gap: 0.25cqw; min-width: 0; text-align: left; }
+.sl-cgc-l { font: 700 3.35cqw/1.18 "Helvetica Neue", Arial, var(--sans); color: #161310; white-space: nowrap; overflow: hidden; letter-spacing: -0.01em; text-align: left; }
 .sl-cgc-l:empty { display: none; }
-.sl-cgc-foot { display: flex; align-items: center; justify-content: space-between; gap: 1.8cqw; margin-top: auto; }
-.sl-cgc-foot .sl-bars { width: 26cqw; height: 2.85cqw; fill: #161310; }
-.sl-cgc-foot span { font: 700 2.95cqw/1 "Helvetica Neue", Arial, var(--sans); color: #161310; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.sl-cgc-foot { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 1.8cqw; margin-top: auto; }
+.sl-cgc-foot .sl-bars { width: 25.5cqw; height: 2.55cqw; fill: #161310; flex: none; }
+.sl-cgc-foot span { font: 700 2.75cqw/1 "Helvetica Neue", Arial, var(--sans); color: #161310; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; flex: none; }
 .slab.cgc.rear .sl-label { inset: 0; width: 100%; height: 100%; padding: 0; display: block; }
-.slab.cgc.rear .sl-qr { left: 37.1%; top: 10.54%; width: 17.31%; height: 10.23%; padding: 0; border-radius: 0; background: transparent; box-shadow: none; mix-blend-mode: multiply; opacity: 0.92; }
+.slab.cgc.rear .sl-qr { left: 42.4%; top: 10.96%; width: 12.19%; height: 7.20%; padding: 0; border-radius: 0; background: transparent; box-shadow: none; opacity: 0.94; }
 .slab.cgc.rear .qr .q0 { fill: transparent; }
-.slab.cgc.rear .qr .q1 { fill: #1b1712; }
-.slab.cgc.rear .sl-cgc-holo { position: absolute; left: 13.2%; top: 7.5%; width: 23.2%; height: 15.1%; border-radius: 10%; pointer-events: none; overflow: hidden; mix-blend-mode: color-dodge; opacity: calc(0.14 + var(--lit, 0) * 0.42); }
+.slab.cgc.rear .qr .q1 { fill: #161310; }
+.slab.cgc.rear .sl-cgc-holo { position: absolute; left: 14.3%; top: 7.4%; width: 23.3%; height: 14.8%; border-radius: 10%; pointer-events: none; overflow: hidden; mix-blend-mode: color-dodge; opacity: calc(0.14 + var(--lit, 0) * 0.42); }
 .slab.cgc.rear .sl-cgc-holo::before { content: ""; position: absolute; inset: -65%; background: linear-gradient(122deg, transparent 22%, rgba(90, 235, 255, 0.72) 38%, rgba(255, 110, 220, 0.65) 50%, rgba(255, 235, 120, 0.72) 62%, transparent 78%); transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 60%), calc((var(--my, 0.5) - 0.5) * 40%), 0); }
 /* 卡面工艺面板（卡面模式 / 边框工艺 / 破框方式 / 镭射镀膜） */
 .craft-sec { display: grid; gap: 8px; margin-bottom: 16px; }

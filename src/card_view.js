@@ -629,7 +629,7 @@ CF.view = (() => {
   const gradeWord = (g) => (GRADES.find(([n]) => n === +g) || GRADES[0])[1];
   // 二维码：真的编出来（src/vendor/qrcode.js，Kazuhiko Arase 的 MIT 开源库），扫得出这张盒子的资料（作者：以前照编号乱画的格子不真实）。
   //   纠错 M、版本照内容自动挑；四周留 4 格空白（标准要求的静区）
-  function qr(text, fallback = "PSAC") {
+  function qr(text, fallback = "PSAC", { clear = false } = {}) {
     let q;
     const make = (t) => {
       const o = qrcode(0, "M");
@@ -647,15 +647,17 @@ CF.view = (() => {
     // 含数百个子路径的内联 SVG 容易在 GPU 合成时丢帧变白；预渲染成单张像素级 PNG <img> 彻底避免消失
     if (typeof document !== "undefined") {
       try {
-        const pad = 4, total = n + pad * 2;
+        const pad = clear ? 0 : 4, total = n + pad * 2;
         const scale = Math.max(2, Math.floor(192 / total));
         const size = total * scale;
         const cv = Object.assign(document.createElement("canvas"), { width: size, height: size });
         const g = cv.getContext("2d");
         if (g) {
-          g.fillStyle = "#ffffff";
-          g.fillRect(0, 0, size, size);
-          g.fillStyle = "#141019";
+          if (!clear) {
+            g.fillStyle = "#ffffff";
+            g.fillRect(0, 0, size, size);
+          }
+          g.fillStyle = clear ? "#161310" : "#141019";
           for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + pad) * scale, (y + pad) * scale, scale, scale);
           const url = cv.toDataURL("image/png");
           cv.width = cv.height = 0;
@@ -665,7 +667,8 @@ CF.view = (() => {
     }
     let d = "";
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
-    return `<svg class="qr" viewBox="-4 -4 ${n + 8} ${n + 8}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-4" y="-4" width="${n + 8}" height="${n + 8}" class="q0"/><path class="q1" d="${d}"/></svg>`;
+    const pad = clear ? 0 : 4;
+    return `<svg class="qr" viewBox="${-pad} ${-pad} ${n + pad * 2} ${n + pad * 2}" shape-rendering="crispEdges" aria-hidden="true">${clear ? "" : `<rect x="${-pad}" y="${-pad}" width="${n + pad * 2}" height="${n + pad * 2}" class="q0"/>`}<path class="q1" d="${d}"/></svg>`;
   }
   const qrText = (card, sl) => [sl.look === "cgc" ? "CGC" : sl.look === "psa" ? "PSA" : "PSAC", sl.cert, sl.look === "cgc" ? "PRISTINE 10" : `${gradeWord(sl.grade)} ${+sl.grade || 10}`, sl.cgc1 || sl.label || "", sl.cgc2 || "WAIFU TCG"].filter(Boolean).join(" | ");
   // 条码：真的 Code 128（C 字集，两位数字一个码），把编号编进去，扫得出来（作者：以前照编号乱画的条码不真实）。
@@ -849,7 +852,7 @@ CF.view = (() => {
     const label = el("div", "sl-label");
     if (cgc) {
       if (back) {
-        label.innerHTML = `<div class="sl-cgc-holo" aria-hidden="true"></div><i class="sl-qr">${qr(qrText(card, sl), "CGC | " + (sl.cert || ""))}</i>`;
+        label.innerHTML = `<div class="sl-cgc-holo" aria-hidden="true"></div><i class="sl-qr">${qr(qrText(card, sl), "CGC | " + (sl.cert || ""), { clear: true })}</i>`;
       } else {
         const lines = cgcLinesOf(card, sl);
         label.innerHTML = `<div class="sl-cgc-lines"><div class="sl-cgc-l"></div><div class="sl-cgc-l"></div><div class="sl-cgc-l"></div><div class="sl-cgc-l"></div></div><div class="sl-cgc-foot">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
