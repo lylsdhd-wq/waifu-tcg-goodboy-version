@@ -1295,7 +1295,7 @@
         status.textContent = "正在画…";
         try {
           const out = await CF.share.wall(cards, {
-            slab: pref.slab, cols: pref.cols, alive: () => n0 === seq,
+            slab: pref.slab, cols: pref.cols, title: name, alive: () => n0 === seq,
             onStep: (d, n) => n0 === seq && ((fill.style.width = `${Math.round((d / n) * 100)}%`), (status.textContent = `正在画 ${d} / ${n}`)),
           });
           if (n0 !== seq || !out) return;

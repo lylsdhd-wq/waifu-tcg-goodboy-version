@@ -944,7 +944,8 @@ CF.share = (() => {
     return { blob: b, w, h };
   }
 
-  // ── 系列长图：一个系列的卡排成瀑布流，炫耀整套收藏（作者要的：只有卡面，或卡面 + 评级盒，一个字都不写） ──
+  // ── 系列长图：一个系列的卡排成瀑布流，炫耀整套收藏（作者要的：只有卡面，或卡面 + 评级盒） ──
+  //   第一张最上面写系列名和张数（作者：像海报一样，只要系列名和张数；卡名、稀有度、WAIFU TCG 都不要）
   //   宽 1080；每张卡照单卡分享图同一套画法（drawCard / drawSlab），画完一张就放掉它的立绘。
   //   哪一列最短就往哪一列放：评级盒比裸卡高，出框的卡上面多留伸出去的头，自然错开。
   //   iPhone 的 Safari 一张画布最多约 1677 万像素（4096 × 4096），这里每张最高 14000px，卡多了就平均切成几张。
@@ -968,7 +969,7 @@ CF.share = (() => {
     return top < -0.005 ? Math.ceil(-top * (h - 2 * bw) - bw + 2) : 0;
   }
   // 排版：先量每张多高，再算要切几张、每张怎么排。回传 [{ h, items: [{ card, x, y, w, pad, boxed }] }]
-  async function wallPlan(cards, { slab = true, cols = 3 } = {}) {
+  async function wallPlan(cards, { slab = true, cols = 3, head = 0 } = {}) {
     const { M, G, cw } = wallGeo(cols);
     const sized = [];
     for (const card of cards) {
@@ -976,8 +977,8 @@ CF.share = (() => {
       const pad = boxed ? 0 : Math.max(0, await popTop(card, cw).catch(() => 0));
       sized.push({ card, boxed, pad, h: boxed ? (cw * 135.8) / 80.3 : cw * 1.4 + pad });
     }
-    const lay = (list) => {
-      const colY = Array(cols).fill(M), items = [];
+    const lay = (list, top = 0) => {
+      const colY = Array(cols).fill(M + top), items = [];
       for (const it of list) {
         let k = 0;
         for (let i = 1; i < cols; i++) if (colY[i] < colY[k] - 0.5) k = i;
@@ -986,18 +987,68 @@ CF.share = (() => {
       }
       return { h: Math.ceil(Math.max(...colY) - G + M), items };
     };
-    const total = sized.reduce((a, x) => a + x.h + G, 0) / cols + 2 * M;
+    const total = sized.reduce((a, x) => a + x.h + G, 0) / cols + 2 * M + head;
     for (let n = Math.max(1, Math.ceil(total / (WALL.MAXH * 0.92))); n <= sized.length; n++) {
       const per = Math.ceil(sized.length / n), pages = [];
-      for (let i = 0; i < sized.length; i += per) pages.push(lay(sized.slice(i, i + per)));
+      for (let i = 0; i < sized.length; i += per) pages.push(lay(sized.slice(i, i + per), i ? 0 : head));
       if (pages.every((p) => p.h <= WALL.MAXH)) return pages;
     }
-    return sized.map((x) => lay([x]));
+    return sized.map((x, i) => lay([x], i ? 0 : head));
   }
   // 画长图：回传 [{ blob, w, h }]（每张一张图）；onStep(画好几张, 一共几张)；alive() 变 false（面板收了）就停手、放掉画布，回传 null
-  async function wall(cards, { slab = true, cols = 3, onStep, alive = () => true } = {}) {
+  // 标题：系列名一行放得下就一行（字从 76 缩到 52），再长就照词换行，最多 3 行；下面一行小字写张数
+  const WALL_FONT = '800 {s}px "Noto Sans SC", sans-serif';
+  async function wallTitle(title, count, cols) {
+    const { M } = wallGeo(cols);
+    const text = String(title || "").trim();
+    if (!text) return null;
+    await within(Promise.all([document.fonts?.load(WALL_FONT.replace("{s}", 76), text), document.fonts?.load('500 32px "Noto Sans SC"', "0123456789张")].map((x) => x?.catch?.(() => {}))), 3000, null);
+    const g = document.createElement("canvas").getContext("2d");
+    if (!g) return null;
+    const max = WALL.W - 2 * M;
+    let size = 76;
+    for (; size > 56; size -= 2) if ((g.font = WALL_FONT.replace("{s}", size)), g.measureText(text).width <= max) break;
+    g.font = WALL_FONT.replace("{s}", size);
+    let lines = [text];
+    if (g.measureText(text).width > max) {
+      // 英文照空格换行，中日文照字换行
+      const parts = text.match(/[\u3000-\u9fff\uff00-\uffef]|[^\s\u3000-\u9fff\uff00-\uffef]+|\s+/g) || [text];
+      lines = [];
+      let line = "";
+      for (const pt of parts) {
+        const next = line + pt;
+        if (line.trim() && g.measureText(next.trimEnd()).width > max) (lines.push(line.trim()), (line = pt.trimStart()));
+        else line = next;
+      }
+      if (line.trim()) lines.push(line.trim());
+      if (lines.length > 3) {
+        lines = lines.slice(0, 3);
+        let last = lines[2];
+        while (last && g.measureText(last + "…").width > max) last = last.slice(0, -1);
+        lines[2] = last + "…";
+      }
+    }
+    const lh = Math.round(size * 1.18);
+    const sub = `${count} 张`;
+    const top = 40, gapSub = 18, subSize = 32, below = 64;
+    const h = top + lh * lines.length + gapSub + subSize + below;
+    const draw = (g2) => {
+      g2.save();
+      g2.textBaseline = "alphabetic";
+      g2.fillStyle = "rgba(255,255,255,0.96)";
+      g2.font = WALL_FONT.replace("{s}", size);
+      lines.forEach((ln, i) => g2.fillText(ln, M, M + top + lh * i + size * 0.9));
+      g2.fillStyle = "rgba(255,255,255,0.55)";
+      g2.font = `500 ${subSize}px "Noto Sans SC", sans-serif`;
+      g2.fillText(sub, M, M + top + lh * lines.length + gapSub + subSize * 0.85);
+      g2.restore();
+    };
+    return { h, draw };
+  }
+  async function wall(cards, { slab = true, cols = 3, title = "", onStep, alive = () => true } = {}) {
     if (!cards.length) return [];
-    const pages = await wallPlan(cards, { slab, cols });
+    const head = await wallTitle(title, cards.length, cols).catch(() => null);
+    const pages = await wallPlan(cards, { slab, cols, head: head?.h || 0 });
     if (!alive()) return null;
     const n = pages.reduce((a, p) => a + p.items.length, 0);
     let done = 0;
@@ -1015,6 +1066,7 @@ CF.share = (() => {
       dark.addColorStop(1, "rgba(8,5,14,0.5)");
       g.fillStyle = dark;
       g.fillRect(0, 0, WALL.W, p.h);
+      if (head && p === pages[0]) head.draw(g);
       for (const it of p.items) {
         if (!alive()) {
           c.width = c.height = 0;
