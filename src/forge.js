@@ -93,6 +93,7 @@ CF.forge = (() => {
     U.store.del("cf.thumbs");
     U.store.del("cf.order");
     U.store.del("cf.sealed");
+    U.store.del("cf.opened");
     return list.length;
   }
 

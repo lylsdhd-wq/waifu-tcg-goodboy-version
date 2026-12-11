@@ -669,7 +669,11 @@
     ids.forEach((id) => s.add(id));
     store.set("cf.sealed", [...s]);
   };
+  // 撕开过的卡记一笔（cf.opened）：节能模式下小图还没画好（或画失败）的卡也不会再被当成没拆封，
+  //   免得在空间场景、编辑页改完回到卡页时又播一次开包
   const unsealCard = (id) => {
+    const o = store.peek("cf.opened") || [];
+    if (!o.includes(id)) store.set("cf.opened", [...o, id]);
     const s = sealedIds();
     if (!s.delete(id)) return;
     store.set("cf.sealed", [...s]);
@@ -682,7 +686,13 @@
     if (a !== sealArr) (sealArr = a), (sealSet = new Set(a));
     return sealSet;
   };
-  const isSealed = (c) => sealedNow().has(c.id) || (eco() && !thumbs()[c.id]);
+  let openArr = null, openSet = new Set();
+  const openedNow = () => {
+    const a = store.peek("cf.opened") || [];
+    if (a !== openArr) (openArr = a), (openSet = new Set(a));
+    return openSet;
+  };
+  const isSealed = (c) => sealedNow().has(c.id) || (eco() && !thumbs()[c.id] && !openedNow().has(c.id));
   const packTile = (c) => {
     const p = el("div", "pack-tile");
     const ser = CF.forge.seriesOf(c);
@@ -2326,6 +2336,9 @@
     else if (fresh) setTimeout(() => ensureThumb(card), 3800);
     else if (window.requestIdleCallback) window.requestIdleCallback(() => ensureThumb(card), { timeout: 2000 });
     else setTimeout(() => ensureThumb(card), 700);
+    // 翻面亮相、撕包只播一次：卡页不留在 kept 里，从空间场景、编辑页回来会重新搭这页，
+    //   所以把堆栈里这一格换成普通卡页（还没撕开的照样是卡包）
+    if ((fresh || sealed) && stack.length) stack[stack.length - 1] = () => cardPage(id, { sealed: isSealed({ id }) });
     return w;
   }
 
