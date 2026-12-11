@@ -480,13 +480,15 @@ void main(){
   const SP = (id, lid) => id + "#sp:" + lid;
   const blurCss = (b) => (b > 0.05 ? `blur(${(b * 0.35).toFixed(2)}cqw)` : "none");
   // 背景的位置和大小：先铺满卡（cover），再照 bgFit 挪、放大（以卡宽、卡高为单位，以卡中间为准）；用 CSS 变量以叠加空间视差
+  // 空间视差最远推到几倍：holder 手指把玩模式 spx 上限 1.65（陀螺仪模式 1）。背景、立绘照这个留余量，转到很斜也不露出卡面底色
+  const SP_REACH = 1.65;
   function setBgFit(node, fit, sp) {
     const f = fit || {};
     const on = !!sp?.on;
     const dz = on ? (sp.bg?.z ?? -0.65) * (sp.bg?.p ?? 1) : 0;
     const baseS = f.s || 1;
-    // 开启空间场景时，背景至少略微放大以覆盖最大视差位移，避免倾斜时露出边缘空白
-    const sc = on && baseS >= 0.98 ? baseS + Math.abs(dz) * 0.075 : baseS;
+    // 开启空间场景时，背景至少略微放大以覆盖最大视差位移，避免倾斜时露出边缘空白（手指把玩最多推到 SP_REACH 倍）
+    const sc = on && baseS >= 0.98 ? baseS + Math.abs(dz) * 0.075 * SP_REACH : baseS;
     for (const b of node.matches?.(".cv-bg") ? [node] : node.querySelectorAll(".cv-bg")) {
       b.style.setProperty("--tx", (f.x || 0) * 100 + "%");
       b.style.setProperty("--ty", (f.y || 0) * 100 + "%");
@@ -503,6 +505,7 @@ void main(){
     const artZ = sp?.art?.z ?? 0.25, artP = sp?.art?.p ?? 1, artBlur = sp?.art?.blur || 0;
     cv.style.setProperty("--art-dz", on ? (artZ * artP).toFixed(4) : "0");
     cv.style.setProperty("--art-bl", on ? blurCss(artBlur) : "none");
+    cv.style.setProperty("--art-sc", on ? (1 + Math.abs(artZ * artP) * 0.075 * SP_REACH).toFixed(4) : "1");
     const artZIdx = Math.round((artZ + 2) * 100);
     for (const artImg of cv.querySelectorAll(".cv-art .cv-img")) artImg.style.zIndex = on ? String(artZIdx) : "";
     const fbd = cv.querySelector(".cv-fborder");

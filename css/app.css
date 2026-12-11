@@ -557,7 +557,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 /* 立绘的位置、大小由 card_view 的 applyFit 算（left / top / width，以整张卡为准），高照比例 */
 .cv-img { position: absolute; height: auto; max-width: none; animation: fade 0.5s var(--out) backwards; }
 .cv.is-spatial .cv-img { will-change: transform;
-  transform: translate3d(calc(var(--spx, 0) * var(--art-dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--spy, 0) * var(--art-dz, 0) * var(--sp-max, 3.4cqw)), 0); }
+  transform: translate3d(calc(var(--spx, 0) * var(--art-dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--spy, 0) * var(--art-dz, 0) * var(--sp-max, 3.4cqw)), 0) scale(var(--art-sc, 1)); } /* 立绘微微放大留余量（--art-sc），视差推到最远也不露出卡面底色 */
 .cv.is-spatial .cv-art .cv-img, .cv.is-spatial .cv-pop > img { filter: var(--art-bl, none); }
 .cv-img.now { animation: none; } /* 以前就解过、当场放进去的立绘不再淡入（不然换页、飞卡的时候图像是不见了又出来） */
 @keyframes fade { from { opacity: 0; } }
