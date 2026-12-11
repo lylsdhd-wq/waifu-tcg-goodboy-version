@@ -1085,7 +1085,7 @@ void main(){
     r.append(rearEl);
     obj.append(f, r);
     // depth、radius 是占宽度的几成（评级盒厚 6.3 mm、圆角 3.5 mm，盒宽 80.3 mm），照实际宽度换成 px
-    let ro = null;
+    let ro = null, lift = null;
     if (depth) {
       for (const k of ["l", "r", "t", "b"]) obj.append(el("i", "obj-e " + k));
       // 四个圆角也有侧面（作者：卡砖的四个角是空的）：每个角用几片小侧面沿着圆弧排一圈
@@ -1105,17 +1105,25 @@ void main(){
           Object.assign(c.style, { width: chord.toFixed(1) + "px", height: d.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - d / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
         });
       };
-      // 卡芯（作者：评级盒转到侧面，里面是空的，看不到卡的厚度）：盒子正反两面只是外壳上画的卡，
-      //   中间 z=0 再夹一张薄卡——正反两片半透明的暗面（稍微歪一点时在卡后面露出一道影子）+ 一圈白色卡边（转到侧面隔着透明壳看得到）。
-      //   位置照正面卡槽里那张卡量（各种壳的卡槽不一样，CGC 也是量出来的）；厚度照实卡夸张一点到 0.6 mm，至少 2px。
-      //   都是不会重画的静态小平面，转动时只是合成，iPhone 的 Safari 负担很小
-      const core = el("div", "obj-k"), kf = el("i", "obj-kf"), kb = el("i", "obj-kb"), KN = 2, kc = [];
+      // 卡芯（作者：评级盒转到侧面，里面是空的，看不到卡的厚度；卡面卡背贴在外壳上和中间的卡芯对不上）：
+      //   卡不再画在盒子的外壳上——正面、背面盒子卡槽里的卡被拿出来，夹在盒子正中间 z=0：卡面在 +厚度/2、卡背转 180° 在 -厚度/2，
+      //   四周一圈白色卡纸边，合成一张有厚度的卡；外壳只剩亚克力、标签，卡槽里留一个同尺寸的空位（.sl-ph）量位置。
+      //   厚度照实卡夸张一点到 0.6 mm，至少 2px。卡边都是静态小平面，转动时只是合成，iPhone 的 Safari 负担很小
+      const core = el("div", "obj-k"), kf = el("div", "obj-kf"), kb = el("div", "obj-kb"), KN = 2, kc = [];
       core.append(kf, kb);
       for (const k of ["l", "r", "t", "b"]) core.append(el("i", "obj-ke " + k));
       for (let q = 0; q < 4; q++) for (let k = 0; k < KN; k++) kc.push(core.appendChild(el("i", "obj-ke obj-kc")));
       obj.append(core);
+      lift = (shell, face) => {
+        const cv = shell.querySelector?.(".sl-well > .cv");
+        if (!cv) return;
+        cv.replaceWith(el("i", "sl-ph"));
+        face.replaceChildren(cv);
+      };
+      lift(frontEl, kf);
+      lift(rearEl, kb);
       const sizeCore = (w) => {
-        const cv = frontEl.querySelector?.(".sl-well > .cv");
+        const cv = frontEl.querySelector?.(".sl-well > .sl-ph");
         let x = 0, y = 0, n = cv;
         for (; n && n !== obj; n = n.offsetParent) (x += n.offsetLeft), (y += n.offsetTop);
         const cw = cv?.offsetWidth, ch = cv?.offsetHeight;
@@ -1144,8 +1152,8 @@ void main(){
     let spx = 0, spy = 0, svx = 0, svy = 0, gx = 0, gy = 0, hx = 0, hy = 0;
     let jx = 0, jy = 0, jvx = 0, jvy = 0, prevSpx = 0, prevSpy = 0, lastStepT = 0;
     let gyroActive = false, baseB = null, baseG = null, seen = false;
-    const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv");
-    const rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
+    const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv") || obj._kf?.querySelector(".cv");
+    let rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
     let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "", pJx = "", pJy = "";
     let kFront = null;
     const rad = (d) => (d * Math.PI) / 180;
@@ -1367,7 +1375,14 @@ void main(){
     hold.addEventListener("pointercancel", up);
     hold.addEventListener("lostpointercapture", up);
     paint();
-    return { el: hold, spin, enableGyro, recenter, gyroOn: () => gyroActive, destroy: cleanupGyro, showing: () => (Math.cos((ty * Math.PI) / 180) >= 0 ? "front" : "rear") };
+    // 换卡背：评级盒的话新背面卡槽里的卡也拿到卡芯后面
+    const setRear = (nr) => {
+      rearEl.replaceWith(nr);
+      rearEl = nr;
+      if (lift) lift(nr, obj._kb);
+      rearHolo = nr.querySelector?.(".sl-cgc-holo");
+    };
+    return { el: hold, spin, setRear, enableGyro, recenter, gyroOn: () => gyroActive, destroy: cleanupGyro, showing: () => (Math.cos((ty * Math.PI) / 180) >= 0 ? "front" : "rear") };
   }
 
   // 档案（卡页「⋯」→「档案」打开的一页；不是卡的背面）

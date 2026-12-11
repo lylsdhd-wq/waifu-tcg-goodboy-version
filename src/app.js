@@ -2018,7 +2018,7 @@
       CF.forge.put(c);
       card.back = k;
       const nr = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
-      rearEl.replaceWith(nr);
+      held.setRear(nr);
       rearEl = nr;
       if (held.showing() === "front") held.spin(180);
     };
