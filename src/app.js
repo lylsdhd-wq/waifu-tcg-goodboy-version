@@ -773,7 +773,7 @@
         stage.classList.remove("dragging");
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
-        CF.sfx?.tear(best);
+        CF.sfx?.tear(best, packs.length);
         const go = () => {
           if (!w.isConnected) return;
           st.phase = "stack";
@@ -821,6 +821,7 @@
         if (ripped) return;
         drag = { x: e.clientX, w: grid.offsetWidth || 320, moved: false };
         CF.sfx?.crinkle();
+        CF.sfx?.scrubReset?.();
         stage.classList.add("dragging");
         grid.setPointerCapture?.(e.pointerId);
       });
@@ -830,6 +831,7 @@
         if (dx > 8) drag.moved = true;
         const p = Math.min(1, dx / (drag.w * 0.5));
         stage.style.setProperty("--tear", p.toFixed(3));
+        if (drag.moved) CF.sfx?.scrub?.(p / 0.82); // 手指划封口一路有撕裂声，越撕越高
         if (p >= 0.82) rip();
       });
       const up = (tap) => {

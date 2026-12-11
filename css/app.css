@@ -1575,6 +1575,11 @@ body.sheet-open { overflow: hidden; }
   70% { opacity: 1; }
   100% { transform: translate3d(85%, -560%, 0) rotate(36deg) rotateX(230deg); opacity: 0; }
 }
+/* 进场：从最后面那包起一包接一包落到摞上（用 translate，不碰叠摞用的 transform），落齐后一道光扫过最前面那包，只扫一次 */
+.pack-multi .pack-anchor { animation: pkDrop 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) calc((9 - var(--i)) * 38ms) backwards; }
+@keyframes pkDrop { from { opacity: 0; translate: 0 -30%; } 60% { opacity: 1; } }
+.pack-multi .pack-anchor:first-child .pk-sheen { animation: pkSheen 1.3s cubic-bezier(0.45, 0, 0.25, 1) 0.75s 1 both; }
+.pack-stage.pack-multi.ripping .pk-sheen { animation: none; opacity: 0; }
 .pack-multi .pack-anchor.charging .pack-tilt { animation: pkShake 0.34s linear infinite; }
 .pack-multi .pack-anchor.charging .pk-beam { animation: pkCharge 0.34s ease-in-out infinite alternate; }
 /* 包里那张卡：藏在包身后面，顶端贴着撕口 */
@@ -1609,7 +1614,7 @@ body.sheet-open { overflow: hidden; }
 .pull-acts { display: flex; gap: 10px; margin-top: 22px; }
 .pull-acts .btn { flex: 1; min-height: 50px; border-radius: 14px; font-size: 16px; }
 .pull-acts .btn.primary { flex: 2; background: var(--accent); }
-@media (prefers-reduced-motion: reduce) { .pstk-deck.from-pack { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pstk-deck.from-pack, .pack-multi .pack-anchor, .pack-multi .pack-anchor:first-child .pk-sheen { animation: none; } }
 
 /* 爽一爽总览：十张落下的节奏放慢一点，和每张的「嗒」对齐（特效忍者） */
 .pull-slot.rise { animation-duration: 0.55s; animation-delay: calc(var(--d, 0) * 70ms + 120ms); }

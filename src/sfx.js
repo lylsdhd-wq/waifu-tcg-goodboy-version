@@ -359,6 +359,14 @@ CF.sfx = (() => {
       knock(t + 0.02, 0.09 + (layers - 1) * 0.03, 1100, 0.1);
       const air = filt("lowpass", 700, 0.5);
       noise(t + 0.05, 0.3).connect(air).connect(env(t + 0.05, 0.07 + (layers - 1) * 0.02, 0.04, 0.3)).connect(out(ctx.createGain(), 0, 0.1));
+      // 一摞封口条一条接一条翻着飞走：一串越来越高、往右上散开的「咻」，和 pkLidFly 每条错开 45ms 对齐
+      if (n >= 4) for (let k = 0, m = Math.min(5, Math.ceil(n / 2)); k < m; k++) {
+        const st = t + 0.06 + k * 0.09, f = 1400 + k * 380;
+        const bp = filt("bandpass", f, 1.6);
+        bp.frequency.setValueAtTime(f * 0.7, st);
+        bp.frequency.exponentialRampToValueAtTime(f * 1.8, st + 0.16);
+        noise(st, 0.2).connect(bp).connect(env(st, 0.06 - k * 0.006, 0.03, 0.18)).connect(out(ctx.createGain(), 0.15 + k * 0.12, 0.1));
+      }
       // 火花：跟撕口迸出的火花一起，档位越高越多越亮
       if (tier >= 1) sparkles(t + 0.06, 2 + tier * 2, 0.4, [31, 33, 36, 38, 40, 43, 45], 0.035 + tier * 0.006);
       if (tier >= 5) crash(t + 0.04, 0.05 + (tier - 5) * 0.015, 0.9);
