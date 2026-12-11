@@ -634,27 +634,34 @@
     else plate.remove();
     return body;
   }
-  // 撕开时从包口往上喷的光（照 PTCG 手游的出货演出）：扇形光柱 + 底下一层柔雾 + 四角星闪 + 往上飘的光点。
-  //   放在卡包后面，所以光是从包口往上冒；颜色和多寡照这包（或十包里最好那张）的稀有度：
-  //   SR 以下只有一束淡淡的光，SSR 起光柱带稀有度色、有星闪，SP 起整片彩虹、星闪最多。
-  //   全是渐层 + transform / opacity 动画，不用 filter 模糊；粒子最多 12 颗星 + 16 颗光点
+  // 撕开时包口的光（照ポケポケ的出货演出）：包口后面几道柔边的宽光束往上微微散开，底下一片淡淡的柔雾，几颗四角星闪、往上飘的小光点。
+  //   整团光放在卡包后面、以包口为中心，每一层的渐层在自己盒子边上都淡到 0（没有硬边），光束的底在包口以下、被包身挡住，所以不会盖到包。
+  //   SR 以下两道淡光；SSR–LR 五道，带一点稀有度色；SP 起七道，淡彩虹色、星闪最多。只用渐层 + transform / opacity，不用 filter
   function packBurst(tier, rc) {
-    const b = el("div", `pk-burst ${rc}` + (tier >= 6 ? " prism" : tier >= 3 ? " hot" : ""));
-    b.style.setProperty("--tier", tier);
-    b.append(el("i", "pkb-haze"), el("i", "pkb-fan"), el("i", "pkb-fan2"), el("i", "pkb-core"));
-    const stars = tier >= 6 ? 12 : tier >= 3 ? 4 + (tier - 3) * 2 : 0;
+    const kind = tier >= 6 ? "prism" : tier >= 3 ? "hot" : "low";
+    const b = el("div", `pk-burst ${rc} ${kind}`);
+    b.append(el("i", "pkb-haze"));
+    const beams = { prism: 7, hot: 5, low: 2 }[kind];
+    for (let i = 0; i < beams; i++) {
+      const f = beams > 1 ? i / (beams - 1) - 0.5 : 0; // -0.5 … 0.5：从左到右排在包口上
+      const x = 50 + f * (kind === "low" ? 14 : 26) + (Math.random() - 0.5) * 3;
+      const r = el("i", "pkb-ray" + (kind === "prism" ? " h" + (i % 5) : ""));
+      // 越靠两边越往外斜、越短越细，中间那几道最长最亮
+      r.style.cssText = `left:${x.toFixed(1)}%;--r:${((x - 50) * 1.3).toFixed(1)}deg;--w:${(0.75 + Math.random() * 0.5 - Math.abs(f) * 0.3).toFixed(2)};--h:${(1 - Math.abs(f) * 0.55 + Math.random() * 0.12).toFixed(2)};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(1.8 + Math.random() * 1.2).toFixed(2)}s`;
+      b.append(r);
+    }
+    b.append(el("i", "pkb-core"));
+    const stars = { prism: 8, hot: 2 + Math.min(3, tier - 3), low: 0 }[kind];
     for (let i = 0; i < stars; i++) {
       const s = el("i", "pkb-star");
       s.append(el("b"));
-      // 星闪落在光柱里：越靠中间越高
-      const x = 12 + Math.random() * 76, y = 8 + Math.abs(x - 50) * 0.9 + Math.random() * 40;
-      s.style.cssText = `left:${x.toFixed(1)}%;top:${Math.min(78, y).toFixed(1)}%;--s:${(0.45 + Math.random() * 0.75).toFixed(2)};--d:${(0.15 + Math.random() * 0.9).toFixed(2)}s;--t:${(0.9 + Math.random() * 0.8).toFixed(2)}s`;
+      s.style.cssText = `left:${(28 + Math.random() * 44).toFixed(1)}%;top:${(14 + Math.random() * 30).toFixed(1)}%;--s:${(0.5 + Math.random() * 0.7).toFixed(2)};--d:${(0.2 + Math.random() * 1.1).toFixed(2)}s;--t:${(1.1 + Math.random() * 0.9).toFixed(2)}s`;
       b.append(s);
     }
-    const dots = tier >= 6 ? 16 : tier >= 3 ? 10 : 5;
+    const dots = { prism: 12, hot: 8, low: 4 }[kind];
     for (let i = 0; i < dots; i++) {
       const d = el("i", "pkb-dot");
-      d.style.cssText = `left:${(25 + Math.random() * 50).toFixed(1)}%;--x:${(-40 + Math.random() * 80).toFixed(0)};--l:${(35 + Math.random() * 55).toFixed(0)};--s:${(0.5 + Math.random()).toFixed(2)};--d:${(0.1 + Math.random() * 1.2).toFixed(2)}s;--t:${(1.4 + Math.random() * 1.2).toFixed(2)}s`;
+      d.style.cssText = `left:${(36 + Math.random() * 28).toFixed(1)}%;--x:${(-30 + Math.random() * 60).toFixed(0)};--l:${(14 + Math.random() * 26).toFixed(0)};--s:${(0.5 + Math.random()).toFixed(2)};--d:${(0.1 + Math.random() * 1.4).toFixed(2)}s;--t:${(1.6 + Math.random() * 1.2).toFixed(2)}s`;
       b.append(d);
     }
     return b;
