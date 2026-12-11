@@ -1174,7 +1174,7 @@ void main(){
         : `<div class="sl-top"><b class="sl-wm">PSAC</b><i class="sl-shield"><b>PSAC</b></i><i class="sl-qr">${qr(qrText(card, sl), "PSAC | " + (sl.cert || ""))}</i></div><div class="sl-strip">${barSvg(sl.cert)}<span>${sl.cert || ""}</span></div>`;
     } else {
       const year = new Date(card.created || Date.now()).getFullYear();
-      const line1 = `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`.toUpperCase();
+      const line1 = (sl.top || `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`).toUpperCase();
       label.innerHTML = `<div class="sl-left"><div class="sl-line sl-series"></div><div class="sl-line sl-name"></div><div class="sl-line sl-var"></div></div><span class="sl-r sl-no"></span><span class="sl-r sl-b">${gradeWord(g)}</span><span class="sl-r sl-b">${g}</span><div class="sl-foot">${barSvg(sl.cert)}${psa ? "" : '<i class="sl-mark"><i></i><b>PSAC</b></i>'}<span>${sl.cert || ""}</span></div>${psa ? "" : labelSvg()}`;
       label.querySelector(".sl-series").textContent = line1;
       const nEl = label.querySelector(".sl-name");
@@ -1182,9 +1182,11 @@ void main(){
       label.querySelector(".sl-no").textContent = `#${serial(card.id || card.name)}`;
       const v = label.querySelector(".sl-var");
       const rar = String(card.rarity || "").toUpperCase();
-      v.textContent = rar;
-      const signed = card._sign ? Promise.resolve(true) : card.id ? Promise.resolve(CF.art?.url?.(SIGN(card.id))).then(Boolean, () => false) : Promise.resolve(false);
-      Promise.all([artKind(card), signed]).then(([k, sg]) => ((v.textContent = [rar, k === "pop" ? "OUT OF FRAME" : k === "full" ? "FULL ART" : "", sg ? "AUTO" : ""].filter(Boolean).join(" ")), fitLabel(label)));
+      v.textContent = sl.craft ? sl.craft.toUpperCase() : rar;
+      if (!sl.craft) {
+        const signed = card._sign ? Promise.resolve(true) : card.id ? Promise.resolve(CF.art?.url?.(SIGN(card.id))).then(Boolean, () => false) : Promise.resolve(false);
+        Promise.all([artKind(card), signed]).then(([k, sg]) => ((v.textContent = [rar, k === "pop" ? "OUT OF FRAME" : k === "full" ? "FULL ART" : "", sg ? "AUTO" : ""].filter(Boolean).join(" ")), fitLabel(label)));
+      }
     }
     const well = el("div", "sl-well");
     well.append(back ? reverse({ mini, card }) : front(card, { mini }));

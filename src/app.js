@@ -2160,12 +2160,14 @@
         newRow.hidden = true;
         fillSer();
         paintSer();
+        psaRows[0].ph();
         paint();
       };
       serSel.onchange = () => {
         if (serSel.value === "__new") return ((newRow.hidden = false), newIn.focus(), fillSer());
         sl.series = serSel.value;
         paintSer();
+        psaRows[0].ph();
         paint();
       };
       serCell.append(el("span", "k", "系列"), serV, icon("down"), serSel);
@@ -2195,6 +2197,24 @@
         reLb.classList.remove("spin-ic");
       });
       lbCell.append(el("span", "k", "名字"), lbIn, reLb);
+      // PSA / 原创标签的第一行（系列）和第三行（工艺）：自己写就照写，空着就照系列、稀有度自动排（作者：这两行以前改不了）
+      const autoTop = () => `${new Date(card.created || Date.now()).getFullYear()} WAIFU TCG${sl.series ? " " + sl.series : ""}`.toUpperCase();
+      const psaRows = [
+        ["top", "系列行", autoTop],
+        ["craft", "工艺行", () => String(card.rarity || "").toUpperCase() || "如 SSR FULL ART"],
+      ].map(([k, label, ph]) => {
+        const row = el("div", "cell");
+        const inp = Object.assign(input(sl[k] || "", ph()), { className: "v", maxLength: 48, autocapitalize: "characters" });
+        inp.oninput = () => {
+          const t = inp.value.trim();
+          if (t) sl[k] = inp.value;
+          else delete sl[k];
+          paint();
+        };
+        row.append(el("span", "k", label), inp);
+        row.ph = () => (inp.placeholder = ph());
+        return row;
+      });
       // CGC 专属 4 行自定义标签（保留大小写，留空时自动用卡名/年份/系列/稀有度补全）
       const cgcRows = [
         ["cgc1", "第一行", card.name || "如 Spinerock Tyrant"],
@@ -2236,6 +2256,7 @@
           grV.textContent = `${CF.view.gradeWord(sl.grade)} ${sl.grade}`;
         }
         lbCell.hidden = isCgc;
+        for (const r of psaRows) r.hidden = isCgc;
         for (const r of cgcRows) r.hidden = !isCgc;
       };
       lkSel.onchange = () => {
@@ -2246,7 +2267,7 @@
         paint();
       };
       lkCell.append(el("span", "k", "壳"), lkV, icon("down"), lkSel);
-      cells.append(serCell, newRow, lkCell, grCell, lbCell, ...cgcRows, ceCell);
+      cells.append(serCell, newRow, lkCell, grCell, psaRows[0], lbCell, psaRows[1], ...cgcRows, ceCell);
       body.append(cells);
       const save = () => {
         const now = CF.forge.get(id);

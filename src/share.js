@@ -660,9 +660,9 @@ CF.share = (() => {
     const tw = right - rw - 4 * cq - tx;
     const year = new Date(card.created || Date.now()).getFullYear();
     const lines = [
-      `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`,
+      sl.top || `${year} WAIFU TCG${sl.series ? " " + sl.series : ""}`,
       sl.label || "",
-      [card.rarity || "", art?.im ? (art.clear ? "OUT OF FRAME" : "FULL ART") : "", art?.sign ? "AUTO" : ""].filter(Boolean).join(" "),
+      sl.craft || [card.rarity || "", art?.im ? (art.clear ? "OUT OF FRAME" : "FULL ART") : "", art?.sign ? "AUTO" : ""].filter(Boolean).join(" "),
     ].map((t) => t.toUpperCase());
     const plan = CF.view.planLabel(lines, tw, sz, 3.55 * cq, 2.2 * cq, (t, b) => ((g.font = FONT(sz, b ? 700 : 400)), g.measureText(t).width));
     g.textAlign = "left";
@@ -735,7 +735,7 @@ CF.share = (() => {
     const who0 = CF.gemini.settings().user || "我";
     const text = [card.pre, card.name, card.title, card.job, ...(card.tags || []), ...(card.stats || []).map((x) => CF.view.abbr(x.k) + x.v), ...(card.skills || []).map((x) => x.n + x.r),
       ...(card.feats || []).map((x) => x.n + x.r), ...(card.profile || []).filter((x) => x.c === "性格").map((x) => x.n), card.source?.work, card.rarity,
-      card.slab?.series, card.slab?.label, card.slab?.cgc1, card.slab?.cgc2, card.slab?.cgc3, card.slab?.cgc4, "原作原创市场价的收藏我 · WAIFU TCG No.0123456789 GEMNTMIEXVGOODPRSA¥$円€,.", who0].filter(Boolean).join("");
+      card.slab?.series, card.slab?.top, card.slab?.label, card.slab?.craft, card.slab?.cgc1, card.slab?.cgc2, card.slab?.cgc3, card.slab?.cgc4, "原作原创市场价的收藏我 · WAIFU TCG No.0123456789 GEMNTMIEXVGOODPRSA¥$円€,.", who0].filter(Boolean).join("");
     await within(Promise.all([
       `900 96px "Noto Serif SC"`, `${CF.fonts.cur()[3]} 96px ${CF.fonts.cur()[2].split(",")[0]}`, `500 40px "Noto Sans SC"`, `600 40px "Noto Sans SC"`, `700 40px "Noto Sans SC"`, `800 40px "Noto Sans SC"`, `900 40px "Noto Sans SC"`,
       `700 40px "Unbounded"`, `900 80px "Unbounded"`, `400 40px "Smiley Sans"`, `700 40px "Barlow Condensed"`, `800 40px "Barlow Condensed"`,

@@ -193,6 +193,11 @@ CF.forge = (() => {
       const v = U.str(x[k], 48);
       if (v) cgcFields[k] = v;
     }
+    // PSA / 原创标签：第一行（系列）和第三行（工艺）可以自己写，空着就自动
+    for (const k of ["top", "craft"]) {
+      const v = U.str(x[k], 48);
+      if (v) cgcFields[k] = v;
+    }
     return {
       grade: look === "cgc" ? 10 : g >= 1 && g <= 10 ? g : 10,
       cert: /^\d{8,10}$/.test(String(x.cert || "")) ? String(x.cert) : newCert(),
