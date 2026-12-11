@@ -1242,10 +1242,10 @@
       }))));
     });
   }
-  // 系列长图（CF.share.wall）：预览在最上面（框里自己捲），下面一排是列数和评级盒开关，「分享」固定在面板底部。
+  // 系列长图（CF.share.wall）：预览在最上面（框里自己捲），下面一排是「海报｜纯卡」、列数和评级盒开关，「分享」固定在面板底部。
   //   还没拆的卡不放进去（不先剧透）；iPhone 的分享要在按的那一下叫，画完才能按。
   //   作者要的：先看到成品再按；档案大小不显示，只有切成好几张、或有没拆的卡时才多说一句
-  const wallPref = () => ({ slab: true, cols: 3, ...(store.peek("cf.wall") || {}) });
+  const wallPref = () => ({ slab: true, cols: 3, style: "poster", ...(store.peek("cf.wall") || {}) });
   function wallSheet(name, all) {
     const cards = all.filter((c) => !isSealed(c));
     const hid = all.length - cards.length;
@@ -1297,7 +1297,7 @@
         say(0);
         try {
           const out = await CF.share.wall(cards, {
-            slab: pref.slab, cols: pref.cols, title: name, alive: () => n0 === seq,
+            slab: pref.slab, cols: pref.cols, style: pref.style, title: name, alive: () => n0 === seq,
             onStep: (d, n) => n0 === seq && ((fill.style.width = `${Math.round((d / n) * 100)}%`), (status.textContent = `正在画 ${d} / ${n}`)),
           });
           if (n0 !== seq || !out) return;
@@ -1317,20 +1317,24 @@
           if (n0 === seq) opts.classList.remove("dim");
         }
       };
-      const save = () => store.set("cf.wall", { slab: pref.slab, cols: pref.cols });
-      const cols = el("div", "seg");
-      const paint = () => cols.querySelectorAll("button").forEach((b, i) => {
-        const on = b.dataset.v === String(pref.cols);
-        b.classList.toggle("on", on);
-        if (on) cols.style.setProperty("--i", i);
-      });
-      for (const v of [2, 3]) {
-        const b = btn(`${v} 列`, null, "", () => { if (pref.cols === v) return; pref.cols = v; paint(); save(); run(); });
-        b.dataset.v = String(v);
-        cols.append(b);
-      }
-      paint();
-      opts.append(cols);
+      const save = () => store.set("cf.wall", { slab: pref.slab, cols: pref.cols, style: pref.style });
+      const seg = (k, items) => {
+        const sg = el("div", "seg");
+        const paint = () => sg.querySelectorAll("button").forEach((b, i) => {
+          const on = b.dataset.v === String(pref[k]);
+          b.classList.toggle("on", on);
+          if (on) sg.style.setProperty("--i", i);
+        });
+        for (const [v, label] of items) {
+          const b = btn(label, null, "", () => { if (pref[k] === v) return; pref[k] = v; paint(); save(); run(); });
+          b.dataset.v = String(v);
+          sg.append(b);
+        }
+        paint();
+        return sg;
+      };
+      // 海报：系列名、张数、署名和柔光底色；纯卡：以前那种没有字的版本
+      opts.append(seg("style", [["poster", "海报"], ["plain", "纯卡"]]), seg("cols", [[2, "2 列"], [3, "3 列"]]));
       // 系列里有装评级盒的卡才给这个开关；关掉就只画卡面
       if (anySlab) {
         const tog = el("label", "wall-tog");

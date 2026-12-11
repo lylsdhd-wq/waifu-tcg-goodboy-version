@@ -945,7 +945,8 @@ CF.share = (() => {
   }
 
   // ── 系列长图：一个系列的卡排成瀑布流，炫耀整套收藏（作者要的：只有卡面，或卡面 + 评级盒） ──
-  //   第一张最上面写系列名和张数（作者：像海报一样，只要系列名和张数；卡名、稀有度、WAIFU TCG 都不要）
+  //   海报版（style "poster"）：第一张最上面写系列名、张数，再一行「谁的收藏 · 日期」；底是柔光渐层，颜色从卡的立绘里取。
+  //   作者：卡名、稀有度、WAIFU TCG 都不要。纯卡版（style "plain"）就是以前的样子：没有字，底是平的深色
   //   宽 1080；每张卡照单卡分享图同一套画法（drawCard / drawSlab），画完一张就放掉它的立绘。
   //   哪一列最短就往哪一列放：评级盒比裸卡高，出框的卡上面多留伸出去的头，自然错开。
   //   iPhone 的 Safari 一张画布最多约 1677 万像素（4096 × 4096），这里每张最高 14000px，卡多了就平均切成几张。
@@ -996,13 +997,15 @@ CF.share = (() => {
     return sized.map((x, i) => lay([x], i ? 0 : head));
   }
   // 画长图：回传 [{ blob, w, h }]（每张一张图）；onStep(画好几张, 一共几张)；alive() 变 false（面板收了）就停手、放掉画布，回传 null
-  // 标题：系列名一行放得下就一行（字从 76 缩到 52），再长就照词换行，最多 3 行；下面一行小字写张数
+  // 标题：系列名一行放得下就一行（字从 76 缩到 56），再长就照词换行，最多 3 行；下面一行小字写张数，再一行更淡的「谁的收藏 · 日期」（名字用设置里填的）
   const WALL_FONT = '800 {s}px "Noto Sans SC", sans-serif';
   async function wallTitle(title, count, cols) {
     const { M } = wallGeo(cols);
     const text = String(title || "").trim();
     if (!text) return null;
-    await within(Promise.all([document.fonts?.load(WALL_FONT.replace("{s}", 76), text), document.fonts?.load('500 32px "Noto Sans SC"', "0123456789张")].map((x) => x?.catch?.(() => {}))), 3000, null);
+    const d = new Date();
+    const sign = `${CF.gemini.settings().user || "我"}的收藏 · ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+    await within(Promise.all([document.fonts?.load(WALL_FONT.replace("{s}", 76), text), document.fonts?.load('500 32px "Noto Sans SC"', "0123456789张" + sign)].map((x) => x?.catch?.(() => {}))), 3000, null);
     const g = document.createElement("canvas").getContext("2d");
     if (!g) return null;
     const max = WALL.W - 2 * M;
@@ -1030,8 +1033,8 @@ CF.share = (() => {
     }
     const lh = Math.round(size * 1.18);
     const sub = `${count} 张`;
-    const top = 40, gapSub = 18, subSize = 32, below = 64;
-    const h = top + lh * lines.length + gapSub + subSize + below;
+    const top = 40, gapSub = 18, subSize = 32, gapSign = 14, signSize = 26, below = 64;
+    const h = top + lh * lines.length + gapSub + subSize + gapSign + signSize + below;
     const draw = (g2) => {
       g2.save();
       g2.textBaseline = "alphabetic";
@@ -1041,13 +1044,60 @@ CF.share = (() => {
       g2.fillStyle = "rgba(255,255,255,0.55)";
       g2.font = `500 ${subSize}px "Noto Sans SC", sans-serif`;
       g2.fillText(sub, M, M + top + lh * lines.length + gapSub + subSize * 0.85);
+      g2.fillStyle = "rgba(255,255,255,0.42)";
+      g2.font = `500 ${signSize}px "Noto Sans SC", sans-serif`;
+      g2.fillText(sign, M, M + top + lh * lines.length + gapSub + subSize + gapSign + signSize * 0.85);
       g2.restore();
     };
     return { h, draw };
   }
-  async function wall(cards, { slab = true, cols = 3, title = "", onStep, alive = () => true } = {}) {
+  // 底色：从几张卡的立绘里各取一个颜色（缩成 12 × 12，越鲜艳的点算得越重），前半和后半各平均成一个色，
+  //   再调成同样的亮度和不太低的饱和度，免得取到灰扑扑的颜色或亮到压过卡。取不到就回传 null（用平的深色）
+  async function wallTone(cards) {
+    const pick = cards.length <= 6 ? cards : Array.from({ length: 6 }, (_, i) => cards[Math.round((i * (cards.length - 1)) / 5)]);
+    const c = Object.assign(document.createElement("canvas"), { width: 12, height: 12 });
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return null;
+    const got = [];
+    for (const card of pick) {
+      const u = card.id ? await within(CF.art.url(card.id), 6000, null) : null;
+      const im = u ? await within(img(u), 6000, null) : null;
+      if (!im) continue;
+      g.clearRect(0, 0, 12, 12);
+      g.drawImage(im, 0, 0, 12, 12);
+      let px;
+      try { px = g.getImageData(0, 0, 12, 12).data; } catch { continue; }
+      let r = 0, gr = 0, b = 0, wt = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 128) continue;
+        const mx = Math.max(px[i], px[i + 1], px[i + 2]), mn = Math.min(px[i], px[i + 1], px[i + 2]);
+        const w = 0.05 + (mx ? (mx - mn) / mx : 0) ** 2;
+        r += px[i] * w; gr += px[i + 1] * w; b += px[i + 2] * w; wt += w;
+      }
+      if (wt) got.push([r / wt, gr / wt, b / wt]);
+    }
+    c.width = c.height = 0;
+    if (!got.length) return null;
+    const avg = (list) => list.reduce((a, x) => a.map((v, i) => v + x[i] / list.length), [0, 0, 0]);
+    const half = Math.ceil(got.length / 2);
+    const tune = ([r, g2, b]) => {
+      r /= 255; g2 /= 255; b /= 255;
+      const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b), d = mx - mn;
+      let h = 0;
+      if (d) h = mx === r ? ((g2 - b) / d) % 6 : mx === g2 ? (b - r) / d + 2 : (r - g2) / d + 4;
+      h = d < 0.06 ? 265 : (h * 60 + 360) % 360; // 几乎是灰的：用偏紫的灰，不硬拉成红色
+      const sat = d < 0.06 ? 0.18 : Math.min(0.6, Math.max(0.4, d / (1 - Math.abs(mx + mn - 1) || 1))), l = 0.42;
+      const k = (n) => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l);
+      const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+      return [f(0), f(8), f(4)];
+    };
+    return [tune(avg(got.slice(0, half))), tune(avg(got.slice(half).length ? got.slice(half) : got))];
+  }
+  async function wall(cards, { slab = true, cols = 3, title = "", style = "poster", onStep, alive = () => true } = {}) {
     if (!cards.length) return [];
-    const head = await wallTitle(title, cards.length, cols).catch(() => null);
+    const poster = style !== "plain";
+    const head = poster ? await wallTitle(title, cards.length, cols).catch(() => null) : null;
+    const tone = poster ? await wallTone(cards).catch(() => null) : null;
     const pages = await wallPlan(cards, { slab, cols, head: head?.h || 0 });
     if (!alive()) return null;
     const n = pages.reduce((a, p) => a + p.items.length, 0);
@@ -1061,6 +1111,22 @@ CF.share = (() => {
       const face2 = css("--face2") || "#140a22";
       g.fillStyle = face2;
       g.fillRect(0, 0, WALL.W, p.h);
+      if (tone) {
+        // 柔光渐层：上面偏第一个色、下面偏第二个色，左上和右下各一团光晕
+        const [a, b] = tone.map(([r, g2, bl]) => (al) => `rgba(${r},${g2},${bl},${al})`);
+        const lin = g.createLinearGradient(0, 0, WALL.W * 0.3, p.h);
+        lin.addColorStop(0, a(0.5));
+        lin.addColorStop(1, b(0.42));
+        g.fillStyle = lin;
+        g.fillRect(0, 0, WALL.W, p.h);
+        for (const [x, y, col] of [[WALL.W * 0.1, 0, a], [WALL.W * 0.95, p.h, b]]) {
+          const rg = g.createRadialGradient(x, y, 0, x, y, WALL.W * 1.05);
+          rg.addColorStop(0, col(0.45));
+          rg.addColorStop(1, col(0));
+          g.fillStyle = rg;
+          g.fillRect(0, 0, WALL.W, p.h);
+        }
+      }
       const dark = g.createLinearGradient(0, 0, 0, p.h);
       dark.addColorStop(0, "rgba(255,255,255,0.03)");
       dark.addColorStop(1, "rgba(8,5,14,0.5)");
