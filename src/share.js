@@ -469,12 +469,12 @@ CF.share = (() => {
       g.beginPath();
       g.roundRect(x + oi, y + oi, w - 2 * oi, h - 2 * oi, Math.max(2, rad - oi));
       g.lineWidth = Math.max(1, 0.25 * u);
-      g.strokeStyle = t >= 6 ? css("--gold") || "#e9c46a" : mixW(rc, 0.2);
+      g.strokeStyle = t >= 6 ? css("--c-gold") || "#e9c46a" : mixW(rc, 0.2);
       g.globalAlpha = 0.85;
       g.stroke();
       g.globalAlpha = 1;
       if (t >= 6) {
-        g.fillStyle = css("--gold") || "#e9c46a";
+        g.fillStyle = css("--c-gold") || "#e9c46a";
         for (const yy of [y + oi, y + h - oi]) {
           g.save();
           g.translate(x + w / 2, yy);

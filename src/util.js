@@ -71,7 +71,7 @@ CF.util = (() => {
   const KINKS = [];
   const ROLES = [];
   const FEELS = [];
-  const THEMES = [["sakura", "夜樱", "SAKURA NIGHT"], ["chrome", "液态铬", "LIQUID CHROME"], ["acid", "酸性", "ACID"], ["noir", "黑金", "NOIR GOLD"], ["cream", "奶霜", "CREAM"], ["glacier", "冰川", "GLACIER"]];
+  const THEMES = [["sakura", "夜樱", "SAKURA NIGHT"], ["chrome", "液态铬", "LIQUID CHROME"], ["acid", "酸性", "ACID"], ["noir", "黑金", "NOIR GOLD"], ["cream", "奶霜", "CREAM"], ["glacier", "冰川", "GLACIER"], ["washi", "和纸", "WASHI"], ["matcha", "抹茶", "MATCHA"], ["abyss", "深海", "ABYSS"], ["oled", "纯黑", "OLED"], ["auto", "跟随系统", "AUTO"]];
   const OPTS = { prof: "canon", heat: 0, role: "", feel: "", parts: [], want: [], avoid: [], fig: null };
   const CUPS = [];
   const FIG_RANGE = { h: [120, 220], kg: [30, 120] };

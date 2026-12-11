@@ -13,6 +13,9 @@
   --foil-etch: repeating-linear-gradient(128deg, rgba(255, 255, 255, 0.16) 0 1px, transparent 1px 4.5px);
   --foil-cross: repeating-linear-gradient(128deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 5px), repeating-linear-gradient(38deg, rgba(255, 255, 255, 0.12) 0 1px, transparent 1px 5px);
   --shine: #fffaf0; --face: #2a1240; --face2: #140a22; --face-sec: #3a2a10;
+  /* 卡面专用的金和暗色：主题会改 --gold / --shade（给介面的字和遮罩用），卡是实物不能跟着变，.cv 里面把它们换回这两个 */
+  --c-gold: #ffd36b; --c-shade: #06030a;
+  --obj-shadow: rgba(0, 0, 0, 0.8); /* 卡、评级盒的影子；浅色主题在 themes.css 换成带底色的淡影 */
   --ink: #f6effc; /* 卡面上的字：卡是实物，不跟主题换 */
   --sans: "Noto Sans SC", system-ui, -apple-system, "PingFang SC", sans-serif;
   --serif: "Noto Serif SC", "Songti SC", serif;
@@ -66,23 +69,23 @@ body { overflow: hidden; }
 .hd.stuck::before { opacity: 1; -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); } /* 模糊只在变成玻璃时才算 */
 .hd h1 { margin: 0; min-width: 0; flex: 0 1 auto; font: 700 17px var(--sans); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd .hd-n { flex: none; }
-.hd .btn.icon.primary { background: var(--cta); color: var(--on-accent); box-shadow: 0 10px 24px -12px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+.hd .btn.icon.primary { background: var(--cta); color: var(--on-accent); box-shadow: none; }
 .hd .btn.icon { flex: none; width: 42px; height: 42px; min-height: 42px; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line); }
 .gap { flex: 1 0 0; }
 /* 收藏页的大标题 */
 .big-hd { display: flex; align-items: flex-end; gap: 10px; padding: calc(env(safe-area-inset-top) + 34px) 0 16px; }
 .big-hd .brand { display: block; margin-bottom: 4px; font: 900 13px/1 var(--display); letter-spacing: 0.18em; background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.big-hd h1 { margin: 0; font: 900 38px/1.05 var(--sans); letter-spacing: 0.02em; }
+.big-hd h1 { margin: 0; font: 800 34px/1.1 var(--sans); letter-spacing: 0.01em; }
 .big-hd small { margin: 0 auto 5px 2px; font: 700 15px var(--display); color: var(--faint); }
 
-/* ── 按钮：现代扁平化风格（无拟物厚度与发光阴影，按压利落回弹） ── */
+/* ── 按钮：现代扁平化风格（无拟物厚度与发光阴影，按压利落回弹）；主要按钮（一般、顶栏、底栏抽卡）一律用主题的 --cta 渐层 ── */
 .btn { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; transition: transform 0.22s var(--ease), opacity 0.16s, background-color 0.16s; -webkit-user-select: none; user-select: none; }
 .btn:active, .btn.is-pressed { transform: scale(0.97); opacity: 0.78; transition: transform 0.12s var(--ease), opacity 0.12s; }
 .btn:disabled { opacity: 0.45; }
 .btn.icon { flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: transparent; border-color: transparent; }
 .btn.sm { min-height: 34px; padding: 0 10px; font-size: 13px; border-radius: 10px; }
 .btn.icon.sm { width: 34px; height: 34px; min-height: 34px; }
-.btn.primary { border: 0; color: var(--on-accent); font-weight: 700; background: var(--accent); box-shadow: none; }
+.btn.primary { border: 0; color: var(--on-accent); font-weight: 700; background: var(--cta); box-shadow: none; }
 .btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
 .btn.wide { width: 100%; margin-top: 12px; min-height: 50px; border-radius: 14px; font-size: 16px; }
 .btn.sticky { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 14px); }
@@ -95,11 +98,15 @@ body { overflow: hidden; }
 .dock .btn.on { color: var(--text); }
 /* 亮着的底色：在收藏（第一格）和设置（第三格）之间弹过去 */
 .dock .ind { position: absolute; z-index: 0; left: 6px; top: 6px; width: 78px; height: calc(100% - 12px); border-radius: 26px; background: color-mix(in srgb, var(--text) 10%, transparent); transform: translateX(calc(var(--t, 0) * (78px + 6px + 66px + 6px))); transition: transform 0.45s var(--ease); pointer-events: none; }
-.dock .btn.draw { width: 62px; height: 62px; margin: -12px auto; border-radius: 50%; color: var(--on-accent); background: var(--accent); box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 55%, transparent); }
+.dock .btn.draw { width: 62px; height: 62px; margin: -12px auto; border-radius: 50%; color: var(--on-accent); background: var(--cta); box-shadow: 0 6px 16px -8px var(--shadow); }
 .dock .btn.draw .ic { width: 25px; height: 25px; }
 
 /* ── 设置里的主题 ── */
 .veil { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+/* 换主题：新的颜色从点的那张主题卡画圆扩散开（View Transitions，Safari 18 起；不认得的退回上面那层 .veil 整页淡变）。
+   新旧两张整页截图不要预设的交叉淡化，只让新的那张照 app.js 给的圆形裁切长出来 */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 1; }
 .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .theme-card { display: grid; gap: 10px; padding: 10px; border: 0; border-radius: 22px; text-align: left; color: var(--text); cursor: pointer; background: var(--card); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line), 0 8px 24px -16px var(--shadow); transition: transform 0.5s var(--spring), box-shadow 0.35s var(--ease); }
 .theme-card.is-pressed { transform: scale(0.96); transition-duration: 0.16s; }
@@ -115,6 +122,8 @@ body { overflow: hidden; }
 .theme-card .pv-cards i.mid { width: 32px; height: 44px; background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 22%, var(--card)), var(--card)); box-shadow: inset 0 0 0 1.5px var(--accent), 0 6px 14px -4px var(--shadow); }
 .theme-card .pv-dock { display: flex; justify-content: center; padding: 4px; border-radius: 99px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); }
 .theme-card .pv-dock s { display: block; width: 42%; height: 10px; border-radius: 99px; background: var(--cta); }
+/* 「跟随系统」的预览：底下是浅色（奶霜），左上斜半边盖一张深色（夜樱） */
+.theme-card .pv .pv { position: absolute; inset: 0; z-index: 1; height: auto; border-radius: 0; box-shadow: none; clip-path: polygon(0 0, 100% 0, 0 100%); }
 .tc-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px 2px; }
 .tc-meta > span { font: 700 14px/1.2 var(--sans); }
 .tc-meta small { display: block; margin-top: 2px; font: 600 9.5px/1 var(--display); letter-spacing: 0.1em; color: var(--faint); }
@@ -303,7 +312,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
    档位越高层越多：N 素边；R 边有亮面；SR 不动的淡光晕；SSR 金属边、会呼吸的光晕、闪光；UR 多一圈内框、扫光；
    LR 彩虹边一直转；SP 鎏金边、一道白光绕着边转、角花；SSP 再加全息彩箔；SEC 黑底金砂、彩虹光绕边、光晕三色。
    动画只动 transform / opacity；小卡不放闪光、全息不动、光晕不呼吸；.is-off（不在画面里）全部暂停。 */
-.cv { --rc: var(--r-sr); --bw: 0.6cqw; --rad: 5.1cqw; position: relative; width: 100%; aspect-ratio: 5 / 7; border-radius: 5.1% / 3.64%; box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.8); container-type: inline-size; isolation: isolate; }
+.cv { --rc: var(--r-sr); --bw: 0.6cqw; --rad: 5.1cqw; --gold: var(--c-gold); --shade: var(--c-shade); position: relative; width: 100%; aspect-ratio: 5 / 7; border-radius: 5.1% / 3.64%; box-shadow: 0 16px 36px -16px var(--obj-shadow); container-type: inline-size; isolation: isolate; }
 .r-n { --rc: var(--r-n); } .r-r { --rc: var(--r-r); } .r-sr { --rc: var(--r-sr); } .r-ssr { --rc: var(--r-ssr); } .r-ur { --rc: var(--r-ur); }
 .r-lr { --rc: var(--r-lr); } .r-sp { --rc: var(--r-sp); } .r-ssp { --rc: var(--r-ssp); } .r-sec { --rc: var(--r-sec); }
 /* 边框粗细、圆角都用 cqw（卡宽的百分之几）：收藏页的小卡和大卡一模一样，只是缩小 */
@@ -708,7 +717,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 /* ── 卡背：所有卡共用。预设是作者给的图（img/back.webp）；玩家上传了就换成那张（.own） ── */
 .rev-face { position: absolute; inset: 0; border-radius: var(--rad); overflow: hidden; background: #0b0a12; }
 .rev-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.cv.rev { box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.8); }
+.cv.rev { box-shadow: 0 16px 36px -16px var(--obj-shadow); }
 
 /* ── 翻面：卡页点一下卡（或评级盒）就翻过去看卡背；抽到时先是卡背再翻过来 ── */
 /*   拿在手上：CF.view.holder。.obj 是 3D 的东西，正面在前、卡背转 180° 在后，看得到哪面由角度算（visibility），
@@ -758,12 +767,12 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
    标签白底黑字、装饰线（.sl-deco）；背面 PSAC 大字、蓝红盾、二维码，下面白条是条码和编号。位置照设计图量的毫米数 */
 .slab { --mm: calc(100cqw / 80.3); position: relative; width: 100%; aspect-ratio: 80.3 / 135.8; border-radius: 4.36% / 2.58%; container-type: inline-size; isolation: isolate;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08) 30%, rgba(255, 255, 255, 0.04) 60%, rgba(255, 255, 255, 0.15));
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5), inset 0 0 0 calc(var(--mm) * 0.7) rgba(255, 255, 255, 0.07), inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 24px 48px -22px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.35); }
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5), inset 0 0 0 calc(var(--mm) * 0.7) rgba(255, 255, 255, 0.07), inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 24px 48px -22px var(--obj-shadow), 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .slab::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none;
   background: linear-gradient(122deg, transparent 30%, rgba(255, 255, 255, 0.28) 38%, rgba(255, 255, 255, 0.1) 47%, transparent 52%, transparent 70%, rgba(255, 255, 255, 0.14) 76%, transparent 82%); }
 /* 白色的壳（照设计图的白色压克力，评级面板里切换） */
 .slab.white { background: linear-gradient(160deg, rgba(250, 251, 253, 0.96), rgba(232, 236, 242, 0.93) 45%, rgba(243, 245, 248, 0.95));
-  box-shadow: inset 0 0 0 calc(var(--mm) * 0.35) rgba(255, 255, 255, 0.95), inset 0 0 0 calc(var(--mm) * 0.6) rgba(200, 206, 215, 0.5), 0 24px 48px -22px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.25); }
+  box-shadow: inset 0 0 0 calc(var(--mm) * 0.35) rgba(255, 255, 255, 0.95), inset 0 0 0 calc(var(--mm) * 0.6) rgba(200, 206, 215, 0.5), 0 24px 48px -22px var(--obj-shadow), 0 0 0 1px rgba(0, 0, 0, 0.25); }
 .slab.white .sl-well { background: rgba(150, 158, 172, 0.28); box-shadow: inset 0 0 0 calc(var(--mm) * 0.2) rgba(160, 168, 180, 0.6), inset 0 1px 3px rgba(0, 0, 0, 0.18); }
 .sl-case { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .sl-label { position: absolute; left: calc(var(--mm) * 6.06); top: calc(var(--mm) * 5.08); width: calc(var(--mm) * 68.2); height: calc(var(--mm) * 21.6); border-radius: calc(var(--mm) * 0.5); display: grid; grid-template-columns: minmax(0, 1fr) auto;
@@ -819,7 +828,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .sl-well:has(.has-pop) { overflow: visible; z-index: 1; }
 .slab .sl-label { z-index: 2; }
 /* 经典 PSA 样式（实拍透明压克力壳 + 动态矢量标签） */
-.slab.psa { background: none; box-shadow: 0 24px 48px -22px rgba(0, 0, 0, 0.85); }
+.slab.psa { background: none; box-shadow: 0 24px 48px -22px var(--obj-shadow); }
 .slab.psa::after { content: none; }
 .sl-psa-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; z-index: 2; }
 .slab.psa .sl-well { background: none; box-shadow: none; z-index: 1; }
@@ -838,7 +847,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .slab.psa.rear .sl-strip .sl-bars { width: 27cqw; height: 3.1cqw; fill: #24252e; }
 .slab.psa.rear .sl-strip span { font-size: 4.3cqw; color: #262730; }
 /* CGC Pristine 10 黑金评级盒（实拍透明壳 + 右侧黑金 10 锁死徽章 + 左侧拉丝金动态 4 行文字/真条码/编号 + 背面透明底动态二维码与全息防伪标反光） */
-.slab.cgc { background: none; box-shadow: 0 24px 48px -22px rgba(0, 0, 0, 0.85); }
+.slab.cgc { background: none; box-shadow: 0 24px 48px -22px var(--obj-shadow); }
 .slab.cgc::after { content: none; }
 .slab.cgc .sl-well { background: none; box-shadow: none; z-index: 1; left: 10.75%; right: 10.75%; top: 28.9%; bottom: 5.8%; border-radius: calc(var(--mm) * 2.2); }
 .slab.cgc .sl-well > .cv { width: 100%; }
@@ -1048,7 +1057,8 @@ body.sheet-open { overflow: hidden; }
 .sheet-wrap { position: fixed; inset: 0; z-index: 40; }
 /* 遮罩：打开 0.6 秒慢慢暗下来，收起 0.42 秒 */
 .sheet-wrap::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--shade) 62%, transparent); opacity: 0; transition: opacity 0.42s var(--ease); }
-.sheet-wrap.on::before { opacity: 1; transition-duration: 0.6s; }
+.sheet-wrap.on::before { opacity: var(--dim, 1); transition-duration: 0.6s; }
+.sheet-wrap.dragging::before { transition: none; } /* 往下拖面板时暗幕跟着手指变淡（app.js 写 --dim） */
 /* 面板：玻璃，打开 0.6 秒（前快后慢、慢慢停），收起 0.42 秒先慢后快滑出 */
 .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; max-height: 90vh; margin: 0 auto; display: flex; flex-direction: column; border-radius: 30px 30px 0 0; background: color-mix(in srgb, var(--bg2) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line), 0 -20px 60px -20px var(--shadow); transform: translate3d(0, 104%, 0); transition: transform 0.6s var(--ease); will-change: transform; }
 .sheet-wrap.on .sheet { transform: none; }

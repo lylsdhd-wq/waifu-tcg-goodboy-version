@@ -229,12 +229,19 @@
       if (!dragging) return;
       e.preventDefault();
       panel.style.transition = "none";
-      panel.style.transform = `translate3d(0, ${Math.max(0, dy)}px, 0)`;
+      // 往下：跟着手指；往上拉过头：越拉越紧（橡皮筋），不会一下就卡死
+      const ty = dy >= 0 ? dy : -Math.sqrt(-dy) * 2.5;
+      panel.style.transform = `translate3d(0, ${ty}px, 0)`;
+      // 暗幕跟着往下拖的距离变淡
+      o.classList.add("dragging");
+      o.style.setProperty("--dim", (1 - Math.min(1, Math.max(0, dy) / (panel.offsetHeight || 1)) * 0.85).toFixed(3));
     }, { passive: false });
     panel.addEventListener("touchend", () => {
       if (!dragging) return;
       dragging = false;
       panel.style.transition = "";
+      o.classList.remove("dragging");
+      o.style.removeProperty("--dim");
       const fast = dy / Math.max(1, performance.now() - t0) > 0.6;
       if (dy > 90 || (fast && dy > 30)) {
         panel.style.transform = "translate3d(0, 104%, 0)";
@@ -400,8 +407,9 @@
       Promise.all([
         // 返回：上面那页滑出去、一路淡掉；底下那页从全透明淡回来。两页都是透明底时才不会叠在一起透出来
         //   上面那页前三成时间就淡完，底下那页等它淡完才出来：两页不会叠在一起
-        anim(old, [{ transform: "none", opacity: 1 }, { transform: "translate3d(30%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "translate3d(100%, 0, 0)", opacity: 0 }], 420, { easing: "cubic-bezier(0.4, 0, 0.2, 1)" }),
-        anim(page, [{ transform: "translate3d(-30%, 0, 0)", opacity: 0 }, { transform: "translate3d(-21%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "none", opacity: 1 }], 420, { easing: "cubic-bezier(0.4, 0, 0.2, 1)" }),
+        //   曲线和推进来一样用 iOS 那条（EASE），返回也是前段快、后段慢慢停
+        anim(old, [{ transform: "none", opacity: 1 }, { transform: "translate3d(30%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "translate3d(100%, 0, 0)", opacity: 0 }], 460),
+        anim(page, [{ transform: "translate3d(-30%, 0, 0)", opacity: 0 }, { transform: "translate3d(-21%, 0, 0)", opacity: 0, offset: 0.3 }, { transform: "none", opacity: 1 }], 460),
       ]).then(done);
     }
     go();
@@ -3118,29 +3126,58 @@
   }
 
   // ── 主题 ──
-  const themeNow = () => document.documentElement.dataset.theme || "sakura";
-  const paintChrome = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--chrome").trim() || "#120a1c");
-  function setTheme(k) {
+  // 存的是玩家选的那一个（可能是 auto＝跟随系统）；套在 <html> 上的是实际的那一套（auto：深色夜樱、浅色奶霜）
+  const themeNow = () => {
+    const t = store.get("cf.theme");
+    return CF.util.THEMES.some((x) => x[0] === t) ? t : document.documentElement.dataset.theme || "sakura";
+  };
+  const lightMq = matchMedia("(prefers-color-scheme: light)");
+  const themeOf = (k) => (k === "auto" ? (lightMq.matches ? "cream" : "sakura") : k);
+  const paintChrome = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--chrome").trim() || "#0e0914");
+  // 跟随系统：手机切深色、浅色时跟着换（整页慢慢淡过去）
+  lightMq.addEventListener?.("change", () => themeNow() === "auto" && setTheme("auto", null, true));
+  function setTheme(k, from, force) {
     const root = document.documentElement;
-    if (themeNow() === k) return;
+    if (!force && themeNow() === k) return;
+    store.set("cf.theme", k);
+    const real = themeOf(k);
+    if (root.dataset.theme === real) return;
+    const apply = () => ((root.dataset.theme = real), paintChrome());
+    if (reduce()) return apply();
+    // 从点的那张主题卡画圆扩散：新主题的整页截图照圆形裁切长出来（Safari 18 起）
+    if (from && document.startViewTransition) {
+      const r = from.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      const vt = document.startViewTransition(apply);
+      vt.ready
+        .then(() => root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 680, easing: EASE, pseudoElement: "::view-transition-new(root)" }))
+        .catch(() => {});
+      return;
+    }
     // 换之前先用旧的底色盖住整页，换好再慢慢淡掉：看起来是整页颜色慢慢变过去（只动 opacity）
     const veil = el("div", "veil");
     veil.style.background = getComputedStyle(root).getPropertyValue("--bg");
     document.body.append(veil);
-    root.dataset.theme = k;
-    store.set("cf.theme", k);
-    paintChrome();
-    if (reduce()) return veil.remove();
+    apply();
     veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 620, easing: EASE, fill: "both" }).finished.then(() => veil.remove());
   }
   function themePicker() {
     const g = el("div", "themes");
+    const pvInner = `<span class="pv-top"><b>WAIFU TCG</b><em class="pv-dot"></em></span><span class="pv-cards"><i></i><i class="mid"></i><i></i></span><span class="pv-dock"><s></s></span>`;
     for (const [k, name, en] of CF.util.THEMES) {
       const b = el("button", "theme-card" + (themeNow() === k ? " on" : ""));
       b.type = "button";
       const pv = el("div", "pv");
-      pv.dataset.theme = k;
-      pv.innerHTML = `<span class="pv-top"><b>WAIFU TCG</b><em class="pv-dot"></em></span><span class="pv-cards"><i></i><i class="mid"></i><i></i></span><span class="pv-dock"><s></s></span>`;
+      pv.dataset.theme = k === "auto" ? "cream" : k;
+      pv.innerHTML = pvInner;
+      if (k === "auto") {
+        // 跟随系统：浅色底上，斜着盖半张深色
+        const dark = el("div", "pv");
+        dark.dataset.theme = "sakura";
+        dark.innerHTML = pvInner;
+        pv.append(dark);
+      }
       const meta = el("div", "tc-meta");
       const nm = el("span", null, name);
       nm.append(el("small", null, en));
@@ -3149,9 +3186,10 @@
       meta.append(nm, ck);
       b.append(pv, meta);
       b.onclick = () => {
-        setTheme(k);
-        CF.rev = (CF.rev || 0) + 1;
+        if (themeNow() === k) return;
         g.querySelectorAll(".theme-card").forEach((x) => x.classList.toggle("on", x === b));
+        setTheme(k, pv);
+        CF.rev = (CF.rev || 0) + 1;
         toast(`换成「${name}」了`);
       };
       g.append(b);
