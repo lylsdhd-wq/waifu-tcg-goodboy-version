@@ -1499,7 +1499,39 @@ body.sheet-open { overflow: hidden; }
 .wall-foot { position: sticky; bottom: 0; z-index: 1; margin: 6px -20px calc(-1 * (env(safe-area-inset-bottom) + 24px)); padding: 14px 20px calc(env(safe-area-inset-bottom) + 14px); background: linear-gradient(to bottom, transparent, var(--bg2) 14px); }
 
 /* ── 展示柜：柜子列表、挑卡清单 ── */
-.shelf-list { margin-top: 4px; }
+.shelf-list { display: grid; gap: 10px; margin-top: 4px; }
+/* 扁平：主题卡片底色 + 细边线，不加阴影、不加反光；底边一条最高稀有度的纯色细条 */
+.shelf-card { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--text); text-align: left; font: inherit; overflow: hidden; cursor: pointer; transition: transform 0.16s var(--out), border-color 0.18s; }
+.shelf-card:active, .shelf-card.is-pressed { transform: scale(0.98); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); transition-duration: 0.1s; }
+.shelf-card .chev { flex: none; width: 16px; height: 16px; color: var(--faint); }
+.sh-covers { flex: none; display: flex; gap: 5px; }
+.sh-tx { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.sh-tx b { font: 700 16px/1.25 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-tx small { font: 500 12px/1.3 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sh-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--rc); }
+/* 小封面：5:7 的平块。有静态小图就盖上小图；没有就是稀有度色边 + 稀有度字；没拆的是主题色块；空位是虚线 */
+.sh-th { position: relative; flex: none; display: grid; place-items: center; width: 34px; aspect-ratio: 5 / 7; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--rc, var(--faint)) 14%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rc, var(--line)) 75%, transparent); }
+.sh-th > span { font: 800 8px/1 var(--display); letter-spacing: 0.02em; color: var(--rc, var(--muted)); }
+.sh-th > img { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; opacity: 0; }
+.sh-th.has-img { box-shadow: none; }
+.sh-th.has-img > img { opacity: 1; }
+.sh-th.has-img > span { visibility: hidden; }
+.sh-th.sealed { background: var(--cta); box-shadow: none; }
+.sh-th.slot { background: transparent; box-shadow: none; border: 1.5px dashed var(--line); }
+/* 柜子页的名牌 */
+.sh-top { display: grid; gap: 4px; padding: 6px 2px 16px; }
+.sh-top h2 { margin: 0; font: 800 28px/1.15 var(--sans); letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.sh-top > small { font: 500 13px/1.3 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sh-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sh-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 99px; background: color-mix(in srgb, var(--text) 6%, transparent); font: 700 12px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+.sh-pill > i { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); }
+.sh-pill.sealed { color: var(--muted); }
+/* 空柜子：三个虚线卡位 */
+.sh-empty { display: grid; grid-template-columns: repeat(3, 64px); justify-content: center; gap: 14px; padding: 28px 0 6px; }
+.sh-empty .sh-th { width: 64px; border-radius: 6px; }
+.sh-empty > p { grid-column: 1 / -1; margin: 0; color: var(--faint); font-size: 14px; }
+.menu-list .btn.mrow .sh-th { width: 24px; border-radius: 3px; }
+.menu-list .btn.mrow .sh-th > span { font-size: 6px; }
 .pick-top { position: sticky; top: -1px; z-index: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 0 0 10px; background: color-mix(in srgb, var(--bg2) 96%, transparent); }
 .pick-top input { width: 100%; min-width: 0; }
 .pick-n { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1507,7 +1539,12 @@ body.sheet-open { overflow: hidden; }
 .pick-list .empty { padding: 24px 0; }
 .pick-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; cursor: pointer; }
 .pick-row + .pick-row { border-top: 1px solid var(--line); }
-.pick-row input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+/* 勾选：右边一颗圆，勾上是主题色填满加白勾（扁平） */
+.pick-row input[type="checkbox"] { flex: none; -webkit-appearance: none; appearance: none; display: grid; place-items: center; width: 24px; height: 24px; margin: 0 0 0 auto; border-radius: 50%; border: 1.5px solid var(--line); background: transparent; transition: background-color 0.16s, border-color 0.16s, transform 0.2s var(--spring); }
+.pick-row input[type="checkbox"]::after { content: ""; width: 10px; height: 6px; margin-top: -3px; border: solid var(--on-accent); border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(0); transition: transform 0.18s var(--out); }
+.pick-row input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.pick-row input[type="checkbox"]:checked::after { transform: rotate(-45deg) scale(1); }
+.pick-row .sh-th { width: 30px; }
 .pick-tx { display: grid; gap: 2px; min-width: 0; }
 .pick-tx b { font: 600 15px/1.25 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-tx small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

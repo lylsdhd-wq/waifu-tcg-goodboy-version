@@ -1112,22 +1112,60 @@
     w.append(header("展示柜", { right: [add] }));
     const list = CF.shelves.all();
     if (!list.length) {
-      w.append(el("p", "empty", "还没有展示柜"));
+      const e = el("div", "sh-empty");
+      e.append(slots(3), el("p", null, "还没有展示柜"));
+      w.append(e, btn("新建展示柜", "plus", "primary wide", () => add.click()));
       return w;
     }
-    const box = el("div", "hd-opts shelf-list");
+    // 一个柜子一块平卡片：左边平排前三张的小封面（不够三张用虚线空位补），右边名字和张数，底边一条最高稀有度的色条
+    const box = el("div", "shelf-list");
     for (const x of list) {
-      const n = CF.shelves.cards(x.id).length;
-      const b = el("button", "hd-opt");
+      const cs = CF.shelves.cards(x.id);
+      const b = el("button", "shelf-card tap");
       b.type = "button";
-      const tx = el("div", "hd-tx");
-      tx.append(el("b", null, x.n), el("span", null, n ? `${n} 张` : "空的"));
-      b.append(icon("star"), tx, icon("right", "chev"));
+      const cov = el("span", "sh-covers");
+      cs.slice(0, 3).forEach((c) => cov.append(shThumb(c)));
+      if (cs.length < 3) cov.append(slots(3 - cs.length));
+      const tx = el("span", "sh-tx");
+      tx.append(el("b", null, x.n), el("small", null, cs.length ? `${cs.length} 张` : "空的"));
+      b.append(cov, tx, icon("right", "chev"));
+      const top = topRarity(cs);
+      if (top) b.append(el("i", "sh-bar r-" + top.toLowerCase()));
       b.onclick = () => show(() => shelfPage(x.id));
       box.append(b);
     }
     w.append(box);
     return w;
+  }
+  // ── 展示柜用的扁平小零件 ──
+  // 小封面：打开过的卡用存好的静态小图；还没有小图的是一块稀有度色边的平块写稀有度；没拆的是一块主题色。
+  //   不画整张卡（挑卡清单一排几百张，画真卡会卡）
+  function shThumb(c) {
+    const r = String(c.rarity || "").toLowerCase();
+    const t = el("i", "sh-th" + (r ? " r-" + r : ""));
+    if (isSealed(c)) return (t.classList.add("sealed"), t);
+    t.append(el("span", null, c.rarity || ""));
+    if (thumbs()[c.id]) {
+      const im = Object.assign(el("img"), { alt: "", decoding: "async", loading: "lazy" });
+      const set = (u) => { if (!u) return; im.onload = () => t.classList.add("has-img"); im.src = u; };
+      const u = CF.art.peek(THUMB(c.id));
+      u !== undefined ? set(u) : CF.art.url(THUMB(c.id)).then(set);
+      t.append(im);
+    }
+    return t;
+  }
+  // 虚线空卡位
+  function slots(n) {
+    const f = document.createDocumentFragment();
+    for (let i = 0; i < n; i++) f.append(el("i", "sh-th slot"));
+    return f;
+  }
+  // 拆开的卡里最高的稀有度（没有就 null）
+  function topRarity(cs) {
+    const R = CF.util.RARITY;
+    let best = -1;
+    for (const c of cs) if (!isSealed(c)) best = Math.max(best, R.indexOf(c.rarity));
+    return best >= 0 ? R[best] : null;
   }
   function shelfPage(id) {
     const w = el("div");
@@ -1138,10 +1176,28 @@
     wallBtn.setAttribute("aria-label", "截成长图");
     const more = btn(null, "more", "icon", () => shelfMenu(id));
     more.setAttribute("aria-label", "挑卡、改名、删除");
-    const right = arranging ? [sortBtn()] : [el("small", "hd-n", String(cards.length)), ...(cards.length ? [wallBtn] : []), more];
-    w.append(header(sh.n, { right }));
+    const right = arranging ? [sortBtn()] : [...(cards.length ? [wallBtn] : []), more];
+    w.append(header("展示柜", { right }));
+    // 柜子的名牌：大名字、张数，下面一排小胶囊写各稀有度几张（高的在前）
+    const top = el("div", "sh-top");
+    top.append(el("h2", null, sh.n), el("small", null, cards.length ? `${cards.length} 张` : "空的"));
+    const cnt = new Map();
+    let sealed = 0;
+    for (const c of cards) isSealed(c) ? sealed++ : cnt.set(c.rarity, (cnt.get(c.rarity) || 0) + 1);
+    const pills = el("div", "sh-pills");
+    for (const r of [...CF.util.RARITY].reverse()) {
+      if (!cnt.has(r)) continue;
+      const p = el("span", "sh-pill r-" + r.toLowerCase());
+      p.append(el("i"), document.createTextNode(`${r} ${cnt.get(r)}`));
+      pills.append(p);
+    }
+    if (sealed) pills.append(el("span", "sh-pill sealed", `没拆 ${sealed}`));
+    if (pills.firstChild) top.append(pills);
+    w.append(top);
     if (!cards.length) {
-      w.append(el("p", "empty", "柜子还是空的"), btn("挑卡", "plus", "primary wide", () => pickCards(id)));
+      const e = el("div", "sh-empty");
+      e.append(slots(3));
+      w.append(e, btn("挑卡", "plus", "primary wide", () => pickCards(id)));
       return w;
     }
     w.append(miniGrid(cards.map((card) => ({ card })), { onOrder: (keys) => CF.shelves.order(id, keys) }));
@@ -1207,7 +1263,7 @@
           box.onchange = () => (CF.shelves.toggle(id, c.id, box.checked), count());
           const tx = el("span", "pick-tx");
           tx.append(el("b", null, name), el("small", null, sub));
-          row.append(box, tx);
+          row.append(shThumb(c), tx, box); // 小封面在左，圆形打勾在右
           list.append(row);
         }
         if (!list.firstChild) list.append(el("p", "empty", "没有这样的卡"));
@@ -1235,6 +1291,8 @@
             toast(now ? `放进「${x.n}」了` : `从「${x.n}」拿出来了`);
             paint();
           });
+          const first = CF.shelves.cards(x.id)[0];
+          b.prepend(first ? shThumb(first) : el("i", "sh-th slot")); // 柜子的小封面（第一张）
           if (on) b.append(icon("check", "chev"));
           list.append(b);
         }
