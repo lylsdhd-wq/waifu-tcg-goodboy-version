@@ -1431,11 +1431,18 @@
     const body = el("div");
     const fltWrap = el("div");
     const fltActive = () => !!(flt.q.trim() || flt.tag);
-    const expBtn = btn(null, "download", "icon", () => exportSeriesPack(name, cards, expBtn));
-    expBtn.setAttribute("aria-label", "打包导出本系列");
     let shown = cards; // 现在画面上的卡（照筛选、排序）：长图照这个排
-    const wallBtn = btn(null, "image", "icon", () => wallSheet(name, shown));
-    wallBtn.setAttribute("aria-label", "整个系列截成长图");
+    // 长图、打包导出收进一颗分享（作者：顶栏太挤，系列名被挤成「BRO…」）
+    const shareBtn = btn(null, "share", "icon", () => openSheet((sb, sh) => {
+      sb.append(el("h2", "sheet-h", "分享这个系列"));
+      const list = el("div", "menu-list");
+      list.append(
+        btn("截成长图", "image", "mrow", () => (sh.close(), setTimeout(() => wallSheet(name, shown), 300))),
+        btn("打包导出（.wtcg-set.zip）", "download", "mrow", () => (sh.close(), exportSeriesPack(name, cards, shareBtn)))
+      );
+      sb.append(list);
+    }));
+    shareBtn.setAttribute("aria-label", "分享这个系列：长图或打包导出");
     const fBtn = btn(null, "search", "icon" + (flt.open || fltActive() ? " on" : ""), () => {
       flt.open = !flt.open;
       if (!flt.open && !fltActive()) fltWrap.replaceChildren();
@@ -1450,7 +1457,14 @@
       paintList();
     });
     vBtn.setAttribute("aria-label", "切换网格与九宫格卡册");
-    w.append(header(name, { right: [el("small", "hd-n", String(cards.length)), wallBtn, expBtn, fBtn, vBtn, sortBtn()] }), fltWrap, body);
+    // 顶栏只放按钮；系列名放到下面一整行大标题，多长都完整显示，往下捲过了才在顶栏出现小标题（像 iPhone 的大标题）
+    const hd = header(name, { right: [fBtn, shareBtn, vBtn, sortBtn()] });
+    hd.classList.add("hd-fold");
+    const big = el("div", "ser-hd");
+    big.append(el("h1", null, name), el("small", null, `${cards.length} 张`));
+    w.append(hd, big, fltWrap, body);
+    const fold = () => hd.classList.toggle("show-t", big.getBoundingClientRect().bottom < hd.getBoundingClientRect().bottom);
+    requestAnimationFrame(() => big.closest(".page")?.addEventListener("scroll", fold, { passive: true }));
     const paintList = () => {
       fBtn.classList.toggle("on", flt.open || fltActive());
       if (flt.open || fltActive()) {

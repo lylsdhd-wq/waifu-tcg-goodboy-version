@@ -69,6 +69,12 @@ body { overflow: hidden; }
 .hd.stuck::before { opacity: 1; -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); } /* 模糊只在变成玻璃时才算 */
 .hd h1 { margin: 0; min-width: 0; flex: 0 1 auto; font: 700 17px var(--sans); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd .hd-n { flex: none; }
+/* 系列页：顶栏的小标题平时藏着，大标题捲出画面才淡进来 */
+.hd.hd-fold h1 { opacity: 0; transform: translateY(4px); transition: opacity 0.25s var(--ease), transform 0.25s var(--ease); }
+.hd.hd-fold.show-t h1 { opacity: 1; transform: none; }
+.ser-hd { display: grid; gap: 4px; margin: 2px 0 18px; }
+.ser-hd h1 { margin: 0; font: 800 28px/1.2 var(--sans); letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.ser-hd small { font-size: 14px; color: var(--muted); }
 .hd .btn.icon.primary { background: var(--cta); color: var(--on-accent); box-shadow: none; }
 .hd .btn.icon { flex: none; width: 42px; height: 42px; min-height: 42px; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line); }
 .gap { flex: 1 0 0; }
