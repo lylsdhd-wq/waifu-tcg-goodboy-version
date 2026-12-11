@@ -52,17 +52,23 @@ CF.sfx = (() => {
     master.gain.value = 0.85;
     master.connect(comp).connect(ctx.destination);
     const verb = ctx.createConvolver();
-    verb.buffer = impulse(ctx, 2.4, 2.8);
     const wet = ctx.createGain();
     wet.gain.value = 0.55;
     verb.connect(wet).connect(master);
     bus = { master, verb };
+    // 混响脉冲、白噪声、撕裂纹理这几块缓冲要现算几十万个样本：不挤在第一下点屏幕里算，点完空下来再算（真要出声时还没算好就当场补）
+    setTimeout(prep, 30);
+    return ctx;
+  };
+  const prep = () => {
+    if (!ctx || NB) return;
+    bus.verb.buffer = impulse(ctx, 2.4, 2.8);
     const n = ctx.sampleRate * 2;
-    NB = ctx.createBuffer(1, n, ctx.sampleRate);
-    const d = NB.getChannelData(0);
+    const nb = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = nb.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     RIP = ripBuf(ctx);
-    return ctx;
+    NB = nb;
   };
   const ac = () => {
     if (!on()) return null;
@@ -91,6 +97,7 @@ CF.sfx = (() => {
 
   // 声音 → (声像) → master，另送 send 份量进混响；回传入口节点
   const out = (node, pan = 0, send = 0) => {
+    prep();
     let n = node;
     if (pan && ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
@@ -120,10 +127,11 @@ CF.sfx = (() => {
     b.Q.value = q;
     return b;
   };
-  const noise = (t, dur, buf = NB) => {
+  const noise = (t, dur, rip) => {
+    prep();
     const s = ctx.createBufferSource();
-    s.buffer = buf;
-    if (buf === NB) (s.loop = true), s.start(t, Math.random() * 1.5);
+    s.buffer = rip ? RIP : NB;
+    if (!rip) (s.loop = true), s.start(t, Math.random() * 1.5);
     else s.start(t);
     s.stop(t + dur + 0.05);
     return s;
@@ -271,7 +279,7 @@ CF.sfx = (() => {
         g.connect(pn);
         tail = pn;
       }
-      noise(t, 0.36, RIP).connect(bp).connect(hp).connect(g);
+      noise(t, 0.36, true).connect(bp).connect(hp).connect(g);
       tail.connect(bus.master);
       // 封口一松的「啵」和一口气
       const pop = osc(t + 0.02, "sine", 170, 0.1);

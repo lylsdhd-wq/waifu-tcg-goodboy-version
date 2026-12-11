@@ -17,8 +17,11 @@
     const m = g.measureText("SECNURLP");
     if (!m.fontBoundingBoxAscent) return;
     const fix = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent)) / 100;
-    document.documentElement.style.setProperty("--cap-b", Math.max(0, fix).toFixed(3));
-    document.documentElement.style.setProperty("--cap-t", Math.max(0, -fix).toFixed(3));
+    const b = Math.max(0, fix).toFixed(3), t = Math.max(0, -fix).toFixed(3);
+    if (b + t === capFix.v) return; // 没变就不写，免得整页样式重算
+    capFix.v = b + t;
+    document.documentElement.style.setProperty("--cap-b", b);
+    document.documentElement.style.setProperty("--cap-t", t);
   }
   capFix();
   document.fonts?.ready.then(capFix);
@@ -261,7 +264,7 @@
   //   推进来（dir 1）：新的一页从右边滑进来（0.62 秒），旧的往左退三成、变暗；返回（dir -1）：上面那页滑出去（0.52 秒），底下那页从左边回来。
   //   从收藏点一张卡（from 是那张小卡）：卡从格子里放大飞到大卡的位置，返回时飞回去。
   //   旧的那页先钉在原地（fixed、照它捲到的位置），新的照常排；动作只动 transform / opacity。减少动态效果时直接换。
-  let cur = null, zoomId = null, navDir = 0; // navDir：这一次是推进来、返回还是原地重画（收藏页只有不是返回时才让卡一张张浮上来）
+  let cur = null, zoomId = null, zoomFrom = null, navDir = 0; // navDir：这一次是推进来、返回还是原地重画（收藏页只有不是返回时才让卡一张张浮上来）
   const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
   // 动画先停在第一格，等新的一页排好、画出来（两格以后）才开始播：不然搭页面那一下会吃掉动画的前几格，一开始就跳
@@ -296,6 +299,9 @@
       dock.style.setProperty("--t", ti);
       dock.querySelectorAll(".tab").forEach((b, i) => b.classList.toggle("on", i === ti));
     }
+    // 放大时藏起来的那一格：不管这次是播动画缩回去、还是 iPhone 边缘滑回来（不播）、还是从卡册回来，都先让它露回来
+    //   （以前只有播缩回动画那条路会还原，边缘滑回来、卡册回来那一格就一直空着）
+    if (dir < 0 && zoomFrom) (zoomFrom.style.opacity = ""), (zoomFrom = null);
     const k = dir < 0 && kept[stack.length - 1];
     kept.length = stack.length - 1;
     let page;
@@ -316,6 +322,7 @@
     if (!old || (!dir && !swap) || still || reduce()) {
       $app.replaceChildren(page);
       page.scrollTop = to;
+      CF.view.sweep?.(); // 换走的卡页：WebGL、陀螺仪、动画循环当场收掉
       return stuck();
     }
     old.classList.add("leaving");
@@ -327,6 +334,7 @@
       old.getAnimations().forEach((a) => a.cancel()); // 留着的旧页下次还要用，不能带着动画停在退出去的位置
       old.style.zIndex = "";
       old.remove();
+      CF.view.sweep?.();
       if (page !== cur) return;
       page.getAnimations().forEach((a) => a.cancel());
       page.classList.remove("coming", "under");
@@ -339,13 +347,18 @@
       return;
     }
     const heroOf = (p) => p.querySelector(".tilt");
-    const cardIn = (p, id) => id && p.querySelector(`.grid [data-id="${CSS.escape(id)}"]`);
+    const cardIn = (p, id) => {
+      if (!id) return null;
+      const q = CSS.escape(id), x = p.querySelector(`.grid [data-id="${q}"], .binder-grid [data-id="${q}"]`);
+      return x?.closest(".binder-slot") || x; // 卡册：飞回整格
+    };
     // 卡页和收藏页一样是透明的（透出背景的光）；放大、缩回的时候只有卡在飞，其他的东西淡进淡出
     const rest = (p) => [...p.querySelectorAll(".page > div > *")].filter((x) => !x.classList.contains("flip"));
     const fade = (nodes, a, b, ms, delay = 0) => nodes.forEach((x) => anim(x, [{ opacity: a }, { opacity: b }], ms, { easing: "linear", delay }));
     if (dir > 0 && from && heroOf(page)) {
       // 放大：卡从格子飞到大卡（FLIP）；收藏页缩小一点、淡掉；卡页其他的东西随后淡进来
-      zoomId = from.dataset.id;
+      zoomId = from.dataset.id || from.querySelector("[data-id]")?.dataset.id;
+      zoomFrom = from;
       page.classList.add("coming");
       const hero = heroOf(page), a = from.getBoundingClientRect(), b = hero.getBoundingClientRect();
       const s = a.width / b.width;
@@ -539,7 +552,7 @@
   const MINI_W = 360;
   // 节能模式（cf.eco，默认开；作者：卡多了 Safari 一直崩溃）：小图只放文字，不放立绘、不画特效，点开才是完整的卡；
   //   收藏页也不在闲着时先解立绘（CF.view.warm）
-  const eco = () => store.get("cf.eco") ?? true;
+  const eco = () => store.peek("cf.eco") ?? true;
   const ecoTile = (c) => {
     const t = el("div", "eco r-" + String(c.rarity || "").toLowerCase());
     t.append(el("span", "eco-top", [c.rarity, CF.view.workOf(c)].filter(Boolean).join(" · "))); // 小眼睛关着就藏（body.bare）
@@ -553,7 +566,7 @@
   //   把卡原样画一张小的（CF.share.thumb），存在 CF.art 的「卡的 id#thumb」；cf.thumbs 记每张的 sig（卡的内容、两颗开关、卡面、
   //   名字字体、立绘和背景的大小）和出框多留的那截 top。卡改过、开关换过，下次打开这张卡时重画；还没打开过的照旧只放文字
   const THUMB = (id) => id + "#thumb";
-  const thumbs = () => store.get("cf.thumbs") || {};
+  const thumbs = () => store.peek("cf.thumbs") || {}; // 只读（要改就 {...thumbs(), …} 拼一份新的再存）
   const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
   let thumbing = Promise.resolve();
   const ensureThumb = (c) => (thumbing = thumbing.then(async () => {
@@ -582,7 +595,14 @@
     store.set("cf.sealed", [...s]);
     CF.rev = (CF.rev || 0) + 1;
   };
-  const isSealed = (c) => sealedIds().has(c.id) || (eco() && !thumbs()[c.id]);
+  // 收藏页每张卡都要问一次：封包名单只读快取、转成 Set 也只转一次（名单变了才重转）
+  let sealArr = null, sealSet = new Set();
+  const sealedNow = () => {
+    const a = store.peek("cf.sealed") || [];
+    if (a !== sealArr) (sealArr = a), (sealSet = new Set(a));
+    return sealSet;
+  };
+  const isSealed = (c) => sealedNow().has(c.id) || (eco() && !thumbs()[c.id]);
   const packTile = (c) => {
     const p = el("div", "pack-tile");
     const ser = CF.forge.seriesOf(c);
@@ -617,11 +637,19 @@
   function sortItems(items) {
     const m = store.get("cf.sort") || "new";
     const cs = (x) => (x.stack ? x.stack.cards : [x.card]);
-    const t = (x) => Math.max(...cs(x).map((c) => c.created || 0));
-    const r = (x) => Math.max(...cs(x).map((c) => CF.view.tierOf(c.rarity)));
-    const n = (x) => (x.stack ? x.stack.name : CF.view.fullName(x.card));
-    const o = store.get("cf.order") || [];
-    const at = (x) => o.indexOf(sortKey(x));
+    const o = store.get("cf.order") || [], pos = new Map();
+    o.forEach((k, i) => pos.has(k) || pos.set(k, i));
+    // 每一项的时间、稀有度、名字、自己排的位置各算一次，比较的时候直接取
+    const memo = new Map();
+    const K = (x) => {
+      let k = memo.get(x);
+      if (!k) memo.set(x, (k = {}));
+      return k;
+    };
+    const t = (x) => K(x).t ??= Math.max(...cs(x).map((c) => c.created || 0));
+    const r = (x) => K(x).r ??= Math.max(...cs(x).map((c) => CF.view.tierOf(c.rarity)));
+    const n = (x) => K(x).n ??= (x.stack ? x.stack.name : CF.view.fullName(x.card));
+    const at = (x) => K(x).a ??= pos.get(sortKey(x)) ?? -1;
     const by = {
       new: (a, b) => t(b) - t(a),
       old: (a, b) => t(a) - t(b),
@@ -634,35 +662,24 @@
   // 挪位置：按住一张拖到别的位置，其他的让开（FLIP），放开就记下顺序、改成「自己排」；拖到画面上下缘会自己捲
   function arrangeGrid(grid) {
     grid.classList.add("arrange");
-    let d = null;
+    let d = null, raf = 0;
     const cells = () => [...grid.querySelectorAll(":scope > .mini")];
-    const place = (e) => {
-      const g = grid.getBoundingClientRect();
-      d.cell.style.transform = `translate(${e.clientX - d.dx - g.left - d.cell.offsetLeft}px, ${e.clientY - d.dy - g.top - d.cell.offsetTop}px) scale(1.05)`;
+    // 格子的静态排版位置只在开拖和换位之后量一次，拖动中每帧只读一次 grid 的位置
+    const measure = () => (d.boxes = cells().map((c) => [c, c.offsetLeft, c.offsetTop, c.offsetWidth, c.offsetHeight]));
+    const place = (g) => {
+      d.cell.style.transform = `translate(${d.x - d.dx - g.left - d.cell.offsetLeft}px, ${d.y - d.dy - g.top - d.cell.offsetTop}px) scale(1.05)`;
     };
-    grid.addEventListener("pointerdown", (e) => {
-      const cell = e.target.closest(".mini");
-      if (!cell || e.button > 0) return;
-      e.preventDefault();
-      const r = cell.getBoundingClientRect();
-      d = { cell, dx: e.clientX - r.left, dy: e.clientY - r.top, page: grid.closest(".page"), x: e.clientX, y: e.clientY };
-      cell.setPointerCapture(e.pointerId);
-      cell.classList.add("dragging");
-      place(e);
-    });
-    grid.addEventListener("pointermove", (e) => {
+    // 每帧最多算一次：命中判定、换位、跟手、拖到上下缘时一直捲
+    const frame = () => {
+      raf = 0;
       if (!d) return;
-      d.x = e.clientX;
-      d.y = e.clientY;
-      // 命中判定改用格子静态排版位置（offsetLeft/Top + 12% 内缩死区），不读正在播 FLIP 动画的 getBoundingClientRect，彻底根治两卡重合时来回互换抽搐
+      const p = d.page, v = d.y < 110 ? -10 : d.y > innerHeight - 110 ? 10 : 0;
+      if (p && v) p.scrollTop += v;
       const g = grid.getBoundingClientRect();
-      const hit = cells().find((c) => {
-        if (c === d.cell) return false;
-        const lx = g.left + c.offsetLeft, ly = g.top + c.offsetTop, lw = c.offsetWidth, lh = c.offsetHeight;
-        return e.clientX > lx + lw * 0.12 && e.clientX < lx + lw * 0.88 && e.clientY > ly + lh * 0.12 && e.clientY < ly + lh * 0.88;
-      });
+      // 命中判定用格子静态排版位置（offsetLeft/Top + 12% 内缩死区），不读正在播 FLIP 动画的 getBoundingClientRect，两卡重合时不会来回互换抽搐
+      const hit = d.boxes.find(([c, l, t, w, h]) => c !== d.cell && d.x > g.left + l + w * 0.12 && d.x < g.left + l + w * 0.88 && d.y > g.top + t + h * 0.12 && d.y < g.top + t + h * 0.88)?.[0];
       if (hit) {
-        const list = cells(), before = new Map(list.map((c) => [c, c.getBoundingClientRect()]));
+        const list = d.boxes.map((x) => x[0]), before = new Map(list.map((c) => [c, c.getBoundingClientRect()]));
         grid.insertBefore(d.cell, list.indexOf(hit) > list.indexOf(d.cell) ? hit.nextSibling : hit);
         for (const c of list) {
           if (c === d.cell) continue;
@@ -671,23 +688,41 @@
           const dx = a.left - b.left, dy = a.top - b.top;
           if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
         }
+        measure();
       }
-      place(e);
-    });
-    // 拖到画面上下缘：一直捲，同时让手里拖着的卡紧跟手指
-    const tick = () => {
-      if (!d) return;
-      const p = d.page, v = d.y < 110 ? -10 : d.y > innerHeight - 110 ? 10 : 0;
-      if (p && v) (p.scrollTop += v, place({ clientX: d.x, clientY: d.y }));
-      requestAnimationFrame(tick);
+      place(g);
+      if (v) raf = requestAnimationFrame(frame); // 停在上下缘就一直捲
     };
-    grid.addEventListener("pointerdown", () => requestAnimationFrame(tick));
-    const end = () => {
-      if (!d) return;
+    const kick = () => raf || (raf = requestAnimationFrame(frame));
+    grid.addEventListener("pointerdown", (e) => {
+      const cell = e.target.closest(".mini");
+      if (d || !cell || e.button > 0) return; // 第二根手指不接
+      e.preventDefault();
+      const r = cell.getBoundingClientRect();
+      d = { cell, id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, page: grid.closest(".page"), x: e.clientX, y: e.clientY, from: cells().map((c) => c.dataset.key).join("\n") };
+      measure();
+      cell.setPointerCapture(e.pointerId);
+      cell.classList.add("dragging");
+      place(grid.getBoundingClientRect());
+      kick();
+    });
+    grid.addEventListener("pointermove", (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      d.x = e.clientX;
+      d.y = e.clientY;
+      kick();
+    });
+    const end = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      cancelAnimationFrame(raf);
+      raf = 0;
       d.cell.style.transform = "";
       d.cell.classList.remove("dragging");
+      const from = d.from;
       d = null;
-      const keys = cells().map((c) => c.dataset.key), old = store.get("cf.order") || [];
+      const keys = cells().map((c) => c.dataset.key);
+      if (keys.join("\n") === from) return; // 没挪动就不改排法
+      const old = store.get("cf.order") || [];
       store.set("cf.order", [...keys, ...old.filter((k) => !keys.includes(k))]);
       store.set("cf.sort", "own");
       CF.rev = (CF.rev || 0) + 1; // 留着的旧页要重新排
@@ -729,7 +764,7 @@
     const grid = el("div", "grid");
     items.forEach((x, i) => {
       const c = x.card;
-      const cell = el("div", "mini tap" + (x.stack ? " stack" : "") + (navDir === 0 ? " rise" : "")); // 推进来的页本身在滑，不再一张张浮
+      const cell = el("div", "mini tap" + (x.stack ? " stack" : "") + (navDir === 0 && !calm ? " rise" : "")); // 推进来的页本身在滑，不再一张张浮；打字筛选时也不浮
       cell.style.aspectRatio = c.slab ? "80.3 / 135.8" : "5 / 7";
       cell.style.setProperty("--d", Math.min(i, 12)); // 一张接一张浮上来
       cell.append(miniOf(c));
@@ -756,6 +791,7 @@
   }
   // ── 轻量搜索、筛选与九宫格活页卡册（Binder View） ──
   const flt = { open: false, q: "", tag: "" };
+  let calm = false; // 打字筛选时重画格子，卡不再一张张重新浮上来
   const binderPages = {};
   const isBinder = () => !arranging && store.get("cf.viewMode") === "binder";
   const applyFilter = (cards) => {
@@ -774,9 +810,20 @@
     const bar = el("div", "flt-bar");
     const sbox = el("div", "flt-search");
     const inp = Object.assign(el("input"), { type: "search", value: flt.q, placeholder: "搜卡名、系列、原作或稀有度…" });
-    const clr = btn(null, "x", "flt-clr", () => { flt.q = ""; inp.value = ""; clr.hidden = true; onChange(); });
+    let tm = 0;
+    const clr = btn(null, "x", "flt-clr", () => { clearTimeout(tm); flt.q = ""; inp.value = ""; clr.hidden = true; onChange(); });
     clr.hidden = !flt.q;
-    inp.oninput = () => { flt.q = inp.value; clr.hidden = !flt.q; onChange(); };
+    // 输入法还在拼字时不筛；停手 120ms 再筛一次，不每个键都重画整片格子
+    const run = () => {
+      tm = 0;
+      if (flt.q === inp.value) return;
+      flt.q = inp.value;
+      calm = true;
+      try { onChange(); } finally { calm = false; }
+    };
+    const later = () => (clearTimeout(tm), (tm = setTimeout(run, 120)));
+    inp.oninput = (e) => { clr.hidden = !inp.value; if (!e.isComposing) later(); };
+    inp.addEventListener("compositionend", later);
     sbox.append(icon("search"), inp, clr);
     const pills = el("div", "flt-pills");
     const sealedN = allCards.filter(isSealed).length;
@@ -1181,6 +1228,7 @@
     box.setAttribute("aria-valuemax", max);
     let v = value;
     const paint = () => (box.style.setProperty("--f", (v - min) / (max - min)), box.setAttribute("aria-valuenow", v));
+    box.set = (nv) => ((v = Math.min(max, Math.max(min, Math.round(nv)))), paint()); // 外面改了值（捏合缩放）只挪滑块，不回调
     const put = (nv) => {
       nv = Math.min(max, Math.max(min, Math.round(nv)));
       if (nv === v) return;
@@ -1762,7 +1810,7 @@
         });
       };
       const tiltFrom = (e) => {
-        const r = anchor.getBoundingClientRect();
+        const r = drag?.r || anchor.getBoundingClientRect(); // 撕的时候用按下时量好的位置，不每次读版面
         if (!r.width) return;
         setTilt(Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2)), Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2)));
       };
@@ -1812,7 +1860,7 @@
         held.spin(-180);
         setTimeout(unveil, 140);
         // 小图等整段演出放完再画（canvas 画图很吃主线程，放在翻面时画会掉帧）
-        setTimeout(() => ensureThumb(card), 2600);
+        setTimeout(() => ensureThumb(card), 3700); // 出卡光效 3.4 秒才收完
       };
       // 抽卡：卡从撕口抽出（往上、放大到卡页的位置），包往下落、淡出；每帧按撕口位置裁掉卡还在包里的那截
       const pull = () => {
@@ -1880,7 +1928,7 @@
       };
       foil.addEventListener("pointerdown", (e) => {
         if (ripped) return;
-        drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false };
+        drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false, r: anchor.getBoundingClientRect() };
         CF.sfx?.crinkle();
         stage.classList.add("dragging");
         foil.setPointerCapture(e.pointerId);
@@ -2094,7 +2142,10 @@
     });
     w.append(flip, ...(gyroBtn ? [gyroBtn] : []), file, bgFile, signFile, backFile);
     // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用；Safari 无 requestIdleCallback，等转场与立绘解码完再画）
-    if (window.requestIdleCallback) window.requestIdleCallback(() => ensureThumb(card), { timeout: 2000 });
+    //   撕包的卡在撕开以后才画（finish 里）；刚抽到的卡等翻面亮相、光环放完才画，不然正好压在翻面上掉帧
+    if (sealed) {}
+    else if (fresh) setTimeout(() => ensureThumb(card), 3800);
+    else if (window.requestIdleCallback) window.requestIdleCallback(() => ensureThumb(card), { timeout: 2000 });
     else setTimeout(() => ensureThumb(card), 700);
     return w;
   }
@@ -2335,12 +2386,14 @@
     pv.append(pic, el("span", "spin"));
     w.append(pv);
     let file = null, url = "", seq = 0;
+    let painted = false;
     const paint = async () => {
       const n = ++seq;
       pv.classList.add("busy");
       let b = null, err = "";
       try {
-        b = await CF.share.blob(await CF.share.render(CF.forge.get(id)));
+        b = await CF.share.blob(await CF.share.render(CF.forge.get(id), { reuse: painted }));
+        painted = true;
       } catch (e) {
         err = e.message;
       }
@@ -2350,7 +2403,8 @@
         return toast(err || "没画出来，再改一下市场价或退出重进");
       }
       if (url) URL.revokeObjectURL(url);
-      url = URL.createObjectURL(b);
+      if (posterUrl) URL.revokeObjectURL(posterUrl); // 上一次进海报页画的那张也还掉
+      url = posterUrl = URL.createObjectURL(b);
       file = new File([b], `${card.name}.png`, { type: "image/png" });
       pic.src = url;
       pv.classList.remove("busy");
@@ -2361,14 +2415,17 @@
     const cur = el("select");
     for (const [k, name] of CF.share.CUR) cur.append(Object.assign(el("option", null, name), { value: k, selected: k === (p.c || "CNY") }));
     let t = 0;
+    // 打字时不每个键都把整份收藏写回存储：停手 300ms 才存一次、重画一次
     const save = () => {
-      const c = CF.forge.get(id);
-      const v = +num.value.replace(/[^\d.]/g, "");
-      if (v > 0) c.price = { v: Math.round(v * 100) / 100, c: cur.value };
-      else delete c.price;
-      CF.forge.put(c);
       clearTimeout(t);
-      t = setTimeout(paint, 300);
+      t = setTimeout(() => {
+        const c = CF.forge.get(id);
+        const v = +num.value.replace(/[^\d.]/g, "");
+        if (v > 0) c.price = { v: Math.round(v * 100) / 100, c: cur.value };
+        else delete c.price;
+        CF.forge.put(c);
+        paint();
+      }, 300);
     };
     num.oninput = save;
     cur.onchange = save;
@@ -2393,6 +2450,7 @@
     return w;
   }
 
+  let posterUrl = "";
   // 档案：一页，可以上下捲（卡页本身不捲）
   function profilePage(id) {
     const card = CF.forge.get(id);
@@ -2622,15 +2680,18 @@
       if (p.length === 1) return { x: p[0].x, y: p[0].y, d: 0 };
       return { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) };
     };
+    let r = null; // 卡的位置按下时量一次，拖动中不再每次读版面
     stage.addEventListener("pointerdown", (e) => {
       try { stage.setPointerCapture(e.pointerId); } catch {} // 手指移出这一块也照样跟
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       last = state();
+      r = cv.getBoundingClientRect();
     });
     stage.addEventListener("pointermove", (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const now = state(), r = cv.getBoundingClientRect();
+      const now = state();
+      r ||= cv.getBoundingClientRect();
       fit.x += (now.x - last.x) / r.width;
       fit.y += (now.y - last.y) / r.height;
       if (pts.size > 1 && last.d && now.d) fit.s = clampS(fit.s * (now.d / last.d));
@@ -2696,7 +2757,9 @@
     let cv = null;
     const rebuildCard = () => {
       const draftCard = { ...card, artFit: fits.art, bgFit: fits.bg, spatial: sp };
+      cv?._warp?.cleanup?.(); // 旧卡的 WebGL 先收掉，不等它被换下去才回收
       cv = CF.view.front(draftCard);
+      rc = null;
       stage.replaceChildren(cv);
       syncView();
     };
@@ -2788,11 +2851,13 @@
       try { stage.setPointerCapture(e.pointerId); } catch {}
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       last = ptState();
+      if (cv) rc = cv.getBoundingClientRect();
     });
+    let rc = null; // 卡的位置按下时量一次，拖动中不再每次读版面
     stage.addEventListener("pointermove", (e) => {
       if (!pts.has(e.pointerId) || !cv) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const now = ptState(), r = cv.getBoundingClientRect();
+      const now = ptState(), r = (rc ||= cv.getBoundingClientRect());
       if (testMode) {
         if (!sp.on) { sp.on = true; onToggle.textContent = "已开启"; onToggle.className = "btn sm primary"; syncView(); }
         const sx = Math.max(-1, Math.min(1, ((now.x - r.left) / (r.width || 1) - 0.5) * 2.2));
@@ -2811,7 +2876,7 @@
         cur.y = Math.round(((cur.y || 0) + (now.y - last.y) / (r.height || 1)) * 1000) / 1000;
         if (pts.size > 1 && last.d && now.d) {
           cur.s = Math.round(clampS((cur.s || 1) * (now.d / last.d)) * 1000) / 1000;
-          paintControls();
+          zoomSet?.(cur.s); // 捏的时候只挪「缩放」那条，不重建整排控制项
         }
         syncView();
       }
@@ -2829,7 +2894,7 @@
       e.preventDefault();
       const cur = getActiveObj().fit;
       cur.s = Math.round(clampS((cur.s || 1) * Math.exp(-e.deltaY / 400)) * 1000) / 1000;
-      paintControls();
+      zoomSet?.(cur.s);
       syncView();
     }, { passive: false });
 
@@ -2901,6 +2966,7 @@
       chips.append(add);
     };
 
+    let zoomSet = null;
     const paintControls = () => {
       ctrl.replaceChildren();
       const cur = getActiveObj();
@@ -2976,6 +3042,14 @@
         row.append(hd, slider(label, min, max, curVal, (v) => { vEl.textContent = onCh(v); syncView(); }));
         return row;
       };
+      const zRow = mkRow("缩放", Math.round((cur.fit.s || 1) * 100) + "%", 30, 300, Math.round((cur.fit.s || 1) * 100), (v) => {
+        cur.fit.s = v / 100;
+        return v + "%";
+      });
+      zoomSet = (s) => {
+        zRow.querySelector(".sp-sli-v").textContent = Math.round(s * 100) + "%";
+        zRow.lastChild.set?.(s * 100);
+      };
       ctrl.append(
         mkRow("深度（远 ↔ 近）", zTag(cur.param.z), -100, 100, Math.round(cur.param.z * 100), (v) => {
           cur.param.z = v / 100;
@@ -2986,10 +3060,7 @@
           cur.param.p = v / 100;
           return v + "%";
         }),
-        mkRow("缩放", Math.round((cur.fit.s || 1) * 100) + "%", 30, 300, Math.round((cur.fit.s || 1) * 100), (v) => {
-          cur.fit.s = v / 100;
-          return v + "%";
-        }),
+        zRow,
         mkRow("景深模糊", (cur.param.blur || 0).toFixed(1), 0, 24, Math.round((cur.param.blur || 0) * 2), (v) => {
           cur.param.blur = v / 2;
           return cur.param.blur.toFixed(1);

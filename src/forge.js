@@ -13,7 +13,13 @@ CF.forge = (() => {
     return out;
   }
   const save = (list) => (CF.rev = (CF.rev || 0) + 1, U.store.set(KEY, list)); // CF.rev：收藏改过几次（换页时判断留着的旧页还能不能用）
-  const get = (id) => all().find((c) => c.id === id) || null;
+  // 拿一张：从只读快取里找（不用每次把整份收藏解析一遍），找到了给一份拷贝（拿去改不会动到快取）
+  const get = (id) => {
+    const c = (U.store.peek(KEY) || []).find((x) => x?.id === id);
+    if (!c) return null;
+    if (!(c.v >= 2)) return all().find((x) => x.id === id) || null;
+    return U.clone(c);
+  };
   function put(card) {
     const list = all();
     const i = list.findIndex((c) => c.id === card.id);
@@ -729,10 +735,8 @@ CF.forge = (() => {
     ev.setUint16(10, entries.length, true);
     ev.setUint32(12, cdSize, true);
     ev.setUint32(16, off, true);
-    const out = new Uint8Array(off + cdSize + 22);
-    let pos = 0;
-    for (const p of [...parts, ...cds, eocd]) (out.set(p, pos), (pos += p.length));
-    return out;
+    // 直接把一段段交给 Blob 去拼，不在 JS 里再复制出一整份（整包立绘很大，手机上省一倍内存）
+    return [...parts, ...cds, eocd];
   }
   async function readZip(buf) {
     const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -810,7 +814,7 @@ CF.forge = (() => {
     }
     const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets };
     entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) });
-    return new Blob([makeZip(entries)], { type: "application/zip" });
+    return new Blob(makeZip(entries), { type: "application/zip" });
   }
   async function importZip(buf) {
     const files = await readZip(buf);

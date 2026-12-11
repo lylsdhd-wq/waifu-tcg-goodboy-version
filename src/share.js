@@ -783,9 +783,17 @@ CF.share = (() => {
     return b && { blob: b, top: pad / h };
   }
   // 画整张分享图，回传 canvas
-  async function render(card, { price = card.price } = {}) {
-    const art = await prep(card);
-    const deco = await slabDeco(card);
+  // 海报页改市场价时只换价钱：上一次读好、解好的立绘和评级盒装饰照用，不重新读图解图
+  let kept = null;
+  async function render(card, { price = card.price, reuse = false } = {}) {
+    const { price: _p, ...rest } = card, sig = JSON.stringify(rest);
+    let art, deco;
+    if (reuse && kept?.sig === sig) ({ art, deco } = kept);
+    else {
+      art = await prep(card);
+      deco = await slabDeco(card);
+      kept = art?.incomplete ? null : { sig, art, deco };
+    }
     const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
     const g = c.getContext("2d");
     if (!g) throw new Error("画不出来：手机给网页的画布内存用完了，退出这页再进来");
