@@ -155,6 +155,7 @@ CF.sfx = (() => {
   const KIND = { // 最短间隔（秒）、同种最多几个、整段多长（秒，放完就断开）
     crinkle: [0.05, 2, 0.5], tear: [0.15, 1, 1.6], charge: [0.15, 1, 1.8], pull: [0.15, 1, 1.5],
     reveal: [0.25, 2, 7.5], flip: [0.045, 3, 0.6], page: [0.05, 3, 0.7],
+    scrub: [0.04, 3, 0.25], swipe: [0.06, 2, 0.5], land: [0.03, 4, 0.9],
   };
   const lastAt = {};
   const drop = (v, fade) => {
@@ -236,6 +237,18 @@ CF.sfx = (() => {
     lp.frequency.setValueAtTime(1400, t);
     lp.frequency.exponentialRampToValueAtTime(180, t + 0.2);
     noise(t, 0.25).connect(lp).connect(env(t, peak * 0.55, 0.002, 0.22)).connect(out(ctx.createGain(), 0, 0.2));
+    knock(t, peak * 0.8, from > 200 ? 1500 : 820, 0.14);
+  };
+  // 手机喇叭的「咚」：iPhone 外放 300Hz 以下几乎出不来，impact 的低频在手机上听不见。
+  //   同一下再叠一层中频的「嗒」（三角波往下掉 + 带通噪声），外放也有打击感，戴耳机时和低频合成一记
+  const knock = (t, peak, f = 900, len = 0.12) => {
+    const o = osc(t, "triangle", f * 0.42, len);
+    o.frequency.exponentialRampToValueAtTime(f * 0.2, t + len * 0.8);
+    o.connect(env(t, peak * 0.7, 0.002, len)).connect(out(ctx.createGain(), 0, 0.12));
+    const bp = filt("bandpass", f, 1.4);
+    bp.frequency.setValueAtTime(f * 1.6, t);
+    bp.frequency.exponentialRampToValueAtTime(f * 0.7, t + len * 0.5);
+    noise(t, len * 0.6).connect(bp).connect(env(t, peak, 0.001, len * 0.55)).connect(out(ctx.createGain(), 0, 0.18));
   };
   // 闪光镲：高通噪声长长地散开，大半送进混响
   const crash = (t, peak, len) => {
@@ -269,6 +282,12 @@ CF.sfx = (() => {
       o.frequency.exponentialRampToValueAtTime(f * r, t + 0.25);
       o.connect(env(t, peak * a, 0.01 + i * 0.004, len * (1 - i * 0.12))).connect(sum);
     });
+    // 锣的基音在手机外放出不来：高两个八度再叠一层，外放听到的是锣「嗡」的那圈金属声
+    [[4, 0.35], [5.93, 0.18]].forEach(([r, a]) => {
+      const o = osc(t, "sine", f * r * 1.008, len * 0.6);
+      o.frequency.exponentialRampToValueAtTime(f * r, t + 0.3);
+      o.connect(env(t, peak * a, 0.015, len * 0.6)).connect(sum);
+    });
   };
   // 翻卡的「嗖」：带通噪声往下扫 + 一点点低频
   const swish = (t, peak, hi = 2600, lo = 800, dur = 0.08) => {
@@ -298,39 +317,113 @@ CF.sfx = (() => {
       }
     }, "crinkle");
   }
-  function tear(rarity) {
+  // n：一起撕几包（爽一爽十包一起撕）。多包时撕裂声叠成几层、前后错开几十毫秒、左右散开，听起来是一排包同时裂开，不是一包变大声
+  function tear(rarity, n = 1) {
     play((t) => {
       const tier = clampT(tierFrom(rarity));
-      // 撕裂：纤维纹理 + 带通往上扫，声音从左划到右，跟手指一样
-      const bp = filt("bandpass", 900, 0.9);
-      bp.frequency.setValueAtTime(900, t);
-      bp.frequency.exponentialRampToValueAtTime(4400, t + 0.24);
-      const hp = filt("highpass", 500);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.32, t + 0.025);
-      g.gain.setValueAtTime(0.26, t + 0.15);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-      let tail = g;
-      if (ctx.createStereoPanner) {
-        const pn = ctx.createStereoPanner();
-        pn.pan.setValueAtTime(-0.35, t);
-        pn.pan.linearRampToValueAtTime(0.4, t + 0.3);
-        g.connect(pn);
-        tail = pn;
+      const layers = n >= 4 ? 3 : n >= 2 ? 2 : 1;
+      // 起手：铝箔被扯断那一下的脆响（高频短促的「咔」+ 一点金属回音），撕裂声跟在它后面
+      const ck = filt("highpass", 2600, 0.8);
+      noise(t, 0.012).connect(ck).connect(env(t, 0.22, 0.0008, 0.012)).connect(out(ctx.createGain(), -0.2, 0.15));
+      bell(t + 0.002, 3150, 0.03, 0.09, -0.2, 0.2, true);
+      for (let L = 0; L < layers; L++) {
+        const st = t + 0.008 + L * rnd(0.018, 0.04);
+        const k = 1 + L * 0.18; // 后面几层音色稍低一点
+        // 撕裂：纤维纹理 + 带通往上扫，声音从左划到右，跟手指一样
+        const bp = filt("bandpass", 900 / k, 0.9);
+        bp.frequency.setValueAtTime(900 / k, st);
+        bp.frequency.exponentialRampToValueAtTime(4400 / k, st + 0.24);
+        const hp = filt("highpass", 500 / k);
+        const g = ctx.createGain();
+        const pk = L ? 0.2 : 0.32;
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(pk, st + 0.02);
+        g.gain.setValueAtTime(pk * 0.8, st + 0.15);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.34);
+        let tail = g;
+        if (ctx.createStereoPanner) {
+          const pn = ctx.createStereoPanner();
+          const sp = L ? (L % 2 ? -0.6 : 0.6) : 0;
+          pn.pan.setValueAtTime(Math.max(-1, -0.35 + sp * 0.5), st);
+          pn.pan.linearRampToValueAtTime(Math.min(1, 0.4 + sp * 0.5), st + 0.3);
+          g.connect(pn);
+          tail = pn;
+        }
+        noise(st, 0.36, true).connect(bp).connect(hp).connect(g);
+        tail.connect(voice ? voice.g : bus.master);
       }
-      noise(t, 0.36, true).connect(bp).connect(hp).connect(g);
-      tail.connect(voice ? voice.g : bus.master);
-      // 封口一松的「啵」和一口气
+      // 封口一松的「啵」和一口气；外放听不到低频，再叠一记中频的「嗒」
       const pop = osc(t + 0.02, "sine", 170, 0.1);
       pop.frequency.exponentialRampToValueAtTime(58, t + 0.1);
       pop.connect(env(t + 0.02, 0.28, 0.003, 0.1)).connect(out(ctx.createGain()));
+      knock(t + 0.02, 0.09 + (layers - 1) * 0.03, 1100, 0.1);
       const air = filt("lowpass", 700, 0.5);
-      noise(t + 0.05, 0.3).connect(air).connect(env(t + 0.05, 0.07, 0.04, 0.3)).connect(out(ctx.createGain(), 0, 0.1));
+      noise(t + 0.05, 0.3).connect(air).connect(env(t + 0.05, 0.07 + (layers - 1) * 0.02, 0.04, 0.3)).connect(out(ctx.createGain(), 0, 0.1));
       // 火花：跟撕口迸出的火花一起，档位越高越多越亮
       if (tier >= 1) sparkles(t + 0.06, 2 + tier * 2, 0.4, [31, 33, 36, 38, 40, 43, 45], 0.035 + tier * 0.006);
       if (tier >= 5) crash(t + 0.04, 0.05 + (tier - 5) * 0.015, 0.9);
     }, "tear");
+  }
+  // 手指沿封口划的时候一路响：p 是撕开了多少（0–1），每次手指移动调一次（自带限频）。
+  //   一小段撕裂纹理，越往后音越高、越响，快撕开时最紧——像拉拉链，手指停了声音就停
+  let lastScrub = -1;
+  function scrub(p) {
+    const q = Math.max(0, Math.min(1, +p || 0));
+    if (Math.abs(q - lastScrub) < 0.035) return;
+    lastScrub = q;
+    play((t) => {
+      prep();
+      const f = 1200 + q * q * 3400;
+      const bp = filt("bandpass", f, 1.1);
+      const hp = filt("highpass", 450);
+      const s = ctx.createBufferSource();
+      s.buffer = RIP;
+      s.playbackRate.value = 0.85 + q * 0.5;
+      s.start(t, Math.random() * 0.25);
+      s.stop(t + 0.09);
+      s.connect(bp).connect(hp).connect(env(t, 0.05 + q * 0.09, 0.006, 0.07)).connect(out(ctx.createGain(), -0.45 + q * 0.9, 0.05));
+    }, "scrub");
+  }
+  // 新的一次撕包从头算（手指放开没撕开、重新按下时调）
+  function scrubReset() { lastScrub = -1; }
+  // 一摞里把当前那张划走：卡片擦过空气的「咻」，往哪边划声音就往哪边走；v 是划的速度（0–1），越快越短越亮
+  function swipe(dir = 1, v = 0.5) {
+    play((t) => {
+      const d = dir < 0 ? -1 : 1, q = Math.max(0, Math.min(1, v)), len = 0.2 - q * 0.07;
+      const bp = filt("bandpass", 900, 1.2);
+      bp.frequency.setValueAtTime(900, t);
+      bp.frequency.exponentialRampToValueAtTime(2600 + q * 1800, t + len * 0.45);
+      bp.frequency.exponentialRampToValueAtTime(1100, t + len);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.1 + q * 0.05, t + len * 0.4);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      noise(t, len + 0.02).connect(bp).connect(g);
+      if (ctx.createStereoPanner) {
+        const pn = ctx.createStereoPanner();
+        pn.pan.setValueAtTime(-0.1 * d, t);
+        pn.pan.linearRampToValueAtTime(0.65 * d, t + len);
+        g.connect(pn);
+        out(pn, 0, 0.06);
+      } else out(g, 0, 0.06);
+      // 指尖离开卡面那一下轻「嗒」
+      const fk = filt("bandpass", 3800, 2);
+      noise(t, 0.01).connect(fk).connect(env(t, 0.05, 0.001, 0.01)).connect(out(ctx.createGain(), -0.2 * d));
+    }, "swipe");
+  }
+  // 十张总览一张张落下：i 是第几张（0 起），音一张比一张高（大调音阶往上走），最后一张收在主音上；
+  //   tier 高的那张多一颗亮铃。一排落完听起来是「嗒嗒嗒嗒……叮」
+  const LAND = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19];
+  function land(i = 0, rarity) {
+    play((t) => {
+      const k = Math.max(0, Math.min(LAND.length - 1, i | 0));
+      const tier = rarity == null ? 0 : clampT(tierFrom(rarity));
+      const lp = filt("bandpass", 2200, 1.3);
+      noise(t, 0.02).connect(lp).connect(env(t, 0.06, 0.001, 0.018)).connect(out(ctx.createGain(), (k / 9 - 0.5) * 0.8));
+      const f = hz(12 + LAND[k]);
+      bell(t + 0.004, f, 0.045, 0.22, (k / 9 - 0.5) * 0.8, 0.15, true);
+      if (tier >= 3) bell(t + 0.03, f * 2, 0.03 + Math.min(5, tier - 3) * 0.006, 0.5 + tier * 0.06, (k / 9 - 0.5) * 0.8, 0.5);
+    }, "land");
   }
   // SSR 起：卡包抖着蓄力——上升的噪声 + 走音的锯齿和弦往上爬，带着跟卡包抖动一样快的颤音
   function charge(rarity, sec = 0.4) {
@@ -492,5 +585,5 @@ CF.sfx = (() => {
       noise(st, 0.04).connect(lp).connect(env(st, 0.04, 0.003, 0.035)).connect(out(ctx.createGain(), -0.3 * d));
     }, "page");
   }
-  return { on, unlock, crinkle, tear, charge, pull, reveal, flip, page };
+  return { on, unlock, crinkle, tear, scrub, scrubReset, charge, pull, reveal, flip, page, swipe, land };
 })();

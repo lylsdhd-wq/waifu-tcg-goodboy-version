@@ -1606,3 +1606,6 @@ body.sheet-open { overflow: hidden; }
 .pull-acts .btn { flex: 1; min-height: 50px; border-radius: 14px; font-size: 16px; }
 .pull-acts .btn.primary { flex: 2; background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .pstk-deck.from-pack { animation: none; } }
+
+/* 爽一爽总览：十张落下的节奏放慢一点，和每张的「嗒」对齐（特效忍者） */
+.pull-slot.rise { animation-duration: 0.55s; animation-delay: calc(var(--d, 0) * 70ms + 120ms); }

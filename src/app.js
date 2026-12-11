@@ -904,6 +904,14 @@
         const c = cardAt(st.at);
         top = el("div", "pstk-card top" + (c ? " " + CF.view.rclass(fxR(c)) + (c.slab ? " is-slab" : "") : ""));
         deck.append(top);
+        // 上一张飞走后，底下那几张往上递一格（不是原地换图），手感像真的一摞
+        if (st.at > 0 && !st.fresh && !calm) {
+          const step = (k) => `translate3d(0, ${k * 11}px, 0) scale(${1 - k * 0.05})`;
+          [...deck.children].forEach((u) => {
+            const k = u === top ? 0 : +u.style.getPropertyValue("--k");
+            u.animate([{ transform: step(k + 1), opacity: Math.max(0.2, 1 - (k + 1) * 0.3) }, { transform: k ? step(k) : "none", opacity: k ? 1 - k * 0.3 : 1 }], { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
+          });
+        }
         warm(st.at + 1), warm(st.at + 2);
         live = null;
         if (!c) return; // 抽到以后被删掉的卡：空一格，照样能滑走
@@ -925,7 +933,7 @@
         }, st.fresh ? 380 : 60);
         st.fresh = false;
       };
-      const next = (dir) => {
+      const next = (dir, v = 0.5) => {
         if (busy) return;
         busy = true;
         const gone = top;
@@ -943,10 +951,11 @@
           if (st.at >= st.hand.length) return (st.phase = "done"), (st.fresh = true), paint();
           lay();
         };
+        CF.sfx?.swipe?.(dir, v);
         if (calm) return end();
         gone.style.transition = "none";
         const from = gone.style.transform || "none";
-        gone.animate([{ transform: from, opacity: 1 }, { transform: `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(end, end);
+        gone.animate([{ transform: from, opacity: 1 }, { transform: `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: Math.round(270 - v * 100), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(end, end);
       };
       // 手指拖着走，放开时拖得够远（或甩得够快）就飞走，不够就弹回；没怎么动就当点一下。
       //   在捕获阶段先接住，不让大卡自己的拖转、点一下翻面收到
@@ -970,8 +979,9 @@
         if (!drag) return;
         const { dx, moved, t } = drag;
         drag = null;
-        const fling = Math.abs(dx) / Math.max(1, performance.now() - t) > 0.5;
-        if (!cancel && (!moved || Math.abs(dx) > 70 || (fling && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1);
+        const sp = Math.abs(dx) / Math.max(1, performance.now() - t);
+        const fling = sp > 0.5;
+        if (!cancel && (!moved || Math.abs(dx) > 70 || (fling && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1, moved ? Math.min(1, sp / 2) : 0.4);
         top.style.transition = "transform 0.3s cubic-bezier(0.2, 1.3, 0.4, 1)";
         top.style.transform = "";
       };
@@ -1021,6 +1031,11 @@
         }
         grid.append(line);
       }
+      // 十张一张张落下时各「嗒」一声，音一张比一张高；和 .pull-slot.rise 的错开时间对齐（120ms 起、每张 70ms，落定约在动画 200ms 处）
+      if (st.fresh && !calm) st.hand.forEach((id, i) => {
+        const c = CF.forge.get(id);
+        setTimeout(() => box.isConnected && CF.sfx?.land?.(i, c ? fxR(c) : null), 320 + i * 70);
+      });
       st.fresh = false;
       const acts = el("div", "pull-acts");
       acts.append(btn("返回", null, "", back), btn("再来十连", null, "primary", again));
@@ -2907,6 +2922,7 @@
         if (ripped) return;
         drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false, r: anchor.getBoundingClientRect() };
         CF.sfx?.crinkle();
+        CF.sfx?.scrubReset?.();
         stage.classList.add("dragging");
         foil.setPointerCapture(e.pointerId);
       });
@@ -2917,6 +2933,7 @@
         const p = Math.min(1, dx / (drag.w * 0.58));
         stage.style.setProperty("--tear", p.toFixed(3));
         tiltFrom(e);
+        if (drag.moved) CF.sfx?.scrub?.(p / 0.82);
         if (p >= 0.82) rip();
       });
       foil.addEventListener("pointerup", () => {
