@@ -512,6 +512,7 @@ void main(){
     { k: "holo", n: "钻石细闪" },
     { k: "gold", n: "星砂烫金" },
     { k: "chrome", n: "冷烫星银" },
+    { k: "emboss", n: "透明压纹" },
   ];
   function spatialInto(card, layer) {
     const sp = card.spatial;

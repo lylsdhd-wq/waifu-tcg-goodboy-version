@@ -224,7 +224,7 @@ CF.forge = (() => {
         const id = U.str(l.id, 24).replace(/[^a-zA-Z0-9_-]/g, "");
         if (!id || seen.has(id)) return null;
         seen.add(id);
-        const fx = ["holo", "gold", "chrome"].includes(l.fx) ? l.fx : "";
+        const fx = ["holo", "gold", "chrome", "emboss"].includes(l.fx) ? l.fx : "";
         const jb = spClamp(l.jb, 0, 1, 0);
         const jy = spClamp(l.jy, 0, 1, 0.5);
         return {

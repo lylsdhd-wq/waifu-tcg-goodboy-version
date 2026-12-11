@@ -176,6 +176,37 @@ CF.share = (() => {
     const drawSpLayer = (im, l) => {
       const blur = l.blur || 0;
       if (!l.fx) return drawCover(im, l, blur);
+      if (l.fx === "emboss") {
+        const tw = Math.max(1, Math.round(fw)), th = Math.max(1, Math.round(fh));
+        const tmp = document.createElement("canvas");
+        tmp.width = tw;
+        tmp.height = th;
+        const tg = tmp.getContext("2d");
+        if (!tg) return;
+        const s = l.s || 1;
+        tg.save();
+        if (blur > 0.05) tg.filter = `blur(${(blur * u * 0.35).toFixed(2)}px)`;
+        tg.translate(tw / 2 + (l.x || 0) * tw, th / 2 + (l.y || 0) * th);
+        tg.scale(s, s);
+        cover(tg, im, -tw / 2, -th / 2, tw, th, 0.5);
+        tg.restore();
+        tg.globalCompositeOperation = "source-in";
+        const grd = tg.createLinearGradient(0, 0, tw * 0.85, th * 0.72);
+        grd.addColorStop(0.0, "rgba(215, 240, 255, 0.78)");
+        grd.addColorStop(0.32, "rgba(255, 255, 255, 0.92)");
+        grd.addColorStop(0.62, "rgba(185, 224, 255, 0.28)");
+        grd.addColorStop(1.0, "rgba(185, 224, 255, 0)");
+        tg.fillStyle = grd;
+        tg.fillRect(0, 0, tw, th);
+        g.save();
+        g.globalCompositeOperation = "screen";
+        g.globalAlpha = 0.42;
+        g.drawImage(tmp, fx, fy, fw, fh);
+        g.restore();
+        tmp.width = 0;
+        tmp.height = 0;
+        return;
+      }
       g.save();
       if (l.fx === "gold") g.filter = "sepia(0.6) saturate(2.1) hue-rotate(-10deg) contrast(1.08)";
       else if (l.fx === "chrome") g.filter = "saturate(0.32) contrast(1.16)";

@@ -512,6 +512,18 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv-sp-fx.fx-chrome .cv-sp-sand { background-image: url(../img/sand-chrome.png); opacity: calc(0.48 + var(--lit, 0) * 0.4); }
 .cv-sp-fx.fx-chrome .cv-sp-spark { opacity: calc(0.18 + var(--lit, 0) * 0.78); }
 .cv-sp-fx.fx-chrome .cv-sp-spark i, .cv-sp-fx.fx-chrome .cv-sp-spark b { background-image: url(../img/spark-chrome.png); }
+/* 4) 透明压纹：底图完全隐形不遮挡背景原画，仅把图层透明通道当微刻浮雕光栅遮罩；倾斜吃光时高光光带扫过压纹纹理泛冷银折光 */
+.cv-sp-fx.fx-emboss { mix-blend-mode: screen; }
+.cv-sp-fx.fx-emboss .cv-sp-base { display: none; }
+.cv-sp-fx.fx-emboss .cv-sp-sand { mix-blend-mode: normal; background: none; opacity: calc(0.03 + var(--lit, 0) * 0.94); }
+.cv-sp-fx.fx-emboss .cv-sp-sand::before {
+  content: ""; position: absolute; inset: -75%; pointer-events: none; will-change: transform;
+  background: radial-gradient(ellipse 22% 48% at 50% 50%, rgba(242, 251, 255, 0.96) 0%, rgba(196, 232, 255, 0.62) 32%, rgba(145, 200, 255, 0.16) 62%, transparent 86%);
+  transform: translate3d(calc((var(--mx, 0.5) - 0.5) * 38%), calc((var(--my, 0.5) - 0.5) * 30%), 0) rotate(-18deg);
+}
+.cv-sp-fx.fx-emboss .cv-sp-spark { mix-blend-mode: screen; opacity: calc(var(--lit, 0) * 0.58); }
+.cv-sp-fx.fx-emboss .cv-sp-spark i, .cv-sp-fx.fx-emboss .cv-sp-spark b { background-image: url(../img/spark-chrome.png); }
+.cv.mini .cv-sp-fx.fx-emboss { display: none; }
 .cv.mini .cv-sp-base { filter: none; }
 .cv.mini .cv-sp-spark i, .cv.mini .cv-sp-spark b { transform: none; will-change: auto; }
 .sp-fx-row { display: grid; gap: 6px; }
@@ -816,6 +828,8 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .craft-sec .seg { margin-bottom: 0; }
 .seg.seg4 { --n: 4; }
 .seg.seg4 .btn { padding: 0 4px; font-size: 13px; }
+.seg.seg5 { --n: 5; }
+.seg.seg5 .btn { padding: 0 2px; font-size: 12px; }
 
 /* 装进评级盒的面板 */
 .slab-pv { display: grid; place-items: center; margin: 4px 0 14px; }

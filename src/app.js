@@ -2804,7 +2804,7 @@
 
       if (cur.kind === "layer") {
         const fxRow = el("div", "sp-fx-row");
-        const fxSeg = el("div", "seg seg4");
+        const fxSeg = el("div", "seg seg5");
         const paintFx = () => fxSeg.querySelectorAll("button").forEach((b, i) => {
           const on = b.dataset.fx === (cur.layer.fx || "");
           b.classList.toggle("on", on);
