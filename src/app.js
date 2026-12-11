@@ -586,7 +586,7 @@
   const packTile = (c) => {
     const p = el("div", "pack-tile");
     const ser = CF.forge.seriesOf(c);
-    p.append(el("span", "pk-brand", "WAIFU TCG"));
+    p.append(el("i", "pk-holo"), el("i", "pk-star"), el("span", "pk-brand", "WAIFU"), el("span", "pk-tcg", "TRADING CARD GAME"));
     if (ser) p.append(el("span", "pk-ser", ser));
     return p;
   };
@@ -1710,38 +1710,172 @@
     flip.append(inner);
     if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(card.rarity), held.spin(-180)); }, 520);
     if (sealed) {
-      const stage = el("div", "pack-stage");
+      // ── 撕卡包开包仪式 ──
+      //   卡包：深紫黑压纹铝箔 + 上下锯齿热封 + 斜向镭射带 + 鎏金徽记，平时轻轻浮着、跟着手指微微倾斜、扫光掠过。
+      //   撕：横着划（或点一下）。划的时候顶条跟着掀起、撕口透出稀有度颜色的光，越高档光越强；撕开瞬间火花沿撕口迸出。
+      //   出卡：SSR 起卡包先抖一下蓄力；卡从撕口里被抽出来（卡往上、包往下，撕口以下的部分一直藏在包里），
+      //   边抽边放大落到卡页的位置，包随即落下淡出；卡翻到正面时按稀有度放光（光晕、冲击环、光芒、粒子，SP 起白闪）。
+      //   全程只动 transform / opacity（抽卡那段每帧同时算位置和撕口裁切，保证卡永远不会穿到包前面）。
+      const tier = CF.view.tierOf(card.rarity);
+      const rc = CF.view.rclass(card.rarity);
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const stage = el("div", `pack-stage ${rc}`);
+      stage.style.setProperty("--tier", tier);
+      const backdrop = el("div", "pack-backdrop");
+      const anchor = el("div", "pack-anchor");
+      const float = el("div", "pack-float");
+      const tilt = el("div", "pack-tilt");
       const foil = el("div", "pack-foil");
       const top = el("div", "pack-top");
+      top.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
       const body = el("div", "pack-body");
+      body.innerHTML =
+        '<i class="pk-wrinkle"></i><i class="pk-holo"><b></b></i><i class="pk-glare"></i><i class="pk-sheen"></i>' +
+        '<i class="pk-perf"></i><i class="pk-seam"></i>' +
+        '<div class="pk-crest"><i class="pk-ring"></i><i class="pk-ticks"></i><i class="pk-dia"></i><i class="pk-star"></i></div>' +
+        '<div class="pk-logo"><b>WAIFU</b><span>TRADING CARD GAME</span></div>' +
+        '<div class="pk-plate"></div>' +
+        '<div class="pk-meta"><span>BOOSTER PACK</span><em>1 CARD</em></div>' +
+        '<i class="pk-crimp"></i>';
+      const plate = body.querySelector(".pk-plate");
       const ser = CF.forge.seriesOf(card);
-      body.append(el("div", "pack-slit"), el("div", "pack-emblem", "WAIFU TCG"));
-      if (ser) body.append(el("div", "pack-series", ser));
-      foil.append(top, body);
-      stage.append(foil);
-      let ripped = false, drag = null;
+      if (ser) plate.textContent = ser;
+      else plate.remove();
+      const beam = el("i", "pk-beam");
+      const sparks = el("div", "pk-sparks");
+      foil.append(beam, top, body, sparks);
+      tilt.append(foil);
+      float.append(tilt);
+      anchor.append(float);
+      const hint = el("div", "pack-hint", "横着划开封口 · 或点一下");
+      stage.append(backdrop, anchor, hint);
+
+      let ripped = false, drag = null, tiltRaf = 0, tx = 0, ty = 0;
+      // 手指 / 鼠标让卡包微微倾斜（rAF 合并，一帧只写一次）
+      const setTilt = (x, y) => {
+        tx = x; ty = y;
+        if (tiltRaf) return;
+        tiltRaf = requestAnimationFrame(() => {
+          tiltRaf = 0;
+          tilt.style.setProperty("--px", tx.toFixed(3));
+          tilt.style.setProperty("--py", ty.toFixed(3));
+        });
+      };
+      const tiltFrom = (e) => {
+        const r = anchor.getBoundingClientRect();
+        if (!r.width) return;
+        setTilt(Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2)), Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2)));
+      };
+      const sparkBurst = () => {
+        const n = 14 + tier * 3;
+        for (let i = 0; i < n; i++) {
+          const s = el("i", "pk-spark" + (i % 3 === 0 ? " gold" : i % 3 === 1 ? " hue" : ""));
+          const a = -72 + Math.random() * 144; // 大致朝上、向两边散开
+          s.style.cssText = `left:${(6 + Math.random() * 88).toFixed(1)}%;--a:${a.toFixed(1)}deg;--l:${(14 + Math.random() * 26 + tier * 1.6).toFixed(1)}cqw;--d:${(Math.random() * 0.12).toFixed(3)}s;--t:${(0.5 + Math.random() * 0.35).toFixed(2)}s`;
+          sparks.append(s);
+        }
+      };
+      const unveil = () => {
+        if (calm || !w.isConnected) return;
+        const fx = el("div", `uv ${rc}`);
+        fx.style.setProperty("--tier", tier);
+        fx.append(el("i", "uv-glow"));
+        if (tier >= 3) fx.append(el("i", "uv-rays"));
+        const rings = tier >= 5 ? 3 : tier >= 2 ? 2 : 1;
+        for (let i = 0; i < rings; i++) {
+          const r = el("i", "uv-ring" + (tier >= 7 ? " prism" : ""));
+          r.style.animationDelay = (0.06 + i * 0.13).toFixed(2) + "s";
+          fx.append(r);
+        }
+        const n = [8, 10, 14, 20, 26, 30, 36, 40, 46][Math.max(0, Math.min(8, tier))];
+        const fw = flip.offsetWidth || 320;
+        for (let i = 0; i < n; i++) {
+          const p = el("i", "uv-p" + (i % 4 === 0 ? " gold" : ""));
+          const a = Math.random() * 360;
+          p.style.cssText = `--a:${a.toFixed(1)}deg;--l:${(fw * (0.42 + Math.random() * 0.45)).toFixed(0)}px;--s:${(0.6 + Math.random() * 0.9).toFixed(2)};--d:${(0.05 + Math.random() * 0.25).toFixed(2)}s`;
+          fx.append(p);
+        }
+        flip.classList.add("uv-on");
+        flip.append(fx);
+        if (tier >= 6) {
+          const flash = el("div", "uv-flash" + (tier >= 7 ? " prism" : ""));
+          w.append(flash);
+          setTimeout(() => flash.remove(), 900);
+        }
+        setTimeout(() => (fx.remove(), flip.classList.remove("uv-on")), 3400);
+      };
+      const finish = () => {
+        flip.classList.remove("is-sealed");
+        flip.style.transform = flip.style.transformOrigin = flip.style.clipPath = flip.style.webkitClipPath = "";
+        if (!w.isConnected) return;
+        CF.sfx?.reveal(card.rarity);
+        held.spin(-180);
+        setTimeout(unveil, 140);
+        // 小图等整段演出放完再画（canvas 画图很吃主线程，放在翻面时画会掉帧）
+        setTimeout(() => ensureThumb(card), 2600);
+      };
+      // 抽卡：卡从撕口抽出（往上、放大到卡页的位置），包往下落、淡出；每帧按撕口位置裁掉卡还在包里的那截
+      const pull = () => {
+        if (!w.isConnected) return;
+        stage.classList.remove("charging");
+        stage.classList.add("pulling");
+        const F = flip.getBoundingClientRect();
+        const A = anchor.getBoundingClientRect();
+        if (!F.width || !A.width) return (stage.classList.add("done"), finish(), setTimeout(() => stage.remove(), 700));
+        const open0 = body.getBoundingClientRect().top + 2;
+        const s0 = Math.min(1, (A.width * 0.8) / F.width);
+        const left0 = A.left + A.width / 2 - (F.width * s0) / 2, top0 = open0 + 8;
+        const drop = Math.max(F.bottom - open0 + 40, A.height * 0.6);
+        const T = 1150, t0 = performance.now();
+        const outC = (x) => 1 - Math.pow(1 - x, 3.2);
+        const inQ = (x) => x * x * (1.6 - 0.6 * x);
+        flip.style.transformOrigin = "0 0";
+        flip.classList.add("pulling");
+        let faded = false;
+        const frame = (now) => {
+          if (!w.isConnected) return;
+          const x = Math.min(1, (now - t0) / T);
+          const e = outC(x), d = inQ(x);
+          const s = s0 + (1 - s0) * e;
+          const lx = left0 + (F.left - left0) * e, ly = top0 + (F.top - top0) * e;
+          const D = drop * d;
+          anchor.style.transform = `translate3d(0, ${D.toFixed(1)}px, 0)`;
+          anchor.style.opacity = x < 0.5 ? "1" : (1 - (x - 0.5) / 0.5).toFixed(3);
+          flip.style.transform = `translate3d(${(lx - F.left).toFixed(2)}px, ${(ly - F.top).toFixed(2)}px, 0) scale(${s.toFixed(4)})`;
+          const vis = (open0 + D - ly) / s; // 撕口以上露出来的高度（卡自己的坐标）
+          const clip = vis >= F.height + 4 ? "" : `polygon(-60% -60%, 160% -60%, 160% ${vis.toFixed(1)}px, -60% ${vis.toFixed(1)}px)`;
+          flip.style.clipPath = clip;
+          flip.style.webkitClipPath = clip;
+          if (!faded && x > 0.42) (faded = true), stage.classList.add("done");
+          if (x < 1) requestAnimationFrame(frame);
+          else {
+            anchor.style.opacity = "0";
+            finish();
+            setTimeout(() => (stage.remove(), flip.classList.remove("pulling")), 520);
+          }
+        };
+        requestAnimationFrame(frame);
+      };
       const rip = () => {
         if (ripped) return;
         ripped = true;
         stage.classList.remove("dragging");
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
+        setTilt(0, 0);
         CF.sfx?.tear();
         unsealCard(card.id);
-        setTimeout(() => {
-          flip.classList.add("emerge");
-          void flip.offsetWidth;
+        if (calm) {
           stage.classList.add("done");
           flip.classList.remove("is-sealed");
-        }, 320);
-        setTimeout(() => {
-          if (w.isConnected) {
-            CF.sfx?.reveal(card.rarity);
-            held.spin(-180);
-          }
-          ensureThumb(card);
-        }, 1050);
-        setTimeout(() => stage.remove(), 1250);
+          setTimeout(() => (finish(), stage.remove()), 450);
+          return;
+        }
+        sparkBurst();
+        // SSR 起：卡包先抖一下、光越来越强（蓄力），再出卡
+        const charge = tier >= 3 ? 320 + Math.min(5, tier - 3) * 60 : 0;
+        if (charge) setTimeout(() => stage.classList.add("charging"), 260);
+        setTimeout(pull, 300 + charge);
       };
       foil.addEventListener("pointerdown", (e) => {
         if (ripped) return;
@@ -1755,6 +1889,7 @@
         if (dx > 8) drag.moved = true;
         const p = Math.min(1, dx / (drag.w * 0.58));
         stage.style.setProperty("--tear", p.toFixed(3));
+        tiltFrom(e);
         if (p >= 0.82) rip();
       });
       foil.addEventListener("pointerup", () => {
@@ -1762,14 +1897,19 @@
         const wasTap = !drag.moved;
         drag = null;
         stage.classList.remove("dragging");
+        setTilt(0, 0);
         if (wasTap) rip();
         else stage.style.setProperty("--tear", "0");
       });
       foil.addEventListener("pointercancel", () => {
         drag = null;
         stage.classList.remove("dragging");
+        setTilt(0, 0);
         if (!ripped) stage.style.setProperty("--tear", "0");
       });
+      // 鼠标悬停也会倾斜（手机上手指按着时才有 pointermove）
+      stage.addEventListener("pointermove", (e) => { if (!drag && !ripped && e.pointerType === "mouse") tiltFrom(e); });
+      stage.addEventListener("pointerleave", () => { if (!drag && !ripped) setTilt(0, 0); });
       w.append(stage);
     }
     // iPhone Safari 陀螺仪模式需要用户点一次按钮才能授权访问陀螺仪；手指把玩模式不弹此按钮

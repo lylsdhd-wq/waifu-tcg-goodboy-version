@@ -1216,42 +1216,158 @@ body.sheet-open { overflow: hidden; }
 .binder-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); transition: transform 0.2s, background 0.2s; }
 .binder-dot.on { background: var(--accent); transform: scale(1.35); }
 
-/* ── 未拆封黑金哑光卡包小图（使用预渲染实体箔材贴图，极简英文排版） ── */
-.pack-tile { position: relative; width: 100%; height: 100%; border-radius: 4.5% / 3.2%; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16% 10%; text-align: center;
-  background: url("../assets/pack-body.webp") center / 100% 100% no-repeat;
-  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.8); }
-.pack-tile::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 13.8%; pointer-events: none;
-  background: url("../assets/pack-top.webp") center / 100% 100% no-repeat; }
-.pack-tile .pk-brand { position: relative; font: 800 9.5px/1.15 var(--display); letter-spacing: 0.18em; color: rgba(244, 239, 230, 0.92); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); }
-.pack-tile .pk-ser { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 8.5px/1.2 var(--sans); letter-spacing: 0.1em; color: rgba(235, 220, 185, 0.68); text-transform: uppercase; }
-.binder-slot .pack-tile .pk-brand { font-size: 7.5px; letter-spacing: 0.12em; }
-.binder-slot .pack-tile .pk-ser { font-size: 7px; }
+/* ── 卡包材质（全 CSS，不用贴图）：深紫黑压纹铝箔、上下锯齿热封压纹、斜向镭射带、鎏金徽记。卡包小图和撕包仪式共用 ── */
+:root {
+  --pk-foil: linear-gradient(162deg, #3d2560 0%, #23163c 28%, #140d22 56%, #241636 80%, #35214e 100%);
+  --pk-lattice: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.032) 0 1px, transparent 1px 11px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.032) 0 1px, transparent 1px 11px);
+  --pk-edge: linear-gradient(90deg, rgba(0, 0, 0, 0.52), transparent 8%, rgba(255, 255, 255, 0.04) 12%, transparent 20%, transparent 86%, rgba(255, 255, 255, 0.03) 90%, rgba(0, 0, 0, 0.56));
+  --pk-pillow: radial-gradient(90% 52% at 32% 44%, rgba(196, 168, 255, 0.17), transparent 70%);
+  --pk-crimp: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.2) 0 1px, rgba(255, 255, 255, 0.04) 1px 2.5px, rgba(0, 0, 0, 0.3) 2.5px 4px);
+  --pk-crimp-base: linear-gradient(180deg, #6a5390, #2c1f44 42%, #4e3b6e 68%, #1d1430);
+  --pk-gold: #f3dc9c;
+  --pk-dim: rgba(235, 220, 185, 0.66);
+  --pk-star: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
 
-/* ── 撕卡包开包仪式（全不透明背景完全遮蔽卡背；拆开后与卡面顺滑交叉淡入淡出，无黑屏闪现） ── */
-.flip.is-sealed { opacity: 0; transform: translate3d(0, 30px, 0) scale(0.94); pointer-events: none; }
-.flip.emerge { transition: transform 0.95s var(--ease), opacity 0.85s var(--ease); }
-.pack-stage { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; touch-action: none; -webkit-user-select: none; user-select: none;
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--bg2) 96%, #181522), var(--bg) 74%); }
-.pack-stage.done { pointer-events: none; opacity: 0; transition: opacity 0.85s var(--ease); }
-.pack-foil { position: relative; width: min(74vw, 294px); aspect-ratio: 600 / 924; display: flex; flex-direction: column; }
-.pack-foil::before { content: ""; position: absolute; inset: 4% 3% 2%; border-radius: 8px; pointer-events: none; box-shadow: 0 32px 52px -8px rgba(0, 0, 0, 0.82); transition: opacity 0.45s var(--ease); }
-/* 顶部热封压纹撕口条（预渲染实体箔材） */
-.pack-top { position: relative; height: 13.85%; cursor: grab; transform-origin: 86% 92%;
-  background: url("../assets/pack-top.webp") center / 100% 100% no-repeat;
-  transform: translate3d(calc(var(--tear, 0) * 14%), calc(var(--tear, 0) * -10%), 0) rotate(calc(var(--tear, 0) * 6.5deg));
-  transition: transform 0.28s var(--out), opacity 0.56s var(--ease); will-change: transform, opacity; }
+/* 收藏、卡册里的未拆封卡包小图 */
+.pack-tile { position: relative; width: 100%; height: 100%; container-type: inline-size; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 20% 8%; text-align: center;
+  background: var(--pk-edge), var(--pk-pillow), var(--pk-lattice), var(--pk-foil);
+  -webkit-mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) top / 6px 3px repeat-x, linear-gradient(#000 0 0) center / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 6px 3px repeat-x;
+  mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) top / 6px 3px repeat-x, linear-gradient(#000 0 0) center / 100% calc(100% - 6px) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 6px 3px repeat-x; }
+.pack-tile::before, .pack-tile::after { content: ""; position: absolute; left: 0; right: 0; height: 11%; pointer-events: none; background: var(--pk-crimp), var(--pk-crimp-base); }
+.pack-tile::before { top: 0; }
+.pack-tile::after { bottom: 0; }
+.pack-tile .pk-holo { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--holo) 0 0 / 90cqw 90cqw; opacity: 0.32; mix-blend-mode: color-dodge;
+  -webkit-mask: linear-gradient(118deg, transparent 24%, #000 38%, #000 48%, transparent 62%); mask: linear-gradient(118deg, transparent 24%, #000 38%, #000 48%, transparent 62%); }
+.pack-tile .pk-star { width: 22cqw; aspect-ratio: 1; margin-bottom: 3cqw; background: var(--gilt); -webkit-clip-path: var(--pk-star); clip-path: var(--pk-star); }
+.pack-tile .pk-brand { position: relative; font: 900 15cqw/1 var(--display); letter-spacing: 0.04em; background: var(--gilt); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pack-tile .pk-tcg { position: relative; font: 700 4cqw/1.2 var(--sans); letter-spacing: 0.22em; color: var(--pk-dim); white-space: nowrap; }
+.pack-tile .pk-ser { position: relative; max-width: 100%; margin-top: 4cqw; padding: 1.5cqw 3cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 6cqw/1.2 var(--sans); letter-spacing: 0.1em; color: rgba(245, 235, 215, 0.84); text-transform: uppercase;
+  border-block: 1px solid rgba(233, 201, 122, 0.45); background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.32) 18%, rgba(0, 0, 0, 0.32) 82%, transparent); }
+
+/* ── 撕卡包开包仪式 ── */
+.flip.is-sealed { opacity: 0; pointer-events: none; }
+.flip.pulling { opacity: 1; z-index: 46; will-change: transform; }
+.pack-stage { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; touch-action: none; -webkit-user-select: none; user-select: none; }
+.pack-backdrop { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--bg2) 96%, #181522), var(--bg) 74%); transition: opacity 0.75s var(--ease); }
+.pack-backdrop::after { content: ""; position: absolute; left: 50%; top: 46%; width: 130vmin; aspect-ratio: 1; margin: -65vmin 0 0 -65vmin; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(160, 120, 255, 0.2), rgba(255, 200, 120, 0.06) 45%, transparent 72%); transition: opacity 0.5s var(--ease), transform 0.5s var(--ease); }
+.pack-stage.charging .pack-backdrop::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 32%, transparent), color-mix(in srgb, var(--rc) 10%, transparent) 45%, transparent 72%); transform: scale(1.15); }
+.pack-stage.done { pointer-events: none; }
+.pack-stage.done .pack-backdrop { opacity: 0; }
+.pack-anchor { position: relative; width: min(72vw, 300px, calc((100svh - 190px) / 1.54)); container-type: inline-size; }
+.pack-float { perspective: 1100px; animation: pkFloat 5.6s ease-in-out infinite; }
+@keyframes pkFloat { 0%, 100% { transform: translate3d(0, 0, 0) rotate(-0.6deg); } 50% { transform: translate3d(0, -2.4cqw, 0) rotate(0.6deg); } }
+.pack-stage.ripping .pack-float { animation-play-state: paused; }
+.pack-tilt { transform: rotateY(calc(var(--px, 0) * 10deg)) rotateX(calc(var(--py, 0) * -8deg)); transition: transform 0.6s var(--out); }
+.pack-stage.dragging .pack-tilt { transition: transform 0.14s linear; }
+.pack-stage.ripping .pack-tilt { --px: 0; --py: 0; transition: transform 0.3s var(--out); }
+.pack-stage.charging .pack-tilt { animation: pkShake 0.34s linear infinite; }
+@keyframes pkShake { 0%, 100% { transform: translate3d(0, 0, 0) rotate(0); } 20% { transform: translate3d(-0.9cqw, 0.3cqw, 0) rotate(-0.9deg); } 40% { transform: translate3d(0.8cqw, -0.4cqw, 0) rotate(0.8deg); } 60% { transform: translate3d(-0.6cqw, -0.2cqw, 0) rotate(-0.5deg); } 80% { transform: translate3d(0.7cqw, 0.3cqw, 0) rotate(0.6deg); } }
+.pack-foil { position: relative; width: 100%; height: 154cqw; display: flex; flex-direction: column; isolation: isolate; }
+.pack-foil::before { content: ""; position: absolute; inset: 7% 5% 1%; z-index: -1; border-radius: 4cqw; pointer-events: none; box-shadow: 0 10cqw 18cqw -3cqw rgba(0, 0, 0, 0.85); transition: opacity 0.45s var(--ease); }
+.pack-stage.ripping .pack-foil::before { opacity: 0.4; }
+.pack-foil .pk-crimp { position: absolute; left: 0; right: 0; height: 8.6cqw; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.3)), var(--pk-crimp), var(--pk-crimp-base); }
+/* 顶条：锯齿热封 + 撕口缺口 + OPEN HERE，划的时候跟着掀起，撕开后飞走 */
+.pack-top { position: relative; flex: none; height: 21.33cqw; z-index: 1; cursor: grab; transform-origin: 90% 96%;
+  background: var(--pk-edge), var(--pk-lattice), var(--pk-foil); background-size: auto, auto, 100% 154cqw;
+  -webkit-mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) top / 3.2cqw 1.6cqw repeat-x, linear-gradient(#000 0 0) bottom / 100% calc(100% - 1.6cqw) no-repeat;
+  mask: conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) top / 3.2cqw 1.6cqw repeat-x, linear-gradient(#000 0 0) bottom / 100% calc(100% - 1.6cqw) no-repeat;
+  transform: translate3d(calc(var(--tear, 0) * 10%), calc(var(--tear, 0) * -16%), 0) rotate(calc(var(--tear, 0) * 7deg));
+  transition: transform 0.3s var(--out), opacity 0.56s var(--ease); will-change: transform; }
+.pack-top .pk-crimp { top: 0; }
+.pack-top .pk-notch { position: absolute; right: 0; bottom: 0; width: 3cqw; height: 4cqw; background: #0c0814; -webkit-clip-path: polygon(100% 0, 0 50%, 100% 100%); clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.pack-top .pk-open { position: absolute; right: 5cqw; bottom: 2.6cqw; font: 700 2.5cqw/1 var(--sans); letter-spacing: 0.3em; color: rgba(235, 220, 185, 0.5); }
+.pack-top .pk-open::before { content: "◂ "; letter-spacing: 0; }
 .pack-stage.dragging .pack-top { transition: none; }
-/* 主包身（预渲染实体箔材 + 顶部极细撕口高光，随包身一起下退，绝不残留线条） */
-.pack-body { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12% 12% 16%; text-align: center; cursor: pointer;
-  background: url("../assets/pack-body.webp") center / 100% 100% no-repeat;
-  transition: transform 0.82s var(--ease), opacity 0.68s var(--ease); will-change: transform, opacity; }
-.pack-slit { position: absolute; left: 3%; top: 0; height: 2px; width: calc(var(--tear, 0) * 94%); border-radius: 2px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.85), rgba(235, 224, 200, 0.65));
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.35); opacity: calc(var(--tear, 0) * 0.85); transition: opacity 0.35s var(--ease); }
-.pack-emblem { position: relative; font: 800 20px/1.15 var(--display); letter-spacing: 0.24em; color: rgba(245, 240, 230, 0.94); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7); }
-.pack-series { position: relative; font: 600 12px/1.35 var(--sans); letter-spacing: 0.18em; color: rgba(235, 220, 185, 0.74); text-transform: uppercase; }
-/* 撕开瞬间：顶条从容掀起飞离，撕口细光随即消散，主包身缓缓下退并与卡片交叉淡出 */
-.pack-stage.ripping .pack-foil::before { opacity: 0; }
-.pack-stage.ripping .pack-top { transition: transform 0.72s var(--out), opacity 0.58s var(--ease); transform: translate3d(105%, -38%, 0) rotate(17deg); opacity: 0; }
-.pack-stage.ripping .pack-slit { opacity: 0; transition: opacity 0.22s var(--ease); }
-.pack-stage.ripping .pack-body { transform: translate3d(0, 22%, 0) scale(0.96); opacity: 0; transition-delay: 0.22s; }
+.pack-stage.ripping .pack-top { transition: transform 0.85s var(--out), opacity 0.55s var(--ease) 0.15s; transform: translate3d(62%, -150%, 0) rotate(26deg); opacity: 0; }
+/* 包身 */
+.pack-body { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2cqw 8cqw 24cqw; text-align: center; cursor: pointer; overflow: hidden;
+  background: var(--pk-edge), var(--pk-pillow), var(--pk-lattice), var(--pk-foil); background-size: auto, auto, auto, 100% 154cqw; background-position: 0 0, 0 0, 0 0, 0 -21.33cqw;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 1.6cqw) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 3.2cqw 1.6cqw repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 1.6cqw) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 3.2cqw 1.6cqw repeat-x; }
+.pack-body > i { position: absolute; pointer-events: none; }
+.pack-body > .pk-crimp { top: auto; bottom: 0; height: 9.6cqw; }
+.pk-wrinkle { inset: 0; background: repeating-linear-gradient(90deg, transparent 0 4.6cqw, rgba(255, 255, 255, 0.07) 5.8cqw, transparent 7.4cqw);
+  -webkit-mask: linear-gradient(180deg, #000, transparent 10%, transparent 80%, #000 92%); mask: linear-gradient(180deg, #000, transparent 10%, transparent 80%, #000 92%); }
+/* 斜向镭射带：彩虹 + 细闪砂，缓慢流动，跟着倾斜偏移 */
+.pk-holo { inset: 0; mix-blend-mode: color-dodge; opacity: 0.5;
+  -webkit-mask: linear-gradient(118deg, transparent 20%, #000 34%, #000 46%, transparent 60%); mask: linear-gradient(118deg, transparent 20%, #000 34%, #000 46%, transparent 60%); }
+.pk-holo b { position: absolute; inset: -30% -60%; background: url("../img/sand-prism.png") 0 0 / 26cqw 26cqw, var(--holo) 0 0 / 120cqw 120cqw;
+  translate: calc(var(--px, 0) * 16cqw) calc(var(--py, 0) * 9cqw); transition: translate 0.6s var(--out); animation: pkHolo 7s ease-in-out infinite alternate; }
+@keyframes pkHolo { from { transform: translate3d(-14cqw, 4cqw, 0); } to { transform: translate3d(14cqw, -4cqw, 0); } }
+.pk-glare { inset: -40%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.16), transparent 70%); mix-blend-mode: soft-light;
+  transform: translate3d(calc(var(--px, 0) * 22%), calc(var(--py, 0) * 16%), 0); transition: transform 0.6s var(--out); }
+.pk-sheen { top: 0; bottom: 0; left: 0; width: 46%; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.18) 46%, rgba(255, 255, 255, 0.05) 54%, transparent 78%); transform: translate3d(-110%, 0, 0); animation: pkSheen 5.2s cubic-bezier(0.45, 0, 0.25, 1) 0.8s infinite; }
+@keyframes pkSheen { 0% { transform: translate3d(-110%, 0, 0); } 32%, 100% { transform: translate3d(240%, 0, 0); } }
+/* 撕口：一排压线小孔；划的时候一道光沿撕口拉开 */
+.pk-perf { left: 2cqw; right: 4cqw; top: 0.4cqw; height: 0.5cqw; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.3) 0 1.2cqw, transparent 1.2cqw 2.4cqw); opacity: 0.7; }
+.pk-seam { left: 0; right: 0; top: 0; height: 0.8cqw; transform-origin: 0 50%; transform: scaleX(var(--tear, 0)); opacity: min(1, calc(var(--tear, 0) * 2));
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), color-mix(in srgb, var(--rc) 55%, #fff) 70%, transparent);
+  box-shadow: 0 0 3cqw 0.6cqw color-mix(in srgb, var(--rc) 70%, transparent); transition: transform 0.3s var(--out), opacity 0.3s var(--ease); }
+.pack-stage.dragging .pk-seam { transition: none; }
+.pack-stage.ripping .pk-seam { transform: scaleX(1); opacity: 0; transition: transform 0.12s linear, opacity 0.7s var(--ease) 0.25s; }
+/* 徽记：鎏金外圈 + 缓转刻度圈 + 菱形 + 四芒星 */
+.pk-crest { position: relative; width: 40cqw; aspect-ratio: 1; margin-bottom: 6cqw; }
+.pk-crest::before { content: ""; position: absolute; inset: -30%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 214, 140, 0.26), transparent 70%); animation: breathe 3.6s ease-in-out infinite; }
+.pk-crest > i { position: absolute; }
+.pk-ring { inset: 0; border-radius: 50%; background: var(--gilt);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.3cqw), #000 calc(100% - 1.2cqw) calc(100% - 0.2cqw), transparent); mask: radial-gradient(closest-side, transparent calc(100% - 1.3cqw), #000 calc(100% - 1.2cqw) calc(100% - 0.2cqw), transparent); }
+.pk-ticks { inset: 6%; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 233, 168, 0.75) 0 1.4deg, transparent 1.4deg 9deg); animation: spin 48s linear infinite;
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 1.8cqw), #000 calc(100% - 1.7cqw)); mask: radial-gradient(closest-side, transparent calc(100% - 1.8cqw), #000 calc(100% - 1.7cqw)); }
+.pk-dia { inset: 23%; transform: rotate(45deg); border-radius: 1.2cqw; border: 0.7cqw solid transparent; background: linear-gradient(135deg, #34204f, #120b1d) padding-box, var(--gilt) border-box; box-shadow: 0 0 4cqw rgba(0, 0, 0, 0.5); }
+.pk-star { inset: 31%; background: var(--gilt); -webkit-clip-path: var(--pk-star); clip-path: var(--pk-star); }
+.pk-logo { position: relative; display: flex; flex-direction: column; align-items: center; }
+.pk-logo b { font: 900 14cqw/1 var(--display); letter-spacing: 0.05em; background: var(--gilt); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pk-logo span { margin-top: 2cqw; font: 700 3cqw/1 var(--sans); letter-spacing: 0.4em; color: var(--pk-dim); white-space: nowrap; }
+.pk-plate { position: relative; max-width: 80cqw; margin-top: 5cqw; padding: 1.6cqw 5cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 3.8cqw/1.3 var(--sans); letter-spacing: 0.18em; color: rgba(245, 235, 215, 0.88); text-transform: uppercase;
+  border-block: 0.3cqw solid rgba(233, 201, 122, 0.5); background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.34) 18%, rgba(0, 0, 0, 0.34) 82%, transparent); }
+.pk-meta { position: absolute; left: 0; right: 0; bottom: 14cqw; display: flex; align-items: center; justify-content: center; gap: 3cqw; }
+.pk-meta span { font: 700 2.7cqw/1 var(--sans); letter-spacing: 0.34em; color: var(--pk-dim); }
+.pk-meta em { font: 800 2.7cqw/1 var(--sans); font-style: normal; letter-spacing: 0.12em; padding: 0.9cqw 2.4cqw; border-radius: 99px; color: var(--pk-gold); border: 0.25cqw solid rgba(233, 201, 122, 0.6); }
+/* 撕口透出的光：颜色是这张卡的稀有度色，越高档越亮；撕开后冲出来，SSR 起蓄力时一闪一闪 */
+.pk-beam { position: absolute; left: 4%; right: 4%; bottom: calc(100% - 21.33cqw); height: 120cqw; z-index: 2; pointer-events: none; transform-origin: 50% 100%; mix-blend-mode: screen;
+  background: linear-gradient(to top, color-mix(in srgb, var(--rc) 70%, #fff), color-mix(in srgb, var(--rc) 45%, transparent) 26%, transparent 72%);
+  -webkit-mask: radial-gradient(58% 100% at 50% 100%, #000 30%, transparent 78%); mask: radial-gradient(58% 100% at 50% 100%, #000 30%, transparent 78%);
+  opacity: calc(var(--tear, 0) * (0.22 + var(--tier, 2) * 0.05)); transform: scaleY(calc(0.12 + var(--tear, 0) * 0.3)); transition: opacity 0.3s var(--ease), transform 0.3s var(--out); }
+.pack-stage.dragging .pk-beam { transition: none; }
+.pack-stage.ripping .pk-beam { opacity: calc(0.5 + var(--tier, 2) * 0.06); transform: scaleY(0.75); transition: opacity 0.25s var(--ease), transform 0.7s var(--out); }
+.pack-stage.charging .pk-beam { animation: pkCharge 0.34s ease-in-out infinite alternate; }
+@keyframes pkCharge { from { opacity: 0.55; transform: scaleY(0.7); } to { opacity: 1; transform: scaleY(1); } }
+.pack-stage.pulling .pk-beam { animation: none; opacity: 0; transform: scaleY(1.1); transition: opacity 0.7s var(--ease), transform 0.7s var(--out); }
+/* 撕开瞬间沿撕口迸出的火花 */
+.pk-sparks { position: absolute; left: 0; right: 0; top: 21.33cqw; height: 0; z-index: 3; pointer-events: none; }
+.pk-spark { position: absolute; top: 0; width: 0.8cqw; height: 5cqw; margin: -2.5cqw 0 0 -0.4cqw; border-radius: 1cqw; background: linear-gradient(to top, transparent, #fff); opacity: 0; animation: pkSpark var(--t, 0.7s) cubic-bezier(0.15, 0.7, 0.3, 1) var(--d, 0s) both; }
+.pk-spark.gold { background: linear-gradient(to top, transparent, #ffe9a8); }
+.pk-spark.hue { background: linear-gradient(to top, transparent, color-mix(in srgb, var(--rc) 60%, #fff)); }
+@keyframes pkSpark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scaleY(0.4); } 30% { opacity: 1; transform: rotate(var(--a)) translateY(calc(var(--l) * -0.45)) scaleY(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--l) * -1)) scaleY(0.2); } }
+.pack-hint { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 8vh); text-align: center; font: 600 12px/1 var(--sans); letter-spacing: 0.2em; color: var(--muted); pointer-events: none; animation: breathe 2.8s ease-in-out infinite; transition: opacity 0.3s var(--ease); }
+.pack-stage.dragging .pack-hint, .pack-stage.ripping .pack-hint { animation: none; opacity: 0; }
+
+/* ── 卡翻到正面时的出卡光效（按稀有度：光晕、冲击环、光芒、粒子，SP 起整屏白闪） ── */
+.flip.uv-on { isolation: isolate; }
+.uv { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.uv > i { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.uv-glow { width: 150%; aspect-ratio: 1; margin: -75% 0 0 -75%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 65%, #fff), color-mix(in srgb, var(--rc) 45%, transparent) 34%, transparent 70%); animation: uvGlow 2.6s var(--ease) both; }
+@keyframes uvGlow { 0% { opacity: 0; transform: scale(0.4); } 16% { opacity: 0.9; } 100% { opacity: 0; transform: scale(1.25); } }
+.uv-rays { width: 190%; aspect-ratio: 1; margin: -95% 0 0 -95%; border-radius: 50%; opacity: 0;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 55%, #fff) 0deg 3deg, transparent 3deg 15deg);
+  -webkit-mask: radial-gradient(closest-side, #000 16%, transparent 72%); mask: radial-gradient(closest-side, #000 16%, transparent 72%); animation: uvRays 3s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes uvRays { 0% { opacity: 0; transform: rotate(-12deg) scale(0.5); } 20% { opacity: 0.75; } 100% { opacity: 0; transform: rotate(32deg) scale(1.06); } }
+.uv-ring { width: 100%; aspect-ratio: 1; margin: -50% 0 0 -50%; border-radius: 50%; opacity: 0; border: 3px solid color-mix(in srgb, var(--rc) 70%, #fff);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--rc) 80%, transparent), inset 0 0 18px color-mix(in srgb, var(--rc) 60%, transparent); animation: uvRing 1.15s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.uv-ring.prism { border: 0; box-shadow: none; background: var(--rainbow-ring);
+  -webkit-mask: radial-gradient(closest-side, transparent 93%, #000 94% 99%, transparent); mask: radial-gradient(closest-side, transparent 93%, #000 94% 99%, transparent); }
+@keyframes uvRing { 0% { opacity: 0.95; transform: scale(0.35); } 100% { opacity: 0; transform: scale(1.9); } }
+.uv-p { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; opacity: 0; background: color-mix(in srgb, var(--rc) 45%, #fff); box-shadow: 0 0 8px 2px color-mix(in srgb, var(--rc) 70%, transparent);
+  animation: uvP 1.6s cubic-bezier(0.15, 0.75, 0.3, 1) var(--d, 0s) both; }
+.uv-p.gold { background: #fff3c4; box-shadow: 0 0 8px 2px rgba(255, 211, 107, 0.7); }
+@keyframes uvP { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(var(--s)); } 70% { opacity: 0.9; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--l) * -1)) scale(calc(var(--s) * 0.3)); } }
+.uv-flash { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.5) 40%, rgba(255, 255, 255, 0) 80%); animation: uvFlash 0.85s ease-out both; }
+.uv-flash.prism { background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.4) 36%, transparent 80%), conic-gradient(from 30deg at 50% 42%, rgba(255, 111, 163, 0.35), rgba(255, 242, 122, 0.35), rgba(127, 240, 216, 0.35), rgba(111, 179, 255, 0.35), rgba(199, 156, 240, 0.35), rgba(255, 111, 163, 0.35)); }
+@keyframes uvFlash { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pack-float, .pk-holo b, .pk-sheen, .pk-ticks, .pk-crest::before, .pack-hint, .pack-stage.charging .pack-tilt, .pack-stage.charging .pk-beam { animation: none; }
+}
