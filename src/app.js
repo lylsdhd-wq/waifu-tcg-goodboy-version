@@ -602,7 +602,8 @@
         const b = el("button", "hd-opt");
         b.type = "button";
         const tx = el("div", "hd-tx");
-        tx.append(el("b", null, title), el("span", null, sub));
+        tx.append(el("b", null, title));
+        if (sub) tx.append(el("span", null, sub));
         b.append(icon(ic), tx, icon("right", "chev"));
         b.onclick = on;
         return b;
@@ -611,7 +612,7 @@
         opt("抽一张新卡", "让模型写一张", "sparkle", () => (sh.close(), setTimeout(() => show(draw), 220))),
         opt("手动建卡", "自己填，不用模型", "pencil", () => (sh.close(), setTimeout(manualCardSheet, 260))),
         opt("导入卡牌", ".wtcg.zip 或 JSON", "upload", () => { importInput.click(); sh.close(); }),
-        opt("爽一爽", "从收藏里十连，不会多出卡", "bolt", () => (sh.close(), setTimeout(tenPull, 220)))
+        opt("爽一爽", "", "bolt", () => (sh.close(), setTimeout(tenPull, 220)))
       );
       body.append(box);
     });
