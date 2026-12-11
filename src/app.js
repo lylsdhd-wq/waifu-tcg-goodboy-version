@@ -634,6 +634,31 @@
     else plate.remove();
     return body;
   }
+  // 撕开时从包口往上喷的光（照 PTCG 手游的出货演出）：扇形光柱 + 底下一层柔雾 + 四角星闪 + 往上飘的光点。
+  //   放在卡包后面，所以光是从包口往上冒；颜色和多寡照这包（或十包里最好那张）的稀有度：
+  //   SR 以下只有一束淡淡的光，SSR 起光柱带稀有度色、有星闪，SP 起整片彩虹、星闪最多。
+  //   全是渐层 + transform / opacity 动画，不用 filter 模糊；粒子最多 12 颗星 + 16 颗光点
+  function packBurst(tier, rc) {
+    const b = el("div", `pk-burst ${rc}` + (tier >= 6 ? " prism" : tier >= 3 ? " hot" : ""));
+    b.style.setProperty("--tier", tier);
+    b.append(el("i", "pkb-haze"), el("i", "pkb-fan"), el("i", "pkb-fan2"), el("i", "pkb-core"));
+    const stars = tier >= 6 ? 12 : tier >= 3 ? 4 + (tier - 3) * 2 : 0;
+    for (let i = 0; i < stars; i++) {
+      const s = el("i", "pkb-star");
+      s.append(el("b"));
+      // 星闪落在光柱里：越靠中间越高
+      const x = 12 + Math.random() * 76, y = 8 + Math.abs(x - 50) * 0.9 + Math.random() * 40;
+      s.style.cssText = `left:${x.toFixed(1)}%;top:${Math.min(78, y).toFixed(1)}%;--s:${(0.45 + Math.random() * 0.75).toFixed(2)};--d:${(0.15 + Math.random() * 0.9).toFixed(2)}s;--t:${(0.9 + Math.random() * 0.8).toFixed(2)}s`;
+      b.append(s);
+    }
+    const dots = tier >= 6 ? 16 : tier >= 3 ? 10 : 5;
+    for (let i = 0; i < dots; i++) {
+      const d = el("i", "pkb-dot");
+      d.style.cssText = `left:${(25 + Math.random() * 50).toFixed(1)}%;--x:${(-40 + Math.random() * 80).toFixed(0)};--l:${(35 + Math.random() * 55).toFixed(0)};--s:${(0.5 + Math.random()).toFixed(2)};--d:${(0.1 + Math.random() * 1.2).toFixed(2)}s;--t:${(1.4 + Math.random() * 1.2).toFixed(2)}s`;
+      b.append(d);
+    }
+    return b;
+  }
   // ── 爽一爽（作者要的）：从自己的收藏里随便抽十张翻开过过瘾，不会多出卡、不改收藏 ──
   //   不够十张就重复抽；装评级盒的照样带着盒子；还没拆的卡不抽（不剧透）。
   //   卡面一律用静态小图（CF.share.thumb，和节能模式同一套），活的卡面在画面上 Safari 会卡死。
@@ -685,15 +710,30 @@
     const fxR = (c) => (c.cleanFace ? "SEC" : c.rarity);
     const hitOf = (c) => CF.view.tierOf(fxR(c));
     const cardAt = (i) => CF.forge.get(st.hand[i]);
+    // 小图先解码好（img.decode）：一摞划走那一刻大卡换成小图，换的时候不用再解码，不会顿一下
+    const dec = new Map();
     const faceOf = (c) => {
       const t = ecoTile(c);
-      const im = Object.assign(el("img", "eco-img" + (c.slab ? " slab" : "")), { alt: "", decoding: "async" });
-      im.onload = () => t.classList.add("has-img");
+      const ready = dec.get(c.id);
+      dec.delete(c.id);
+      const im = ready || Object.assign(el("img"), { alt: "", decoding: "async" });
+      im.className = "eco-img" + (c.slab ? " slab" : "");
+      if (ready?.complete && ready.naturalWidth) t.classList.add("has-img");
+      else im.onload = () => t.classList.add("has-img");
       t.append(im);
-      pullThumb(c).then((u) => u && (im.src = u), () => {});
+      if (!ready) pullThumb(c).then((u) => u && (im.src = u), () => {});
       return t;
     };
-    const warm = (i) => { const c = cardAt(i); if (c) pullThumb(c).catch(() => {}); };
+    const warm = (i) => {
+      const c = cardAt(i);
+      if (!c || dec.has(c.id)) return;
+      pullThumb(c).then((u) => {
+        if (!u || dec.has(c.id)) return;
+        const im = Object.assign(new Image(), { alt: "", decoding: "async", src: u });
+        dec.set(c.id, im);
+        im.decode?.().catch(() => {});
+      }, () => {});
+    };
     // 大卡要用的原图（立绘、背景、空间图层）先读出来解码好：翻面时背景还没读到，转过来就只剩立绘
     const warmBig = (i) => {
       const c = cardAt(i);
@@ -773,13 +813,26 @@
       grid.tabIndex = 0;
       stage.append(pick, grid);
       warm(0), warm(1), warmBig(0), warmBig(1);
-      let ripped = false, drag = null;
+      // 十张的小图趁看卡包的时候先画好、解码好（画小图很吃主线程），到一摞时划起来不卡
+      setTimeout(() => w.isConnected && st.phase === "pack" && st.hand.forEach((_, i) => warm(i)), 900);
+      let ripped = false, drag = null, tearRaf = 0, tearP = 0;
+      // 手指撕封口时 --tear 一帧只写一次（pointermove 在高刷屏上一帧会来好几次，每次都会让十包重算样式）
+      const setTear = (p) => {
+        tearP = p;
+        if (tearRaf) return;
+        tearRaf = requestAnimationFrame(() => ((tearRaf = 0), !ripped && stage.style.setProperty("--tear", tearP.toFixed(3))));
+      };
       const rip = () => {
         if (ripped) return;
         ripped = true;
+        cancelAnimationFrame(tearRaf);
         stage.classList.remove("dragging");
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
+        if (!calm) {
+          const top = cards.reduce((a, c) => (c && tierOfCard(c) > (a ? tierOfCard(a) : -1) ? c : a), null);
+          grid.prepend(packBurst(best, CF.view.rclass(top ? fxR(top) : "SR")));
+        }
         CF.sfx?.tear(best, packs.length);
         const go = () => {
           if (!w.isConnected) return;
@@ -808,9 +861,10 @@
           }, paint);
         };
         if (calm) return setTimeout(go, 300);
-        packs.forEach(({ sparks, tier, anchor }) => {
+        packs.forEach(({ sparks, tier, anchor }, k) => {
           const lag = parseFloat(anchor.style.getPropertyValue("--i")) * 0.045;
-          for (let i = 0, n = 5 + tier; i < n; i++) {
+          // 火花：最前面两包照单包的量，后面的包只露封口条，少放一点（十包加起来从最多 130 颗降到 60 颗左右）
+          for (let i = 0, n = k < 2 ? 5 + tier : 3 + (tier >> 1); i < n; i++) {
             const s = el("i", "pk-spark" + (i % 3 === 0 ? " gold" : i % 3 === 1 ? " hue" : ""));
             s.style.cssText = `left:${(6 + Math.random() * 88).toFixed(1)}%;--a:${(-72 + Math.random() * 144).toFixed(1)}deg;--l:${(16 + Math.random() * 30 + tier * 2).toFixed(1)}cqw;--d:${(lag + Math.random() * 0.1).toFixed(3)}s;--t:${(0.5 + Math.random() * 0.35).toFixed(2)}s`;
             sparks.append(s);
@@ -837,7 +891,7 @@
         const dx = Math.abs(e.clientX - drag.x);
         if (dx > 8) drag.moved = true;
         const p = Math.min(1, dx / (drag.w * 0.5));
-        stage.style.setProperty("--tear", p.toFixed(3));
+        setTear(p);
         if (drag.moved) CF.sfx?.scrub?.(p / 0.82); // 手指划封口一路有撕裂声，越撕越高
         if (p >= 0.82) rip();
       });
@@ -847,7 +901,7 @@
         drag = null;
         stage.classList.remove("dragging");
         if (wasTap) rip();
-        else stage.style.setProperty("--tear", "0");
+        else setTear(0);
       };
       grid.addEventListener("pointerup", () => up(true));
       grid.addEventListener("pointercancel", () => up(false));
@@ -864,7 +918,7 @@
       const box = el("div", "pstk");
       const deck = el("div", "pstk-deck");
       box.append(deck);
-      let top = null, busy = false, live = null;
+      let top = null, busy = false, live = null, pend = 0, pendC = null;
       // 稀有的放光（光晕、冲击环、光芒、粒子，SP 起白闪），和卡页出卡同一套
       const unveil = (wrap, c) => {
         const t = hitOf(c);
@@ -921,7 +975,20 @@
         }
         warm(st.at + 1), warm(st.at + 2), warmBig(st.at + 1);
         live = null;
+        cancelAnimationFrame(pend);
+        pend = 0;
         if (!c) return; // 抽到以后被删掉的卡：空一格，照样能滑走
+        // 大卡（3D、立绘）很重：底下那几张往上递的动画先跑起来，隔两帧再做大卡，递卡那一下不会被它卡住
+        const fresh = st.fresh;
+        st.fresh = false;
+        const mine = top;
+        if (fresh || calm) return build(c, fresh, mine);
+        pendC = c;
+        pend = requestAnimationFrame(() => (pend = requestAnimationFrame(() => ((pend = 0), build(c, fresh, mine)))));
+      };
+      const build = (c, fresh, mine) => {
+        pendC = null;
+        if (top !== mine) return; // 这期间已经换下一张了
         const frontEl = c.slab ? CF.view.slab(c) : CF.view.front(c);
         const rearEl = c.slab ? CF.view.slab(c, { back: true }) : CF.view.reverse({ card: c });
         const spMode = store.get("cf.spMode") === "gyro" ? "gyro" : "drag";
@@ -937,7 +1004,7 @@
           Promise.all([...frontEl.querySelectorAll("img")].map((im) => im.decode?.().catch(() => {}))),
           new Promise((r) => setTimeout(r, 700)),
         ]));
-        const t0 = performance.now(), wait = st.fresh ? 380 : 60;
+        const t0 = performance.now(), wait = fresh ? 380 : 30;
         ready.then(() => setTimeout(() => {
           if (!wrap.isConnected) return;
           // 评级盒是透明的：翻的时候把后面那几张藏起来，翻完再淡回来，不叠在一起透出来
@@ -947,7 +1014,6 @@
           setTimeout(() => wrap.isConnected && unveil(wrap, c), 140);
           setTimeout(() => deck.classList.remove("turning"), 760);
         }, Math.max(0, wait - (performance.now() - t0))));
-        st.fresh = false;
       };
       // up：往上甩，这张往上飞走、直接看总览
       const next = (dir, v = 0.5, up = false) => {
@@ -960,6 +1026,14 @@
           face.append(faceOf(live.c));
           live.holdBox.replaceWith(face);
           live = null;
+        } else if (pend) {
+          // 大卡还没做出来就划走了：直接放小图飞走
+          cancelAnimationFrame(pend);
+          pend = 0;
+          const face = el("div", "pstk-face");
+          face.append(faceOf(pendC));
+          gone.append(face);
+          pendC = null;
         }
         gone.querySelector(".uv")?.remove();
         const end = () => {
@@ -2786,8 +2860,9 @@
       //   出卡：SSR 起卡包先抖一下蓄力；卡从撕口里被抽出来（卡往上、包往下，撕口以下的部分一直藏在包里），
       //   边抽边放大落到卡页的位置，包随即落下淡出；卡翻到正面时按稀有度放光（光晕、冲击环、光芒、粒子，SP 起白闪）。
       //   全程只动 transform / opacity（抽卡那段每帧同时算位置和撕口裁切，保证卡永远不会穿到包前面）。
-      const tier = CF.view.tierOf(card.rarity);
-      const rc = CF.view.rclass(card.rarity);
+      const fxRare = card.cleanFace ? "SEC" : card.rarity; // 纯净卡不显示稀有度，光和声音按 SEC
+      const tier = CF.view.tierOf(fxRare);
+      const rc = CF.view.rclass(fxRare);
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const stage = el("div", `pack-stage ${rc}`);
       stage.style.setProperty("--tier", tier);
@@ -2808,7 +2883,13 @@
       const hint = el("div", "pack-hint", "横着划开封口 · 或点一下");
       stage.append(backdrop, anchor, hint);
 
-      let ripped = false, drag = null, tiltRaf = 0, tx = 0, ty = 0;
+      let ripped = false, drag = null, tiltRaf = 0, tx = 0, ty = 0, tearRaf = 0, tearP = 0;
+      // 撕的进度 --tear 一帧只写一次（和倾斜一样合并到 rAF）
+      const setTear = (p) => {
+        tearP = p;
+        if (tearRaf) return;
+        tearRaf = requestAnimationFrame(() => ((tearRaf = 0), !ripped && stage.style.setProperty("--tear", tearP.toFixed(3))));
+      };
       // 手指 / 鼠标让卡包微微倾斜（rAF 合并，一帧只写一次）
       const setTilt = (x, y) => {
         tx = x; ty = y;
@@ -2923,6 +3004,7 @@
         stage.classList.add("ripping");
         setTilt(0, 0);
         CF.sfx?.tear(tier);
+        if (!calm) anchor.prepend(packBurst(tier, rc));
         unsealCard(card.id);
         if (calm) {
           stage.classList.add("done");
@@ -2949,7 +3031,7 @@
         const dx = Math.abs(e.clientX - drag.x);
         if (dx > 8) drag.moved = true;
         const p = Math.min(1, dx / (drag.w * 0.58));
-        stage.style.setProperty("--tear", p.toFixed(3));
+        setTear(p);
         tiltFrom(e);
         if (drag.moved) CF.sfx?.scrub?.(p / 0.82);
         if (p >= 0.82) rip();
@@ -2961,13 +3043,13 @@
         stage.classList.remove("dragging");
         setTilt(0, 0);
         if (wasTap) rip();
-        else stage.style.setProperty("--tear", "0");
+        else setTear(0);
       });
       foil.addEventListener("pointercancel", () => {
         drag = null;
         stage.classList.remove("dragging");
         setTilt(0, 0);
-        if (!ripped) stage.style.setProperty("--tear", "0");
+        if (!ripped) setTear(0);
       });
       // 鼠标悬停也会倾斜（手机上手指按着时才有 pointermove）
       stage.addEventListener("pointermove", (e) => { if (!drag && !ripped && e.pointerType === "mouse") tiltFrom(e); });

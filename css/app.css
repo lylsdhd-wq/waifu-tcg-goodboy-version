@@ -1565,7 +1565,10 @@ body.sheet-open { overflow: hidden; }
 /* 十包叠成一摞：后面的包每包高出 9cqw（正好露出封口条），整摞一起浮动 */
 .pk-pile { --pw: min(60vw, 240px, calc((100svh - 340px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2.35)); position: relative; width: var(--pw); height: calc(var(--pw) * 2.35); margin: auto 0; touch-action: none; cursor: pointer; outline: none; }
 .pack-multi .pack-anchor { position: absolute; left: 0; bottom: calc(var(--i) * var(--pw) * 0.09); width: 100%; transform: scale(calc(1 - var(--i) * 0.008)); transform-origin: 50% 100%; }
-.pack-multi .pack-float { animation-delay: 0s; }
+.pack-multi .pack-float { animation: none; } /* 十包各自浮动 = 十条动画、十个图层；改成整摞一起浮（.pk-pile 一条） */
+.pk-pile { animation: pkPile 5.6s ease-in-out infinite; }
+@keyframes pkPile { 0%, 100% { translate: 0 0; rotate: -0.6deg; } 50% { translate: 0 -6px; rotate: 0.6deg; } }
+.pack-stage.ripping .pk-pile { animation-play-state: paused; }
 .pack-multi .pk-holo b, .pack-multi .pk-sheen, .pack-multi .pk-ticks, .pack-multi .pk-crest::before { animation: none; }
 /* 封口条：一包接一包（前面的先）撕下来，带一点回弹，翻着往右上飞出画面 */
 .pack-stage.pack-multi.ripping .pack-top { transition: none; animation: pkLidFly 1s cubic-bezier(0.25, 0.8, 0.3, 1) calc(var(--i) * 45ms) both; }
@@ -1600,8 +1603,10 @@ body.sheet-open { overflow: hidden; }
 .pstk-live { position: absolute; left: 0; right: 0; bottom: 0; }
 .pstk-card.is-slab .pstk-live { left: 50%; width: 82.8%; transform: translateX(-50%); } /* 评级盒比卡窄：盒高 = 摞的高 */
 .pstk-live .tilt { pointer-events: none; }
-.pstk-card.hit.warm .pstk-live, .pstk-card.hit.warm .pstk-face { filter: drop-shadow(0 0 9px var(--rc)); }
-.pstk-card.hit.big .pstk-live, .pstk-card.hit.big .pstk-face { filter: drop-shadow(0 0 5px var(--rc)) drop-shadow(0 0 22px var(--rc)); }
+.pstk-card.hit::before { content: ""; position: absolute; inset: 1.5%; z-index: -1; border-radius: 5%; pointer-events: none; box-shadow: 0 0 18px 3px var(--rc); animation: pstkGlow 0.35s var(--out) backwards; }
+.pstk-card.hit.big::before { box-shadow: 0 0 6px 1px var(--rc), 0 0 30px 6px var(--rc); }
+.pstk-card.is-slab.hit::before { left: 10%; right: 10%; border-radius: 4%; }
+@keyframes pstkGlow { from { opacity: 0; } }
 .pstk .eco-img, .pull .eco-img { inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
 /* 总览：3、4、3 三排，格子一律评级盒比例，宽度照一排四张算，也不超过一屏 */
 .pull { --cw: min(calc((100% - 24px) / 4), calc((100svh - 330px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 3 * 0.591)); display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; margin: 8px auto 0; }
@@ -1621,3 +1626,52 @@ body.sheet-open { overflow: hidden; }
 
 /* 爽一爽总览：十张落下的节奏放慢一点，和每张的「嗒」对齐（特效忍者） */
 .pull-slot.rise { animation-duration: 0.55s; animation-delay: calc(var(--d, 0) * 70ms + 120ms); }
+
+/* ── 包口喷光（照 PTCG 手游出货演出）：撕开时从包口往上喷扇形光柱，底下一层柔雾、四角星闪、往上飘的光点；包口一道青白亮边。
+     放在卡包后面（光从包口往上冒）。SR 以下一束淡光；.hot（SSR–LR）稀有度色光柱 + 星闪；.prism（SP 起）彩虹光柱、星闪最多。
+     只用渐层 + transform / opacity（个别属性 scale / rotate / translate 分开动，不互相盖掉），不用 filter ── */
+.pack-anchor { isolation: isolate; }
+.pack-anchor > .pk-burst { --u: 100cqw; --my: 21.33cqw; z-index: -1; }
+.pk-pile > .pk-burst { --u: var(--pw); --my: calc(var(--pw) * 0.3); z-index: 0; }
+.pk-burst { position: absolute; left: 50%; bottom: calc(100% - var(--my)); width: calc(var(--u) * 2.8); height: calc(var(--u) * 2.3); margin-left: calc(var(--u) * -1.4); container-type: size; pointer-events: none; transition: opacity 0.6s var(--ease); }
+.pack-stage.done .pk-burst { opacity: 0; }
+.pk-burst > i { position: absolute; pointer-events: none; }
+/* 柔雾：包口往上一大片椭圆的光，把背景染上颜色（就在光的盒子里，不另开超大图层；SP 起是几团粉、金、青、蓝、紫叠成的彩虹雾，不用遮罩） */
+.pkb-haze { inset: 0; opacity: 0.6; background: radial-gradient(50% 62% at 50% 100%, color-mix(in srgb, var(--rc) 36%, transparent), color-mix(in srgb, var(--rc) 12%, transparent) 55%, transparent); transform-origin: 50% 100%; animation: pkbHaze 0.9s var(--out) backwards; }
+.pk-burst.prism .pkb-haze { opacity: 0.75; background: radial-gradient(34% 46% at 50% 100%, rgba(255, 255, 255, 0.5), transparent), radial-gradient(30% 38% at 30% 78%, rgba(255, 150, 200, 0.34), transparent), radial-gradient(30% 38% at 70% 78%, rgba(140, 200, 255, 0.34), transparent),
+  radial-gradient(34% 32% at 50% 48%, rgba(200, 165, 255, 0.3), transparent), radial-gradient(26% 28% at 22% 50%, rgba(255, 225, 140, 0.26), transparent), radial-gradient(26% 28% at 78% 50%, rgba(140, 240, 215, 0.26), transparent); }
+@keyframes pkbHaze { from { opacity: 0; scale: 0.5 0.3; } }
+/* 光柱：底色一层 + 白色细光束一层，从包口展开（scaleY），之后轻轻左右摆 */
+.pkb-fan, .pkb-fan2 { inset: 0; transform-origin: 50% 100%; -webkit-mask: radial-gradient(52% 100% at 50% 100%, #000 12%, rgba(0, 0, 0, 0.55) 45%, transparent 82%); mask: radial-gradient(52% 100% at 50% 100%, #000 12%, rgba(0, 0, 0, 0.55) 45%, transparent 82%); }
+.pkb-fan { background: repeating-conic-gradient(from -90deg at 50% 100%, rgba(255, 255, 255, 0.5) 0deg 0.9deg, transparent 0.9deg 6.5deg),
+  conic-gradient(from -90deg at 50% 100%, transparent 58deg, color-mix(in srgb, var(--rc) 45%, transparent) 80deg, color-mix(in srgb, var(--rc) 55%, #fff) 90deg, color-mix(in srgb, var(--rc) 45%, transparent) 100deg, transparent 122deg);
+  opacity: 0.7; animation: pkbGrow 0.7s var(--out) backwards; }
+.pk-burst.hot .pkb-fan, .pk-burst.prism .pkb-fan { animation: pkbGrow 0.7s var(--out) backwards, pkbSway 3.4s ease-in-out 0.7s infinite alternate; }
+.pk-burst.hot .pkb-fan { opacity: 0.9; background: repeating-conic-gradient(from -90deg at 50% 100%, rgba(255, 255, 255, 0.62) 0deg 1deg, transparent 1deg 5.5deg),
+  conic-gradient(from -90deg at 50% 100%, transparent 22deg, color-mix(in srgb, var(--rc) 50%, transparent) 60deg, color-mix(in srgb, var(--rc) 60%, #fff) 90deg, color-mix(in srgb, var(--rc) 50%, transparent) 120deg, transparent 158deg); }
+.pk-burst.prism .pkb-fan { opacity: 1; background: repeating-conic-gradient(from -90deg at 50% 100%, rgba(255, 255, 255, 0.7) 0deg 1.1deg, transparent 1.1deg 5deg),
+  repeating-conic-gradient(from -93deg at 50% 100%, rgba(255, 111, 163, 0.55) 0deg, rgba(255, 184, 77, 0.55) 5deg, rgba(255, 242, 122, 0.55) 10deg, rgba(127, 240, 216, 0.55) 15deg, rgba(111, 179, 255, 0.55) 20deg, rgba(199, 156, 240, 0.55) 25deg, rgba(255, 111, 163, 0.55) 30deg); }
+.pkb-fan2 { display: none; }
+.pk-burst.hot .pkb-fan2, .pk-burst.prism .pkb-fan2 { display: block; opacity: 0.8; background: repeating-conic-gradient(from -88deg at 50% 100%, rgba(255, 255, 255, 0.45) 0deg 0.45deg, transparent 0.45deg 3.1deg);
+  -webkit-mask: radial-gradient(40% 78% at 50% 100%, #000 10%, transparent 80%); mask: radial-gradient(40% 78% at 50% 100%, #000 10%, transparent 80%);
+  animation: pkbGrow 0.8s var(--out) 0.05s backwards; }
+@keyframes pkbGrow { from { opacity: 0; scale: 0.6 0.12; } }
+@keyframes pkbSway { from { rotate: -2.5deg; } to { rotate: 2.5deg; } }
+/* 包口正上方最亮的一团，一亮一亮 */
+.pkb-core { left: 30%; right: 30%; bottom: 0; height: 45%; background: radial-gradient(50% 100% at 50% 100%, rgba(255, 255, 255, 0.95), color-mix(in srgb, var(--rc) 50%, #fff) 25%, color-mix(in srgb, var(--rc) 25%, transparent) 55%, transparent 80%);
+  transform-origin: 50% 100%; animation: pkbGrow 0.5s var(--out) backwards, pkbPulse 0.9s ease-in-out 0.5s infinite alternate; }
+@keyframes pkbPulse { from { opacity: 0.75; } to { opacity: 1; } }
+/* 四角星闪：外面一圈光晕，里面细长的四角星，一闪一转 */
+.pkb-star { width: calc(5cqw * var(--s)); aspect-ratio: 1; margin: calc(-2.5cqw * var(--s)) 0 0 calc(-2.5cqw * var(--s)); border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.8), color-mix(in srgb, var(--rc) 40%, rgba(255, 255, 255, 0.3)) 40%, transparent 75%); animation: pkbTw var(--t) ease-in-out var(--d) infinite; }
+.pkb-star b { position: absolute; inset: -70%; background: radial-gradient(closest-side, #fff 12%, rgba(255, 255, 255, 0.85) 30%, rgba(255, 255, 255, 0.2) 80%);
+  -webkit-clip-path: polygon(50% 0, 53.5% 46.5%, 100% 50%, 53.5% 53.5%, 50% 100%, 46.5% 53.5%, 0 50%, 46.5% 46.5%); clip-path: polygon(50% 0, 53.5% 46.5%, 100% 50%, 53.5% 53.5%, 50% 100%, 46.5% 53.5%, 0 50%, 46.5% 46.5%); }
+@keyframes pkbTw { 0% { opacity: 0; scale: 0.2; rotate: 0deg; } 30% { opacity: 1; scale: 1; } 60% { opacity: 0.55; scale: 0.65; } 100% { opacity: 0; scale: 0.15; rotate: 50deg; } }
+/* 光点：从包口附近往上飘、慢慢淡掉 */
+.pkb-dot { bottom: 3%; width: calc(1.1cqw * var(--s)); aspect-ratio: 1; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #fff 30%, color-mix(in srgb, var(--rc) 60%, #fff) 60%, transparent);
+  animation: pkbUp var(--t) cubic-bezier(0.2, 0.6, 0.4, 1) var(--d) infinite; }
+@keyframes pkbUp { 0% { opacity: 0; translate: 0 0; } 15% { opacity: 1; } 100% { opacity: 0; translate: calc(var(--x) * 0.3cqw) calc(var(--l) * -1cqh); } }
+/* 包口亮边：撕开后撕口留一道青白色的光，卡从这里抽出来，包淡掉时一起收 */
+.pack-stage.ripping:not(.done) .pk-seam { opacity: 0.95; transform: scaleX(1); transition: transform 0.12s linear, opacity 0.2s var(--ease);
+  background: linear-gradient(90deg, transparent, #e6fbff 10%, #fff 50%, #e6fbff 90%, transparent); box-shadow: 0 0 2.6cqw 0.6cqw rgba(140, 232, 255, 0.7), 0 0 0.8cqw rgba(255, 255, 255, 0.9); }
+@media (prefers-reduced-motion: reduce) { .pk-burst, .pk-burst > i { animation: none !important; } .pkb-star, .pkb-dot { display: none; } }
