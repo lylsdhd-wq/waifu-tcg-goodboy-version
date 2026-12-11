@@ -466,6 +466,21 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
   transform: translate3d(calc(var(--tx, 0%) + var(--spx, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), calc(var(--ty, 0%) + var(--spy, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw)), 0) scale(var(--sc, 1));
   filter: var(--bl, none); } /* 背景与空间景深图层：铺满卡面，叠合位置/缩放与空间视差 */
 .cv.is-spatial .cv-bg, .cv.is-spatial .cv-sp { will-change: transform; }
+/* 空间图层可选二阶阻尼弹性晃动（仅开启弹性晃动的图层激活，纯 GPU transform、零重绘） */
+.cv-sp.is-spring {
+  transform-origin: 50% var(--jy-o, 50%);
+  transform:
+    translate3d(
+      calc(var(--tx, 0%) + var(--spx, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw) + var(--jx, 0) * var(--jb, 0) * 2.4cqw),
+      calc(var(--ty, 0%) + var(--spy, 0) * var(--dz, 0) * var(--sp-max, 3.4cqw) + var(--jy, 0) * var(--jb, 0) * 2.1cqw),
+      0
+    )
+    skewX(calc(var(--jx, 0) * var(--jb, 0) * -3.4deg))
+    scale(
+      calc(var(--sc, 1) * (1 - var(--jy, 0) * var(--jb, 0) * 0.032 + var(--jx, 0) * var(--jx, 0) * var(--jb, 0) * 0.014)),
+      calc(var(--sc, 1) * (1 + var(--jy, 0) * var(--jb, 0) * 0.038))
+    );
+}
 /* 空间图层独立局部烫箔材质（纯沙沙钻石细砂微粒，绝无光滑激光条纹；按图层 PNG 透明通道遮罩） */
 .cv-sp-fx { object-fit: initial; isolation: isolate; }
 .cv-sp-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }

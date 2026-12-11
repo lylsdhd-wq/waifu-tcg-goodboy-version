@@ -335,6 +335,7 @@ CF.view = (() => {
       }
     }
     const map = new Map((sp?.layers || []).map((l) => [l.id, l]));
+    let anySpring = false;
     for (const el2 of cv.querySelectorAll(".cv-sp")) {
       const l = map.get(el2.dataset.spId);
       el2.hidden = !on || !l;
@@ -348,7 +349,18 @@ CF.view = (() => {
       el2.style.setProperty("--dz", dz.toFixed(4));
       el2.style.setProperty("--bl", blurCss(l.blur || 0));
       el2.style.zIndex = String(Math.round(((l.z || 0) + 2) * 100));
+      const jb = Math.max(0, Math.min(1, Number(l.jb) || 0));
+      el2.classList.toggle("is-spring", jb > 0);
+      if (jb > 0) {
+        anySpring = true;
+        el2.style.setProperty("--jb", jb.toFixed(3));
+        el2.style.setProperty("--jy-o", ((l.jy ?? 0.5) * 100).toFixed(1) + "%");
+      } else {
+        el2.style.removeProperty("--jb");
+        el2.style.removeProperty("--jy-o");
+      }
     }
+    cv.classList.toggle("has-spring", on && anySpring);
   }
   const SP_FX = [
     { k: "", n: "普通" },
@@ -955,10 +967,11 @@ CF.view = (() => {
     let ay = start, ax = 0, ty = start, tx = 0, vy = 0, vx = 0, raf = 0, touch = null, lit = 0;
     // ── 空间场景（Spatial Scene）的陀螺仪 / 触摸 / 鼠标视差状态（只在开启 spatial 的卡页运行）──
     let spx = 0, spy = 0, svx = 0, svy = 0, gx = 0, gy = 0, hx = 0, hy = 0;
+    let jx = 0, jy = 0, jvx = 0, jvy = 0, prevSpx = 0, prevSpy = 0, lastStepT = 0;
     let gyroActive = false, baseB = null, baseG = null, seen = false;
     const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv");
     const rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
-    let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "";
+    let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "", pJx = "", pJy = "";
     const rad = (d) => (d * Math.PI) / 180;
     const paint = () => {
       if (hold.isConnected) seen = true;
@@ -984,6 +997,11 @@ CF.view = (() => {
           const sx = spx.toFixed(4), sy = spy.toFixed(4);
           if (sx !== pSpx) (cvEl.style.setProperty("--spx", sx), (pSpx = sx));
           if (sy !== pSpy) (cvEl.style.setProperty("--spy", sy), (pSpy = sy));
+          if (cvEl.classList.contains("has-spring")) {
+            const sjx = jx.toFixed(4), sjy = jy.toFixed(4);
+            if (sjx !== pJx) (cvEl.style.setProperty("--jx", sjx), (pJx = sjx));
+            if (sjy !== pJy) (cvEl.style.setProperty("--jy", sjy), (pJy = sjy));
+          }
         }
       } else if (rearHolo && facing < 0) {
         const mx = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
@@ -1001,9 +1019,12 @@ CF.view = (() => {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (ro) { ro.disconnect(); ro = null; }
     };
-    const step = () => {
+    const step = (ts) => {
       if (hold.isConnected) seen = true;
       else if (seen) { cleanupGyro(); raf = 0; return; }
+      const nowT = ts || performance.now();
+      const dt = lastStepT ? Math.min(1.8, Math.max(0.4, (nowT - lastStepT) / 16.667)) : 1;
+      lastStepT = nowT;
       // 手指按着时很硬（卡黏着手指），放开后弹簧慢慢停到那一面
       const k = touch ? 0.5 : 0.09, d = touch ? 0.5 : 0.78;
       vy = (vy + (ty - ay) * k) * d; vx = (vx + (tx - ax) * k) * d;
@@ -1037,10 +1058,28 @@ CF.view = (() => {
         spy = Math.max(-lim, Math.min(lim, spy + svy));
         spSettled = !gyroActive && !touch && Math.abs(stx - spx) + Math.abs(sty - spy) + Math.abs(svx) + Math.abs(svy) < 0.004;
         if (spSettled) (spx = stx), (spy = sty), (svx = 0), (svy = 0);
+        // 图层二阶欠阻尼弹性弹簧（仅当卡片存在 is-spring 图层时运行；60/120Hz 帧率无关）
+        if (cvEl?.classList.contains("has-spring")) {
+          const dspx = spx - prevSpx, dspy = spy - prevSpy;
+          const jtx = spx * 0.22, jty = spy * 0.24;
+          jvx -= dspx * 0.78;
+          jvy -= dspy * 0.78;
+          const jk = 0.088 * dt, jd = Math.pow(0.905, dt);
+          jvx = (jvx + (jtx - jx) * jk) * jd;
+          jvy = (jvy + (jty - jy) * jk) * jd;
+          jx = Math.tanh((jx + jvx * dt) * 0.85) / 0.85;
+          jy = Math.tanh((jy + jvy * dt) * 0.85) / 0.85;
+          const jSettled = !gyroActive && !touch && Math.abs(jtx - jx) + Math.abs(jty - jy) + Math.abs(jvx) + Math.abs(jvy) < 0.003;
+          if (jSettled) (jx = jtx), (jy = jty), (jvx = 0), (jvy = 0);
+          spSettled = spSettled && jSettled;
+        } else {
+          jx = jy = jvx = jvy = 0;
+        }
+        prevSpx = spx; prevSpy = spy;
       }
       paint();
       const done = !touch && spSettled && Math.abs(ty - ay) + Math.abs(tx - ax) + Math.abs(vy) + Math.abs(vx) < 0.02 && lit < 0.01;
-      if (done) (ay = ty), (ax = tx), (lit = 0), paint();
+      if (done) (ay = ty), (ax = tx), (lit = 0), (lastStepT = 0), paint();
       raf = done ? 0 : requestAnimationFrame(step);
     };
     const kick = () => raf || (raf = requestAnimationFrame(step));

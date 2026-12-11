@@ -2571,12 +2571,45 @@
     paintMode();
     stageWrap.append(stage, modeSeg);
 
+    let jRaf = 0, jx = 0, jy = 0, jvx = 0, jvy = 0, pSx = 0, pSy = 0, curSx = 0, curSy = 0, jT = 0;
+    const stopSpring = () => { if (jRaf) { cancelAnimationFrame(jRaf); jRaf = 0; } jx = jy = jvx = jvy = pSx = pSy = curSx = curSy = jT = 0; };
+    const tickSpring = (ts) => {
+      if (!cv || !cv.isConnected || !testMode) { stopSpring(); return; }
+      const dt = jT ? Math.min(1.8, Math.max(0.4, (ts - jT) / 16.667)) : 1;
+      jT = ts;
+      const dsx = curSx - pSx, dsy = curSy - pSy;
+      pSx = curSx; pSy = curSy;
+      const jtx = curSx * 0.22, jty = curSy * 0.24;
+      jvx -= dsx * 0.78; jvy -= dsy * 0.78;
+      const jk = 0.088 * dt, jd = Math.pow(0.905, dt);
+      jvx = (jvx + (jtx - jx) * jk) * jd;
+      jvy = (jvy + (jty - jy) * jk) * jd;
+      jx = Math.tanh((jx + jvx * dt) * 0.85) / 0.85;
+      jy = Math.tanh((jy + jvy * dt) * 0.85) / 0.85;
+      cv.style.setProperty("--jx", jx.toFixed(4));
+      cv.style.setProperty("--jy", jy.toFixed(4));
+      const done = !pts.size && Math.abs(jtx - jx) + Math.abs(jty - jy) + Math.abs(jvx) + Math.abs(jvy) < 0.003;
+      if (done) {
+        jx = jy = jvx = jvy = 0; jT = 0; jRaf = 0;
+        cv.style.setProperty("--jx", "0"); cv.style.setProperty("--jy", "0");
+      } else {
+        jRaf = requestAnimationFrame(tickSpring);
+      }
+    };
     const resetTilt = () => {
       if (!cv) return;
+      curSx = 0; curSy = 0;
       cv.style.setProperty("--spx", "0");
       cv.style.setProperty("--spy", "0");
       cv.style.setProperty("--lit", "0");
       cv.style.transform = "";
+      if (cv.classList.contains("has-spring") && testMode) {
+        if (!jRaf) jRaf = requestAnimationFrame(tickSpring);
+      } else {
+        stopSpring();
+        cv.style.setProperty("--jx", "0");
+        cv.style.setProperty("--jy", "0");
+      }
     };
 
     const getActiveObj = () => {
@@ -2595,7 +2628,7 @@
       CF.view.setSpatial(cv, sp, fits.bg);
     }));
 
-    // 舞台手势：调位置模式（单指拖、双指捏、滚轮缩放）；试视差模式（拖动实时倾斜视差）
+    // 舞台手势：调位置模式（单指拖、双指捏、滚轮缩放）；试视差模式（拖动实时倾斜视差与弹性回弹）
     const pts = new Map();
     let last = null;
     const clampS = (v) => Math.min(3, Math.max(0.3, v));
@@ -2617,12 +2650,14 @@
         if (!sp.on) { sp.on = true; onToggle.textContent = "已开启"; onToggle.className = "btn sm primary"; syncView(); }
         const sx = Math.max(-1, Math.min(1, ((now.x - r.left) / (r.width || 1) - 0.5) * 2.2));
         const sy = Math.max(-1, Math.min(1, ((now.y - r.top) / (r.height || 1) - 0.5) * 2.2));
+        curSx = sx; curSy = sy;
         cv.style.setProperty("--spx", sx.toFixed(4));
         cv.style.setProperty("--spy", sy.toFixed(4));
         cv.style.setProperty("--mx", (0.5 + sx * 0.36).toFixed(3));
         cv.style.setProperty("--my", (0.5 + sy * 0.36).toFixed(3));
         cv.style.setProperty("--lit", Math.min(1, Math.hypot(sx, sy) * 0.95).toFixed(3));
         cv.style.transform = `perspective(900px) rotateX(${(-sy * 6).toFixed(2)}deg) rotateY(${(sx * 6).toFixed(2)}deg)`;
+        if (cv.classList.contains("has-spring") && !jRaf) jRaf = requestAnimationFrame(tickSpring);
       } else {
         const cur = getActiveObj().fit;
         cur.x = Math.round(((cur.x || 0) + (now.x - last.x) / (r.width || 1)) * 1000) / 1000;
@@ -2732,6 +2767,7 @@
           btn("换图", "image", "ghost sm", () => ((repTarget = cur.layer.id), pickRep.click())),
           btn("复原", "undo", "ghost sm", () => {
             Object.assign(cur.layer, { z: 0, x: 0, y: 0, s: 1, blur: 0, p: 1 });
+            delete cur.layer.jb; delete cur.layer.jy;
             paintChips(); paintControls(); syncView();
           }),
           btn(null, "trash", "icon ghost sm danger", () => {
@@ -2812,12 +2848,35 @@
           return cur.param.blur.toFixed(1);
         })
       );
+      if (cur.kind === "layer") {
+        const curJb = Math.round((cur.layer.jb || 0) * 100);
+        const curJy = Math.round((cur.layer.jy ?? 0.5) * 100);
+        const jyWrap = el("div");
+        jyWrap.hidden = curJb <= 0;
+        jyWrap.append(
+          mkRow("晃动锚点（上 ↔ 下）", curJy + "%", 0, 100, curJy, (v) => {
+            if (v === 50) delete cur.layer.jy;
+            else cur.layer.jy = v / 100;
+            return v + "%";
+          })
+        );
+        ctrl.append(
+          mkRow("弹性晃动", curJb ? curJb + "%" : "关", 0, 100, curJb, (v) => {
+            if (v > 0) cur.layer.jb = v / 100;
+            else { delete cur.layer.jb; delete cur.layer.jy; }
+            jyWrap.hidden = v <= 0;
+            return v ? v + "%" : "关";
+          }),
+          jyWrap
+        );
+      }
     };
 
     // 页面离开且未保存时，清理本次新上传但放弃的图层文件
     const mo = new MutationObserver(() => {
       if (!w.isConnected) {
         mo.disconnect();
+        stopSpring();
         if (!saved) for (const lid of addedBlobs) CF.art.del(CF.view.SP(id, lid)).catch(() => {});
       }
     });
