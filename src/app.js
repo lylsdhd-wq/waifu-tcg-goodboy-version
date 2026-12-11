@@ -2289,7 +2289,7 @@
       backFile.value = "";
       if (!f) return;
       const b = await slimPick(f, 2048);
-      const { id, dup } = await CF.backs.add(b);
+      const { id, dup } = await CF.backs.add(b, { n: CF.backs.fileName(f) });
       if (dup) toast("卡背库里已经有这张，直接用了");
       useBack(CF.backs.ref(id));
     });
@@ -2308,8 +2308,8 @@
         };
         const pick = (k) => () => (sh.close(), setTimeout(() => useBack(k), 200));
         opt("", "跟随默认", CF.view.reverse({ mini: true }), pick(""));
-        for (const b of CF.view.BACKS) opt(b.k, b.n, CF.view.reverse({ mini: true, k: b.k }), pick(b.k));
-        CF.backs.list().forEach((x, i) => opt(CF.backs.ref(x.id), "我的 " + (i + 1), CF.view.reverse({ mini: true, k: CF.backs.ref(x.id) }), pick(CF.backs.ref(x.id))));
+        for (const b of CF.view.BACKS) opt(b.k, CF.backs.name(b.k), CF.view.reverse({ mini: true, k: b.k }), pick(b.k));
+        for (const x of CF.backs.list()) opt(CF.backs.ref(x.id), CF.backs.name(CF.backs.ref(x.id)), CF.view.reverse({ mini: true, k: CF.backs.ref(x.id) }), pick(CF.backs.ref(x.id)));
         if (own) opt("own", "自己的", CF.view.reverse({ mini: true, card: { id: card.id, back: "own" } }), pick("own"));
         const up = el("div", "back-up");
         up.append(icon("plus"));
@@ -3506,13 +3506,7 @@
     return w;
   }
 
-  // 卡背的名字：预设照作者给的名字，库里的叫「我的 第几张」
-  function backName(k) {
-    const p = CF.view.BACKS.find((b) => b.k === k);
-    if (p) return p.n;
-    const i = CF.backs.list().findIndex((x) => CF.backs.ref(x.id) === k);
-    return i >= 0 ? "我的 " + (i + 1) : "默认";
-  }
+  const backName = (k) => CF.backs.name(k); // 卡背的名字（库里的、预设的都能改名）
 
   // 卡背库（设置 › 卡面与显示）：预设和自己上传的一格一格排；点一格：设为默认、套用到卡、删除（6 秒撤销）
   function backLibPage() {
@@ -3537,8 +3531,8 @@
         b.onclick = () => tileSheet(k, name, lib);
         grid.append(b);
       };
-      for (const p of CF.view.BACKS) tile(p.k, p.n, CF.view.reverse({ mini: true, k: p.k }), false);
-      CF.backs.list().forEach((x, i) => tile(CF.backs.ref(x.id), "我的 " + (i + 1), CF.view.reverse({ mini: true, k: CF.backs.ref(x.id) }), true));
+      for (const p of CF.view.BACKS) tile(p.k, backName(p.k), CF.view.reverse({ mini: true, k: p.k }), false);
+      for (const x of CF.backs.list()) tile(CF.backs.ref(x.id), backName(CF.backs.ref(x.id)), CF.view.reverse({ mini: true, k: CF.backs.ref(x.id) }), true);
       const up = el("div", "back-up");
       up.append(icon("plus"));
       const b = el("button", "back-opt");
@@ -3553,7 +3547,7 @@
       if (!fs.length) return;
       let added = 0, dup = 0;
       for (const fl of fs) {
-        const r = await CF.backs.add(await slimPick(fl, 2048));
+        const r = await CF.backs.add(await slimPick(fl, 2048), { n: CF.backs.fileName(fl) });
         r.dup ? dup++ : added++;
       }
       paint();
@@ -3563,10 +3557,27 @@
     const tileSheet = (k, name, lib) => openSheet((body, sh) => {
       const def = CF.backs.def() || "def";
       const isDef = k === def;
-      body.append(el("h2", "sheet-h", name));
+      const h = el("h2", "sheet-h", name);
+      body.append(h);
       const pv = el("div", "back-big");
       pv.append(CF.view.reverse({ mini: true, k }));
       body.append(pv);
+      // 改名：打完（离开输入框或按完成）就存；清空＝回到原名（预设的作者名字、库里的「我的 第几张」）
+      const orig = lib ? "" : CF.view.BACKS.find((b) => b.k === k)?.n || "";
+      const nameIn = Object.assign(el("input", "back-name-in"), { value: name, placeholder: orig || "名字（16 字以内）", maxLength: 16, enterKeyHint: "done" });
+      const keep = () => {
+        const v = nameIn.value.trim();
+        if (v === name) return;
+        name = CF.backs.rename(k, v);
+        nameIn.value = name;
+        h.textContent = name;
+        paint();
+      };
+      nameIn.addEventListener("change", keep);
+      nameIn.addEventListener("keydown", (e) => e.key === "Enter" && nameIn.blur());
+      const nameRow = el("label", "back-name");
+      nameRow.append(el("span", null, "名字"), nameIn);
+      body.append(nameRow);
       const acts = el("div", "back-acts");
       acts.append(btn(isDef ? "已经是默认卡背" : "设为默认卡背", "check", "wide" + (isDef ? " ghost" : " primary"), () => {
         if (isDef) return;

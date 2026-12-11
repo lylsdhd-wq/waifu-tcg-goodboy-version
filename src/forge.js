@@ -846,6 +846,7 @@ CF.forge = (() => {
     const entries = [], assets = [];
     // 卡背库的图：用到的跟着卡走（写成那张卡自己的卡背，收的人那边再收进库里）；跟随默认的卡带上这边的默认卡背
     const B = CF.backs, libOf = (k) => (B?.idOf(k) ? readArtBytes(B.key(B.idOf(k))) : null);
+    const nOf = (k) => B?.list().find((x) => x.id === B.idOf(k))?.n || ""; // 自己取过的名字（没取过的不带，收的人那边照顺序叫）
     const d = B?.def?.();
     const globalBack = d && !B.idOf(d) ? null : (await libOf(d)) || (await readArtBytes("__back__"));
     for (const c of cards) {
@@ -871,7 +872,7 @@ CF.forge = (() => {
       if (give) {
         const path = `assets/${c.id}/back.${extOf(give.type)}`;
         entries.push({ name: path, data: give.u8 });
-        assets.push({ cardId: c.id, sfx: "#back", path, type: give.type });
+        assets.push({ cardId: c.id, sfx: "#back", path, type: give.type, ...((n) => (n ? { n } : {}))(B && (lib || globalBack === give) ? nOf(lib ? c.back : d) : "") });
         c.back = "own";
       } else if (B?.idOf(c.back)) delete c.back;
     }
@@ -882,10 +883,11 @@ CF.forge = (() => {
         if (!got) continue;
         const path = `assets/__lib__/${x.id}.${extOf(got.type)}`;
         entries.push({ name: path, data: got.u8 });
-        assets.push({ cardId: "__lib__", path, type: got.type });
+        assets.push({ cardId: "__lib__", path, type: got.type, ...(x.n ? { n: x.n } : {}) });
       }
     }
-    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets };
+    const backNames = !ids && U.store.get("cf.backNames"); // 整份备份：预设卡背改过的名字也带上
+    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets, ...(backNames && Object.keys(backNames).length ? { backNames } : {}) };
     entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) });
     return new Blob(makeZip(entries), { type: "application/zip" });
   }
@@ -907,13 +909,25 @@ CF.forge = (() => {
       put(card);
       imported.push(card);
     }
+    if (mf.backNames && typeof mf.backNames === "object" && CF.backs) {
+      const have = U.store.get("cf.backNames") || {};
+      for (const [k, n] of Object.entries(mf.backNames)) if (typeof n === "string" && !have[k]) CF.backs.rename(k, n);
+    }
+    const backMap = {};
     if (CF.art?.put && Array.isArray(mf.assets)) {
       for (const a of mf.assets) {
         const data = files.get(a.path);
         if (!data) continue;
         const b = new Blob([data], { type: a.type || "application/octet-stream" });
         if (a.cardId === "__lib__") {
-          await CF.backs?.add(b);
+          await CF.backs?.add(b, { n: a.n });
+          continue;
+        }
+        // 卡自己的卡背：收进卡背库（带着名字），卡就用库里那张
+        if (a.sfx === "#back" && CF.backs && idMap.get(a.cardId)) {
+          const nid = idMap.get(a.cardId), c = imported.find((x) => x.id === nid);
+          const { id } = await CF.backs.add(b, { n: a.n });
+          if (c && (!c.back || c.back === "own")) backMap[nid] = CF.backs.ref(id);
           continue;
         }
         if (a.cardId === "__back__") {
@@ -926,7 +940,11 @@ CF.forge = (() => {
         if (nid) await CF.art.put(nid + (a.sfx || ""), b);
       }
     }
-    await CF.backs?.adopt().catch(() => {}); // 带来的卡背收进卡背库
+    if (Object.keys(backMap).length) {
+      setBacks(backMap);
+      for (const c of imported) if (backMap[c.id]) c.back = backMap[c.id];
+    }
+    await CF.backs?.adopt().catch(() => {}); // 旧格式带来的全局卡背也收进卡背库
     return imported;
   }
 

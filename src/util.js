@@ -282,16 +282,43 @@ CF.backs = (() => {
       bm?.close?.();
     }
   }
-  // 收进库里：已经有一样的就直接给那一张（dup: true）
-  async function add(blob) {
+  // 名字：库里的存在名单的 n（没取过叫「我的 第几张」）；预设的可以改，改过的存 cf.backNames（k → 名字），清空就回到原名
+  const NAMES = "cf.backNames";
+  const clean = (n) => U.str(String(n || "").replace(/\s+/g, " ").trim(), 16).trim();
+  const fileName = (f) => clean(String(f?.name || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_-]+/g, " "));
+  function name(k) {
+    const p = (CF.view?.BACKS || []).find((b) => b.k === (k || "def"));
+    if (p) return (U.store.peek(NAMES) || {})[p.k] || p.n;
+    const i = list().findIndex((x) => ref(x.id) === k);
+    return i < 0 ? "默认" : list()[i].n || "我的 " + (i + 1);
+  }
+  function rename(k, n) {
+    const v = clean(n);
+    const id = idOf(k);
+    if (id) U.store.set(LIST, list().map((x) => (x.id === id ? (v ? { ...x, n: v } : (({ n: _, ...r }) => r)(x)) : x)));
+    else {
+      const m = { ...(U.store.get(NAMES) || {}) };
+      if (v && v !== (CF.view?.BACKS || []).find((b) => b.k === k)?.n) m[k] = v;
+      else delete m[k];
+      U.store.set(NAMES, m);
+    }
+    CF.rev = (CF.rev || 0) + 1;
+    return name(k);
+  }
+  // 收进库里：已经有一样的就直接给那一张（dup: true；那张还没名字的话顺便取上）
+  async function add(blob, { n } = {}) {
     const h = await digest(blob);
+    const nm = clean(n);
     const same = list().find((x) => x.h === h);
-    if (same) return { id: same.id, dup: true };
+    if (same) {
+      if (nm && !same.n) U.store.set(LIST, list().map((x) => (x.id === same.id ? { ...x, n: nm } : x)));
+      return { id: same.id, dup: true };
+    }
     const id = U.uid();
     await CF.art.put(key(id), blob);
     const t = await thumb(blob);
     if (t) await CF.art.put(tkey(id), t);
-    U.store.set(LIST, [...list(), { id, h, at: Date.now() }]);
+    U.store.set(LIST, [...list(), { id, h, ...(nm ? { n: nm } : {}), at: Date.now() }]);
     CF.rev = (CF.rev || 0) + 1;
     return { id, dup: false };
   }
@@ -359,7 +386,7 @@ CF.backs = (() => {
     }));
   }
   if (typeof indexedDB !== "undefined" && typeof setTimeout === "function") setTimeout(() => adopt().catch(() => {}), 2500);
-  return { list, has, key, tkey, ref, idOf, def, setDef, add, remove, users, adopt };
+  return { list, has, key, tkey, ref, idOf, def, setDef, add, remove, users, adopt, name, rename, fileName };
 })();
 
 // 线条图示（路径取自 Lucide，ISC 授权）

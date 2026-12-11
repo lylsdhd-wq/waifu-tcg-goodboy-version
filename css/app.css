@@ -910,6 +910,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .back-opt.on small.back-use { color: var(--accent); }
 .back-big { display: grid; place-items: center; margin: 2px 0 6px; }
 .back-big .cv { width: min(46vw, 180px); }
+.back-name { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; margin: 6px 0 2px; color: var(--muted); font-size: 14px; }
 .back-acts .btn.wide:first-child { margin-top: 6px; }
 .back-acts .btn.danger { color: var(--warn); }
 .back-cards-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
