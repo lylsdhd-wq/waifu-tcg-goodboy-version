@@ -52,6 +52,12 @@
     if (on) b.addEventListener("click", on);
     return b;
   };
+  // 手指一按到收藏里的卡就先把它的立绘读出来、解好（放开到大卡飞出来还有一两百毫秒），点开时立绘已经在了，不会先空一下
+  document.addEventListener("pointerdown", (e) => {
+    const id = !arranging && e.target.closest?.(".grid [data-id], .binder-grid [data-id]")?.dataset.id;
+    const c = id && CF.forge.get(id);
+    if (c) CF.view.warm?.([c]);
+  }, { passive: true });
   // 按下回弹：iPhone 上 :active 不可靠，按下时加 .is-pressed，放开后留 120 毫秒
   document.addEventListener("pointerdown", (e) => {
     const b = e.target.closest("button, .tap");
@@ -324,7 +330,7 @@
       Promise.all(list.map((a) => a.finished.catch(() => {}))).then(() => n === navN && $app.classList.remove("nav"));
     }
   };
-  function render(dir = 0, { from = null, still = false, swap = false } = {}) {
+  function render(dir = 0, { from = null, still = false, swap = false, reuse = null } = {}) {
     const v = stack.at(-1);
     navDir = dir;
     // 底栏：只在分页（收藏、设置）出现；亮着的是现在这一个，底色滑过去
@@ -341,6 +347,7 @@
     kept.length = stack.length - 1;
     let page;
     if (k && k.rev === CF.rev && k.view === v) page = k.page;
+    else if (reuse && reuse.rev === CF.rev && reuse.view === v && !reuse.page.isConnected) page = reuse.page; // 底栏切回收藏：上次那页照用
     else {
       page = el("div", "page" + (v === home ? " solo" : ""));
       page.append(v());
@@ -353,7 +360,7 @@
     // 重型全图卡页不留在 kept 里，防止进出调整/空间页时两张全分辨率卡同时占满 Safari 显存
     if (old && dir > 0 && !still && !old.querySelector(".flip, .art-stage, .sp-page")) kept[stack.length - 2] = { page: old, view: stack.at(-2), rev: CF.rev };
     // 每一页自己是一个能捲的框（整个视窗不捲），两页叠着动，各自记得捲到哪里
-    const to = dir < 0 ? scrolls[stack.length - 1] || 0 : 0;
+    const to = dir < 0 ? scrolls[stack.length - 1] || 0 : page === reuse?.page ? reuse.y : 0;
     if (!old || (!dir && !swap) || still || reduce()) {
       $app.replaceChildren(page);
       page.scrollTop = to;
@@ -445,13 +452,16 @@
   // 底栏：收藏｜抽｜设置。放在页面外面（页面换页时会缩放、移动，底栏写在页面里会跟着跑掉），只在收藏页出现，其他页滑下去藏起来
   //   收藏、设置是分页：点了原地切过去（不进返回记录），再点一次同一个就捲回最上面
   const dock = el("nav", "dock glass away");
+  // 底栏换分页：离开收藏时把这页留着（连捲到哪里），收藏没改过的话切回来直接接着用，不重新搭几十张卡
+  let homeKeep = null;
   const tab = (view) => {
     if (stack.length === 1 && stack[0] === view) return cur?.scrollTo({ top: 0, behavior: "smooth" });
+    if (stack.length === 1 && stack[0] === home && cur) homeKeep = { page: cur, view: home, rev: CF.rev, y: cur.scrollTop };
     stack.length = 0;
     kept.length = 0;
     stack.push(view);
     history.replaceState({ d: 1 }, "");
-    render(0, { swap: true });
+    render(0, { swap: true, reuse: view === home ? homeKeep : null });
   };
   // 全局文件导入器（挂在 body 上，iPhone Safari 同步 click() 唤起文件选择器且关掉面板后仍触发 onchange）
   const importInput = Object.assign(el("input"), { type: "file", accept: ".zip,.wtcg,.json,application/zip,application/json", hidden: true });
@@ -857,7 +867,35 @@
       if (w) grid.style.setProperty("--k", (w / MINI_W).toFixed(4));
     }).observe(grid);
     if (arranging) arrangeGrid(grid);
+    else holdToArrange(grid);
     return grid;
+  }
+  // 长按收藏里的一张卡（不动 0.5 秒）就进「挪位置」：不用先开排列面板再按「挪位置」
+  function holdToArrange(grid) {
+    let t = 0, p = null;
+    const stop = () => (clearTimeout(t), (p = null));
+    grid.addEventListener("pointerdown", (e) => {
+      const cell = e.target.closest(".mini");
+      if (!cell || e.button > 0 || store.get("cf.viewMode") === "binder") return;
+      p = { x: e.clientX, y: e.clientY };
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (!p || !grid.isConnected) return;
+        p = null;
+        navigator.vibrate?.(12);
+        grid.addEventListener("click", (ev) => (ev.stopPropagation(), ev.preventDefault()), { capture: true, once: true }); // 放开那一下不要当成点开卡
+        arranging = true;
+        const pageEl = grid.closest(".page"), y = pageEl?.scrollTop || 0;
+        calm = true;
+        try { render(0); } finally { calm = false; }
+        if (cur) cur.scrollTop = y;
+        toast("拖着卡换位置，好了按「完成」");
+      }, 500);
+    });
+    grid.addEventListener("pointermove", (e) => p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8 && stop());
+    grid.addEventListener("pointerup", stop);
+    grid.addEventListener("pointercancel", stop);
+    grid.addEventListener("contextmenu", (e) => e.target.closest(".mini") && e.preventDefault()); // 长按不跳出系统的图片选单
   }
   // ── 轻量搜索、筛选与九宫格活页卡册（Binder View） ──
   const flt = { open: false, q: "", tag: "" };
@@ -943,9 +981,9 @@
       };
       requestAnimationFrame(syncK);
       nav.replaceChildren();
-      const prev = btn("上一页", "left", "ghost sm", () => { if (pg > 0) { pg--; CF.sfx?.page(-1); paint(); } });
+      const prev = btn("上一页", "left", "ghost sm", () => turn(-1, 0));
       prev.disabled = pg <= 0;
-      const next = btn("下一页", "right", "ghost sm", () => { if (pg < total - 1) { pg++; CF.sfx?.page(1); paint(); } });
+      const next = btn("下一页", "right", "ghost sm", () => turn(1, 0));
       next.disabled = pg >= total - 1;
       const dots = el("div", "binder-dots");
       if (total <= 7) {
@@ -954,16 +992,62 @@
       dots.append(el("span", null, `${pg + 1} / ${total}`));
       nav.append(prev, dots, next);
     };
-    let sx = 0, sy = 0, swiped = false;
-    sheet.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; swiped = false; });
-    sheet.addEventListener("pointerup", (e) => {
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-        swiped = true;
-        if (dx < 0 && pg < total - 1) { pg++; CF.sfx?.page(1); paint(); }
-        else if (dx > 0 && pg > 0) { pg--; CF.sfx?.page(-1); paint(); }
-      }
+    // 翻页：整页跟着手指横着走（到头了只走三成、像拉橡皮筋），放开时划得够远或甩得够快就翻过去，不然弹回原位
+    let sx = 0, sy = 0, swiped = false, drag = null, raf = 0, busyTurn = false;
+    const slide = (x) => {
+      const w = sheet.clientWidth || 1;
+      grid.style.transform = x ? `translate3d(${x.toFixed(1)}px, 0, 0)` : "";
+      grid.style.opacity = x ? String(1 - Math.min(0.35, (Math.abs(x) / w) * 0.5)) : "";
+    };
+    const turn = (dir, x) => {
+      if (busyTurn || pg + dir < 0 || pg + dir > total - 1) return;
+      CF.sfx?.page(dir);
+      if (reduce()) return void ((pg += dir), paint(), slide(0));
+      busyTurn = true;
+      const w = sheet.clientWidth || 300, from = `translate3d(${x}px, 0, 0)`;
+      const o0 = grid.style.opacity || "1";
+      slide(0);
+      grid.animate([{ transform: from, opacity: o0 }, { transform: `translate3d(${-dir * w * 0.55}px, 0, 0)`, opacity: 0 }], { duration: 150, easing: "cubic-bezier(.4,0,1,1)" }).finished.catch(() => {}).then(() => {
+        pg += dir;
+        paint();
+        grid.animate([{ transform: `translate3d(${dir * w * 0.4}px, 0, 0)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: EASE }).finished.catch(() => {}).then(() => (busyTurn = false));
+      });
+    };
+    sheet.addEventListener("pointerdown", (e) => {
+      if (busyTurn) return;
+      sx = e.clientX; sy = e.clientY; swiped = false;
+      drag = { id: e.pointerId, on: false, x: 0, t: performance.now(), vx: 0 };
     });
+    sheet.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!drag.on) {
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+        drag.on = swiped = true;
+        try { sheet.setPointerCapture(e.pointerId); } catch {}
+      }
+      const now = performance.now(), edge = (dx > 0 && pg === 0) || (dx < 0 && pg === total - 1);
+      const x = edge ? dx * 0.3 : dx;
+      drag.vx = (x - drag.x) / Math.max(1, now - drag.t);
+      drag.x = x;
+      drag.t = now;
+      if (!raf) raf = requestAnimationFrame(() => ((raf = 0), drag?.on && slide(drag.x)));
+    });
+    const release = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (!d.on) return;
+      const dir = d.x < 0 ? 1 : -1, ok = pg + dir >= 0 && pg + dir <= total - 1;
+      if (e.type === "pointerup" && ok && (Math.abs(d.x) > 48 || Math.abs(d.vx) > 0.5)) return turn(dir, d.x);
+      const o0 = grid.style.opacity || "1";
+      slide(0);
+      if (!reduce() && d.x) grid.animate([{ transform: `translate3d(${d.x}px, 0, 0)`, opacity: o0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: EASE });
+    };
+    sheet.addEventListener("pointerup", release);
+    sheet.addEventListener("pointercancel", release);
     sheet.append(grid);
     wrap.append(sheet, nav);
     new ResizeObserver(() => {
@@ -2258,8 +2342,19 @@
       const saved = CF.forge.normalize(next, next);
       CF.forge.put(saved);
       dirty = true;
+      paintPv(saved);
       return saved;
     };
+    // 面板最上面一张小卡：每点一个选项就照新的样子重画，不用关掉面板才看得到效果
+    const pv = el("div", "mini craft-pv");
+    pv.style.setProperty("--k", (112 / MINI_W).toFixed(4));
+    const paintPv = (c) => {
+      const inner = el("div", "mini-in");
+      inner.style.width = MINI_W + "px";
+      inner.append(CF.view.front(c, { mini: true }));
+      pv.replaceChildren(inner);
+    };
+    paintPv(card);
     const mkSeg = (items, curVal, onPick, cls = "") => {
       const seg = el("div", "seg" + (cls ? " " + cls : ""));
       let val = curVal;
@@ -2277,7 +2372,7 @@
       return seg;
     };
     openSheet((body) => {
-      body.append(el("h2", "sheet-h", "卡面工艺"));
+      body.append(el("h2", "sheet-h", "卡面工艺"), pv);
       const craft = el("div", "craft-sec");
       craft.append(
         el("h3", null, "卡面模式"),

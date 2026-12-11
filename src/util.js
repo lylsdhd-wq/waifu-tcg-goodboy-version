@@ -338,7 +338,7 @@ CF.fonts = (() => {
   const clear = () => ("caches" in window ? caches.delete("cf-fonts") : Promise.resolve());
   if (typeof document !== "undefined") {
     apply();
-    // 离线：注册 sw.js（只管字体，网页本身不存，改版不会卡在旧的）
+    // 离线：注册 sw.js（网页照常先上网拿、改版马上看得到；没网时才用存的那份，字体先拿存的）
     if ("serviceWorker" in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   return { LIST, cur, set, apply, download, stored, clear };

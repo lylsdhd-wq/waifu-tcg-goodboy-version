@@ -10,6 +10,9 @@
   <!-- 浏览器顶栏颜色也在这里先设好（和 themes.css 的 --chrome 一样），浅色主题开起来不会先黑一下；auto＝跟随系统（深色夜樱、浅色奶霜） -->
   <script>try { var t = JSON.parse(localStorage.getItem("cf.theme")); if (t === "auto") t = matchMedia("(prefers-color-scheme: light)").matches ? "cream" : "sakura"; if (/^(sakura|chrome|acid|noir|cream|glacier|washi|matcha|abyss|oled)$/.test(t)) document.documentElement.dataset.theme = t; var C = { sakura: "#0e0914", chrome: "#080a0f", acid: "#070809", noir: "#09090b", cream: "#f6f1eb", glacier: "#edf2f8", washi: "#f4efe4", matcha: "#eff3ea", abyss: "#06111b", oled: "#000000" }; document.querySelector('meta[name="theme-color"]').setAttribute("content", C[t] || C.sakura); } catch (e) {}</script>
   <title>Waifu TCG</title>
+  <!-- 加到主画面的图示、分页上的小图示 -->
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@600;700;900&family=Unbounded:wght@600;700;900&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">

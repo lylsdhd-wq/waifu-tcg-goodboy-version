@@ -191,7 +191,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent2); }
 
 /* 收藏 */
 /* 收藏页的小卡：大卡原样排在 360px 宽，整张缩到格子那么宽（--k，app.js 量），排法和大卡完全一样 */
-.mini { position: relative; cursor: pointer; transition: transform 0.15s var(--out); }
+.mini { position: relative; cursor: pointer; transition: transform 0.15s var(--out); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .mini.tap:active, .mini.tap.is-pressed { transform: scale(0.97); }
 /* 节能模式的小图：只有文字（名字、称号；小眼睛开着才写稀有度和作品），边框用稀有度色，不放立绘和特效 */
 .eco { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding: 12px; border-radius: 5.1% / 3.64%; background: var(--card); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rc, var(--line)) 70%, transparent); overflow: hidden; overflow-wrap: anywhere; }
@@ -228,6 +228,7 @@ body.bare .eco-top { display: none; }
 .tune .ref-name { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .tune .ph { flex: 1; color: var(--muted); }
 .tune .ref-ser { color: var(--muted); font-size: 13px; }
+.craft-pv { width: 112px; aspect-ratio: 5 / 7; margin: 6px auto 18px; cursor: default; }
 .mini.picked { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 5.1% / 3.64%; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } /* minmax(0, 1fr)：评级盒标签的字不换行，不准它把一栏撑宽 */
 /* 有出框的卡：头会冒出卡的上缘，上面多留一点空 */
