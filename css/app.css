@@ -1226,6 +1226,8 @@ body.sheet-open { overflow: hidden; }
   --pk-crimp-base: linear-gradient(180deg, #6a5390, #2c1f44 42%, #4e3b6e 68%, #1d1430);
   --pk-gold: #f3dc9c;
   --pk-dim: rgba(235, 220, 185, 0.66);
+  /* 镭射带用绝对长度的条纹、不设 background-size（铺成一整片不分块）：用 --holo 再按方块平铺，块与块的条纹接不上，会出现硬边方块 */
+  --pk-holo: repeating-linear-gradient(118deg, #ff5ea8 0, #ffb35c 6cqw, #f8f272 12cqw, #5ef2d6 18cqw, #5ca8ff 24cqw, #b37cff 30cqw, #ff5ea8 36cqw);
   --pk-star: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
 }
 
@@ -1237,7 +1239,7 @@ body.sheet-open { overflow: hidden; }
 .pack-tile::before, .pack-tile::after { content: ""; position: absolute; left: 0; right: 0; height: 11%; pointer-events: none; background: var(--pk-crimp), var(--pk-crimp-base); }
 .pack-tile::before { top: 0; }
 .pack-tile::after { bottom: 0; }
-.pack-tile .pk-holo { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--holo) 0 0 / 90cqw 90cqw; opacity: 0.32; mix-blend-mode: color-dodge;
+.pack-tile .pk-holo { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--pk-holo); opacity: 0.32; mix-blend-mode: color-dodge;
   -webkit-mask: linear-gradient(118deg, transparent 24%, #000 38%, #000 48%, transparent 62%); mask: linear-gradient(118deg, transparent 24%, #000 38%, #000 48%, transparent 62%); }
 .pack-tile .pk-star { width: 22cqw; aspect-ratio: 1; margin-bottom: 3cqw; background: var(--gilt); -webkit-clip-path: var(--pk-star); clip-path: var(--pk-star); }
 .pack-tile .pk-brand { position: relative; font: 900 15cqw/1 var(--display); letter-spacing: 0.04em; background: var(--gilt); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -1293,7 +1295,7 @@ body.sheet-open { overflow: hidden; }
 /* 斜向镭射带：彩虹 + 细闪砂，缓慢流动，跟着倾斜偏移 */
 .pk-holo { inset: 0; mix-blend-mode: color-dodge; opacity: 0.5;
   -webkit-mask: linear-gradient(118deg, transparent 20%, #000 34%, #000 46%, transparent 60%); mask: linear-gradient(118deg, transparent 20%, #000 34%, #000 46%, transparent 60%); }
-.pk-holo b { position: absolute; inset: -30% -60%; background: url("../img/sand-prism.png") 0 0 / 26cqw 26cqw, var(--holo) 0 0 / 120cqw 120cqw;
+.pk-holo b { position: absolute; inset: -30% -60%; background: url("../img/sand-prism.png") 0 0 / 26cqw 26cqw, var(--pk-holo);
   translate: calc(var(--px, 0) * 16cqw) calc(var(--py, 0) * 9cqw); transition: translate 0.6s var(--out); animation: pkHolo 7s ease-in-out infinite alternate; }
 @keyframes pkHolo { from { transform: translate3d(-14cqw, 4cqw, 0); } to { transform: translate3d(14cqw, -4cqw, 0); } }
 .pk-glare { inset: -40%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.16), transparent 70%); mix-blend-mode: soft-light;
