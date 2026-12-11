@@ -278,7 +278,12 @@ CF.view = (() => {
     if (!mini && cv && card.spatial?.on && card.spatial?.zones?.length) mountWarp(cv, layer, img, base, card);
     if (cv && card.spatial) applySpatial(cv, card.spatial, card.bgFit);
   }
-  // 局部软体微形变（WebGL 单次绘制；680x952 视网膜上限 + 包围盒早退 + 无除法无 exp 多项式钟形 + 释放重复 img 合成层）
+  // 局部软体微形变（WebGL 单次绘制；680x952 视网膜上限 + 包围盒早退 + 多项式 smoothstep，无 exp，每像素一次除法）
+  // 位移场是「上端固定、越往下晃得越多」：每个区域的支撑范围是 ±2 个半径的方框，顶边（中心上方 2ry）是挂着的那条线，
+  // 往下用 smoothstep 渐变到中心下方 1ry 达到满幅，左右在 1.3~2 个半径之间淡出、底部在 1.4~2 之间淡出（淡出带尽量落在透明处）。
+  // 这样整块肉像果冻一样整体甩，皮肤中间的高光、纹理不会被一圈钟形梯度挤歪（旧的钟形场在中间一圈拉伸能到 46%）。
+  // 多个区域按覆盖度做软并集、强度按覆盖度加权平均：重叠处不会叠出鼓包，也不再有 min(1,w) 的硬截断，强度 >100% 也不出折痕。
+  // s<0 的钉子区域照旧（圆形 t^4），用来把不该动的地方按住。
   const WARP_VS = "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
   const WARP_FS = `precision mediump float;
 uniform sampler2D u_tex;
@@ -289,39 +294,40 @@ uniform float u_s[4];
 varying vec2 v;
 void main(){
   if(v.x<u_bb.x||v.x>u_bb.z||v.y<u_bb.y||v.y>u_bb.w){gl_FragColor=texture2D(u_tex,v);return;}
-  float w=0.,dwdx=0.,dwdy=0.,pin=0.;
-  vec2 ds=vec2(0.);
+  float cov=1.,se=0.,swr=0.,sdx=0.,gx=0.,gy=0.,pin=0.;
   for(int i=0;i<4;i++){
     float s=u_s[i];
     if(abs(s)>0.001){
       vec2 d=v-u_z[i].xy;
       vec2 n=d*u_z[i].zw;
-      float d2=dot(n,n);
-      if(d2<4.0){
-        float t=1.0-d2*0.25;
-        float t2=t*t;
-        float t4=t2*t2;
-        if(s<0.0){
-          pin+=(-s)*t4;
-        }else{
-          float e=s*t4;
-          float g=-2.0*s*t*t2;
-          w+=e;
-          dwdx+=g*n.x;
-          dwdy+=g*n.y;
-          ds+=vec2(d.x*e*(u_j.y*0.095),d.y*e*(-u_j.y*0.085));
-        }
+      if(s<0.0){
+        float d2=dot(n,n);
+        if(d2<4.0){float t=1.0-d2*0.25;float t2=t*t;pin+=(-s)*t2*t2;}
+      }else if(abs(n.x)<2.0&&abs(n.y)<2.0){
+        float ux=clamp(abs(n.x)*1.428571-1.857143,0.0,1.0);
+        float ex=1.0-ux*ux*(3.0-2.0*ux);
+        float q=clamp(n.y*0.333333+0.666667,0.0,1.0);
+        float rp=q*q*(3.0-2.0*q);
+        float ub=clamp(n.y*1.666667-2.333333,0.0,1.0);
+        float eb=1.0-ub*ub*(3.0-2.0*ub);
+        float e=ex*eb;
+        float es=e*s;
+        cov*=1.0-e;
+        se+=e;
+        swr+=es*rp;
+        sdx+=es*rp*d.x;
+        gx-=es*8.571429*ux*(1.0-ux)*sign(n.x)*rp*eb;
+        gy+=es*ex*(2.0*q*(1.0-q)*eb-10.0*rp*ub*(1.0-ub));
       }
     }
   }
   float k=clamp(1.0-pin,0.0,1.0);
-  float lk=k*k*(3.0-2.0*k);
-  w=min(1.0,w)*lk;
-  dwdx*=lk; dwdy*=lk; ds*=lk;
-  vec2 su=v-vec2(w*u_j.x*0.030,w*u_j.y*0.024)+ds;
+  float inv=(1.0-cov)*k*k*(3.0-2.0*k)/max(se,0.0001);
+  float w=swr*inv;
+  vec2 su=v+vec2(sdx*inv*u_j.y*0.05-w*u_j.x*0.030,-w*u_j.y*0.024);
   if(su.x<0.||su.x>1.||su.y<0.||su.y>1.){gl_FragColor=vec4(0.);return;}
   vec4 c=texture2D(u_tex,su);
-  float sh=1.0+clamp(dwdx*u_j.x*0.022+dwdy*u_j.y*0.026,-0.045,0.045);
+  float sh=1.0+clamp((gx*u_j.x*0.022+gy*u_j.y*0.026)*inv,-0.045,0.045);
   gl_FragColor=vec4(c.rgb*sh,c.a);
 }`;
   // 所有活着的形变画布 / 卡页把玩器：页面换走以后主动收掉（iOS 同时只给约 16 个 WebGL，旧的不还会被系统硬抢、还占显存）
@@ -1283,7 +1289,7 @@ void main(){
     let ay = start, ax = 0, ty = start, tx = 0, vy = 0, vx = 0, raf = 0, touch = null, lit = 0;
     // ── 空间场景（Spatial Scene）的陀螺仪 / 触摸 / 鼠标视差状态（只在开启 spatial 的卡页运行）──
     let spx = 0, spy = 0, svx = 0, svy = 0, gx = 0, gy = 0, hx = 0, hy = 0;
-    let jx = 0, jy = 0, jvx = 0, jvy = 0, prevSpx = 0, prevSpy = 0, lastStepT = 0;
+    let jx = 0, jy = 0, jvx = 0, jvy = 0, prevSpx = 0, prevSpy = 0, lastStepT = 0, jTx = 0, jTy = 0;
     let gyroActive = false, baseB = null, baseG = null, seen = false;
     const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv") || obj._kf?.querySelector(".cv");
     let rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
@@ -1332,7 +1338,8 @@ void main(){
             if (sjx !== pJx) (cvEl.style.setProperty("--jx", sjx), (pJx = sjx));
             if (sjy !== pJy) (cvEl.style.setProperty("--jy", sjy), (pJy = sjy));
           }
-          if (cvEl._warp) cvEl._warp.draw(jx, jy);
+          // 软体形变只吃弹簧「晃」的那部分（偏离静止目标的量）：手机斜拿着不动时肉回到原位，不会一直被推歪
+          if (cvEl._warp) cvEl._warp.draw(jx - jTx, jy - jTy);
         }
       } else if (rearHolo && facing < 0) {
         const mx = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
@@ -1395,6 +1402,7 @@ void main(){
         if (cvEl?.classList.contains("has-spring")) {
           const dspx = spx - prevSpx, dspy = spy - prevSpy;
           const jtx = spx * 0.22, jty = spy * 0.24;
+          jTx = jtx; jTy = jty;
           jvx -= dspx * 0.78;
           jvy -= dspy * 0.78;
           const jk = 0.088 * dt, jd = Math.pow(0.905, dt);
@@ -1406,7 +1414,7 @@ void main(){
           if (jSettled) (jx = jtx), (jy = jty), (jvx = 0), (jvy = 0);
           spSettled = spSettled && jSettled;
         } else {
-          jx = jy = jvx = jvy = 0;
+          jx = jy = jvx = jvy = jTx = jTy = 0;
         }
         prevSpx = spx; prevSpy = spy;
       }

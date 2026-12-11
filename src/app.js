@@ -2895,7 +2895,7 @@
         cv.style.setProperty("--jx", jx.toFixed(4));
         cv.style.setProperty("--jy", jy.toFixed(4));
       }
-      cv._warp?.draw(jx, jy);
+      cv._warp?.draw(jx - jtx, jy - jty); // 形变只吃「晃」的部分，和卡页一致
       const done = !pts.size && Math.abs(jtx - jx) + Math.abs(jty - jy) + Math.abs(jvx) + Math.abs(jvy) < 0.003;
       if (done) {
         jx = jy = jvx = jvy = 0; jT = 0; jRaf = 0;
