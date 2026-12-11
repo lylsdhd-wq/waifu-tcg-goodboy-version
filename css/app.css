@@ -91,15 +91,18 @@ body { overflow: hidden; }
 .btn.sticky { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 14px); }
 
 /* ── 收藏页的底栏：浮起来的玻璃药丸，中间是抽卡 ── */
-.dock { position: fixed; z-index: 20; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; display: grid; grid-template-columns: 78px 66px 78px; align-items: center; gap: 6px; padding: 6px; border-radius: 34px; transition: transform 0.55s var(--ease), opacity 0.4s var(--ease); }
+.dock { position: fixed; z-index: 20; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; display: grid; grid-template-columns: 56px 62px 56px; align-items: center; gap: 10px; padding: 6px; border-radius: 34px; transition: transform 0.55s var(--ease), opacity 0.4s var(--ease); }
 /* 不在收藏页：往下滑出画面、淡掉（只动 transform / opacity） */
 .dock.away { transform: translateY(150%); opacity: 0; pointer-events: none; transition-duration: 0.42s, 0.3s; }
-.dock .btn { position: relative; z-index: 1; flex-direction: column; gap: 2px; min-height: 52px; padding: 0; border: 0; border-radius: 26px; background: transparent; font: 500 11px var(--sans); color: var(--muted); transition: color 0.3s var(--ease), transform 0.25s var(--ease); }
+.dock .btn { position: relative; z-index: 1; justify-self: center; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); transition: color 0.3s var(--ease), transform 0.4s var(--spring); }
+.dock .btn .ic { width: 24px; height: 24px; transition: stroke-width 0.3s var(--ease); }
 .dock .btn.on { color: var(--text); }
-/* 亮着的底色：在收藏（第一格）和设置（第三格）之间弹过去 */
-.dock .ind { position: absolute; z-index: 0; left: 6px; top: 6px; width: 78px; height: calc(100% - 12px); border-radius: 26px; background: color-mix(in srgb, var(--text) 10%, transparent); transform: translateX(calc(var(--t, 0) * (78px + 6px + 66px + 6px))); transition: transform 0.45s var(--ease); pointer-events: none; }
+.dock .btn.on .ic { stroke-width: 2.3; }
+.dock .btn:active, .dock .btn.is-pressed { transform: scale(0.92); opacity: 1; transition-duration: 0.12s; }
+/* 亮着的底色：跟着按钮的圆，在收藏（第一格）和设置（第三格）之间弹过去 */
+.dock .ind { position: absolute; z-index: 0; left: 10px; top: calc(50% - 24px); width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--text) 14%, transparent); transform: translateX(calc(var(--t, 0) * (56px + 10px + 62px + 10px))); transition: transform 0.45s var(--ease); pointer-events: none; }
 .dock .btn.draw { width: 62px; height: 62px; margin: -12px auto; border-radius: 50%; color: var(--on-accent); background: var(--cta); box-shadow: 0 6px 16px -8px var(--shadow); }
-.dock .btn.draw .ic { width: 25px; height: 25px; }
+.dock .btn.draw .ic { width: 26px; height: 26px; }
 
 /* ── 设置里的主题 ── */
 .veil { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
@@ -144,7 +147,7 @@ body { overflow: hidden; }
 /* 表单 */
 .form { display: grid; gap: 12px; }
 .fld { display: grid; gap: 5px; min-width: 0; }
-.fld > span { font-size: 12px; color: var(--muted); letter-spacing: 0.06em; }
+.fld > span { font-size: 13px; color: var(--muted); letter-spacing: 0.04em; }
 input, textarea, select { width: 100%; min-width: 0; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg2); outline: none; resize: none; line-height: 1.6; }
 input:focus, textarea:focus, select:focus { border-color: var(--accent2); }
 /* 编辑页：名字前面一格头衔 */
@@ -177,7 +180,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent2); }
 .saved-row small { color: var(--muted); }
 .form h3, .notes h3, .lst h3 { margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
 .form h3:first-child { margin-top: 2px; }
-.hint { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .seg { --n: 2; --i: 0; position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0; padding: 3px; margin: 0 0 10px; border-radius: 11px; background: color-mix(in srgb, var(--text) 7%, var(--bg)); }
 .form .seg { margin-bottom: 0; }
 /* 扁平滑块（Apple iOS 分段控件风格：无厚度高光与重阴影） */
@@ -185,7 +188,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent2); }
 .seg .btn { min-height: 36px; border: 0; border-radius: 8.5px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; transition: color 0.2s var(--ease); }
 .seg .btn:active, .seg .btn.is-pressed { transform: none; opacity: 0.7; }
 .seg .btn.on { color: var(--text); font-weight: 600; }
-.meta { margin: 0 0 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.meta { margin: 0 0 8px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .warn { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.6; color: var(--warn); background: var(--warn-bg); }
 .empty { color: var(--faint); text-align: center; padding: 40px 0; grid-column: 1 / -1; }
 
@@ -1011,7 +1014,7 @@ body.noskill .cv-skills { display: none; }
 .pf-pill.on { color: var(--on-accent); background: var(--accent); box-shadow: none; }
 .pf-pill:active, .pf-pill.is-pressed { transform: scale(0.94); }
 .pf-sec { margin-top: 24px; scroll-margin-top: calc(var(--pf-top) + 56px); }
-.pf-sec h3, .pf-sub { margin: 0 0 8px; padding-left: calc(var(--pf-in) + 1px); /* 卡片有 1px 边，标题多缩 1px 才和卡里的字对齐 */ font-size: 13px; font-weight: 600; line-height: 18px; letter-spacing: 0.08em; color: var(--muted); }
+.pf-sec h3, .pf-sub { margin: 0 0 8px; padding-left: calc(var(--pf-in) + 1px); /* 卡片有 1px 边，标题多缩 1px 才和卡里的字对齐 */ font-size: 13px; font-weight: 600; line-height: 18px; letter-spacing: 0.04em; color: var(--muted); }
 .pf-sub { margin-top: 16px; }
 /* 体格：身高、体重 */
 .pf-spec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 24px; padding: 12px 0; border-radius: 20px; background: var(--card); border: 1px solid var(--line); }
@@ -1097,7 +1100,7 @@ body.sheet-open { overflow: hidden; }
 .grab::before { content: ""; display: block; width: 44px; height: 5px; margin: 0 auto; border-radius: 3px; background: color-mix(in srgb, var(--text) 25%, transparent); }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 20px calc(env(safe-area-inset-bottom) + 24px); }
 .opt { margin-bottom: 18px; transition: opacity 0.2s; }
-.opt h3 { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0.12em; }
+.opt h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
 .opt.dim { opacity: 0.35; pointer-events: none; }
 .seg.seg3 { --n: 3; margin-bottom: 0; }
 .seg3 .btn { min-height: 38px; }
@@ -1230,15 +1233,17 @@ body.sheet-open { overflow: hidden; }
 .hd-ready { margin-top: 12px; }
 
 /* ── iPhone 风格设置首页（顶部个人名片 + 分组圆角列表）── */
-.set-home { display: grid; gap: 18px; padding-bottom: 16px; }
-.set-prof { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px -18px var(--shadow); }
+.set-home { display: grid; gap: 26px; padding-bottom: 16px; }
+.set-prof { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px -18px var(--shadow); color: var(--text); text-align: left; font: inherit; cursor: pointer; transition: transform 0.4s var(--spring), background 0.16s; }
+.set-prof:active, .set-prof.is-pressed { transform: scale(0.98); background: var(--bg2); transition-duration: 0.12s; }
+.set-prof .chev { flex: none; width: 16px; height: 16px; color: var(--faint); }
 .set-av { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--cta); color: var(--on-accent); }
 .set-av .ic { width: 22px; height: 22px; }
 .set-prof-in { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.set-prof-k { font-size: 12px; color: var(--muted); }
-.set-name { width: 100%; min-width: 0; padding: 2px 0; border: 0; background: transparent; color: var(--text); font: 700 18px/1.25 var(--sans); outline: none; }
+.set-prof-k { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.set-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 19px/1.25 var(--sans); }
 .set-sec { display: grid; gap: 6px; }
-.set-h { margin: 0; padding: 0 14px; font: 600 12px/1.2 var(--sans); letter-spacing: 0.04em; color: var(--muted); }
+.set-h { margin: 0; padding: 0 16px; font: 600 13px/1.2 var(--sans); letter-spacing: 0.04em; color: var(--muted); }
 .set-group { border-radius: 18px; background: var(--card); border: 1px solid var(--line); overflow: hidden; box-shadow: 0 8px 24px -18px var(--shadow); }
 .set-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; transition: background 0.16s; }
 .set-row:active, .set-row.is-pressed { background: var(--bg2); }
@@ -1251,7 +1256,29 @@ body.sheet-open { overflow: hidden; }
 .set-ic.amber { background: linear-gradient(145deg, #fbbf24, #d97706); }
 .set-ic.green { background: linear-gradient(145deg, #34d399, #059669); }
 .set-ic.slate { background: linear-gradient(145deg, #94a3b8, #475569); }
-.set-k { flex: none; font: 600 15px/1.4 var(--sans); color: var(--text); }
+.set-ic.teal { background: linear-gradient(145deg, #2dd4bf, #0d9488); }
+.set-ic.indigo { background: linear-gradient(145deg, #818cf8, #4f46e5); }
+/* 二级页：和首页一样一组一组的圆角卡片；标题离卡片 6px，组和组之间 26px，卡片下的说明 13px */
+.set-sub { display: grid; gap: 26px; padding: 4px 0 16px; }
+.set-foot { margin: 2px 0 0; padding: 0 16px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.set-pad { display: grid; gap: 10px; padding: 14px; }
+.set-pad + .set-pad, .set-pad + .set-row, .set-row + .set-pad { border-top: 1px solid var(--line); }
+.set-pad .seg, .set-pad .font-pick, .set-pad .off-row, .set-pad .saved-notes { margin: 0; }
+.set-pad .saved-row { background: var(--bg2); box-shadow: none; }
+.set-pad .fld input { background: var(--bg2); }
+.set-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.set-note[hidden] { display: none; }
+.set-tog { justify-content: space-between; cursor: default; }
+.set-tog .set-k { flex: 1; min-width: 0; }
+.set-tog.off { opacity: 0.45; }
+.set-row.set-tog + .set-row::before, .set-row + .set-row.set-tog::before { left: 14px; }
+/* 开关：iPhone 用系统开关（有震动回馈），只把颜色换成主题色；不认得 switch 的浏览器画一个一样大的 */
+.set-sw { flex: none; width: auto; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.set-sw.fb { position: relative; width: 51px; height: 31px; border-radius: 99px; -webkit-appearance: none; appearance: none; background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background 0.25s var(--ease); }
+.set-sw.fb::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.22); transition: transform 0.32s var(--spring); }
+.set-sw.fb:checked { background: var(--accent); }
+.set-sw.fb:checked::before { transform: translateX(20px); }
+.set-k { flex: none; font: 500 16px/1.35 var(--sans); color: var(--text); }
 .set-v { flex: 1; min-width: 0; text-align: right; font: 400 14px/1.45 var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-row .chev { flex: none; width: 16px; height: 16px; color: var(--faint); margin-left: -4px; }
 

@@ -616,8 +616,10 @@
       body.append(box);
     });
   }
-  dock.append(el("span", "ind"), btn("收藏", "grid", "tab", () => tab(home)), btn(null, "plus", "draw", addCardSheet), btn("设置", "settings", "tab", () => tab(settings)));
-  dock.querySelector(".draw").setAttribute("aria-label", "添加新卡");
+  // 底栏只放图示：只有两个去处，九宫格和齿轮一看就懂；读屏照样念「收藏」「设置」
+  const dockBtns = [btn(null, "grid", "tab", () => tab(home)), btn(null, "plus", "draw", addCardSheet), btn(null, "settings", "tab", () => tab(settings))];
+  ["收藏", "添加新卡", "设置"].forEach((t, i) => dockBtns[i].setAttribute("aria-label", t));
+  dock.append(el("span", "ind"), ...dockBtns);
   document.body.append(dock);
   // 顶栏：往下捲了才变成玻璃
   const stuck = () => cur?.querySelector(".hd")?.classList.toggle("stuck", cur.scrollTop > 6);
@@ -3452,47 +3454,95 @@
     return g;
   }
 
-  // ── 设置二级页（模仿 iPhone 设置：主列表只留分组入口 + 当前摘要，点进去才是具体设置）──
-  function setThemePage() {
+  // ── 设置二级页（模仿 iPhone 设置：主列表只留分组入口 + 当前摘要，点进去也是一组一组的圆角卡片）──
+  //   改了值一律 CF.rev++，返回时设置首页会重新搭、摘要跟着变
+  const bump = () => (CF.rev = (CF.rev || 0) + 1);
+  const subPage = (title, ...secs) => {
     const w = el("div");
-    w.append(header("主题外观"));
-    const f = el("div", "form");
-    f.append(themePicker());
-    w.append(f);
+    w.append(header(title));
+    const b = el("div", "set-sub");
+    b.append(...secs.filter(Boolean));
+    w.append(b);
     return w;
+  };
+  // 一组：小标题（可无）＋圆角卡片＋卡片下面的说明（可无）
+  const sGroup = (title, items, foot) => {
+    const sec = el("div", "set-sec");
+    if (title) sec.append(el("h3", "set-h", title));
+    const box = el("div", "set-group");
+    box.append(...items.filter(Boolean));
+    sec.append(box);
+    if (foot) sec.append(el("p", "set-foot", foot));
+    return sec;
+  };
+  // 卡片里放按钮、分段、输入框这类东西的一格
+  const sPad = (...kids) => {
+    const d = el("div", "set-pad");
+    d.append(...kids.filter(Boolean));
+    return d;
+  };
+  // 开关一行：iPhone 上用系统开关（input switch，按下有震动回馈），别的浏览器画一个一样的
+  const SW_NATIVE = typeof HTMLInputElement !== "undefined" && "switch" in HTMLInputElement.prototype;
+  const sSwitch = (label, get, set) => {
+    const r = el("label", "set-row set-tog");
+    const sw = Object.assign(el("input", "set-sw" + (SW_NATIVE ? "" : " fb")), { type: "checkbox", checked: !!get() });
+    sw.setAttribute("switch", "");
+    sw.onchange = () => (set(sw.checked), bump());
+    r.append(el("span", "set-k", label), sw);
+    r.sw = sw;
+    return r;
+  };
+  // 分段选择：opts = [[值, 名字, 图示?]]
+  const sSeg = (opts, get, set, cls = "") => {
+    const seg = el("div", "seg" + (cls ? " " + cls : ""));
+    seg.style.setProperty("--n", opts.length);
+    const paint = () => seg.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.v === String(get()); b.classList.toggle("on", on); if (on) seg.style.setProperty("--i", i); });
+    for (const [v, label, ic] of opts) {
+      const b = btn(label, ic || null, "", () => (set(v), bump(), paint()));
+      b.dataset.v = String(v);
+      seg.append(b);
+    }
+    paint();
+    seg.paint = paint;
+    return seg;
+  };
+
+  function setThemePage() {
+    return subPage("主题", themePicker());
   }
 
+  // 卡面：正面显示什么（和卡页右上角的眼睛、闪电是同一组开关）、名字的字体、默认卡背
   function setCardPage() {
-    const w = el("div");
-    w.append(header("卡面与显示"));
-    const f = el("div", "form");
-    const face = el("div", "seg");
-    const paintFace = () => face.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.v === (store.get("cf.face") || "full"); b.classList.toggle("on", on); if (on) face.style.setProperty("--i", i); });
-    for (const [v, label] of [["full", "完整"], ["name", "只留名字"]]) {
-      const b = btn(label, null, "", () => { store.set("cf.face", v); CF.rev = (CF.rev || 0) + 1; paintFace(); });
-      b.dataset.v = v;
-      face.append(b);
+    const flags = () => (CF.view.faceFlags(), bump());
+    const skills = sSwitch("技能", () => CF.view.skillsOn(), (v) => (store.set("cf.skills", v), flags()));
+    const syncSkills = () => skills.classList.toggle("off", (store.get("cf.face") || "full") === "name");
+    const faceRows = [
+      sSwitch("稀有度和作品名", () => !CF.view.bareOn(), (v) => (store.set("cf.bare", !v), flags())),
+      sSwitch("属性和标签", () => (store.get("cf.face") || "full") !== "name", (v) => (store.set("cf.face", v ? "full" : "name"), syncSkills())),
+      skills,
+    ];
+    syncSkills();
+
+    const fonts = el("div", "font-pick");
+    const paintFonts = () => fonts.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === CF.fonts.cur()[0]));
+    for (const [k, name, fam, wt] of CF.fonts.LIST) {
+      const b = el("button", "font-opt");
+      b.type = "button";
+      b.dataset.k = k;
+      const pv = el("b", null, "名字");
+      pv.style.cssText = `font-family:${fam};font-weight:${wt}`;
+      b.append(pv, el("small", null, name));
+      b.onclick = () => (CF.fonts.set(k), bump(), paintFonts());
+      fonts.append(b);
     }
-    paintFace();
-    f.append(el("h3", null, "卡面"), face);
-    const ecoSeg = el("div", "seg");
-    const paintEco = () => ecoSeg.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === eco(); b.classList.toggle("on", on); if (on) ecoSeg.style.setProperty("--i", i); });
-    for (const [v, label] of [["0", "关"], ["1", "开"]]) { // 开关一律「关｜开」：开在右边，跟系统开关一样
-      const b = btn(label, null, "", () => { store.set("cf.eco", v === "1"); CF.rev = (CF.rev || 0) + 1; paintEco(); });
-      b.dataset.v = v;
-      ecoSeg.append(b);
+    paintFonts();
+    for (const x of CF.fonts.LIST) {
+      if (!x[4] || document.querySelector(`link[data-pv="${x[0]}"]`)) continue;
+      const l = Object.assign(el("link"), { rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${x[4]}&display=swap&text=${encodeURIComponent("名字")}` });
+      l.dataset.pv = x[0];
+      document.head.append(l);
     }
-    paintEco();
-    f.append(el("h3", null, "节能模式"), ecoSeg);
-    const refs = el("div", "seg");
-    const paintRefs = () => refs.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === !!store.get("cf.showRefs"); b.classList.toggle("on", on); if (on) refs.style.setProperty("--i", i); });
-    for (const [v, label] of [["0", "隐藏"], ["1", "显示"]]) {
-      const b = btn(label, null, "", () => { store.set("cf.showRefs", v === "1"); CF.rev = (CF.rev || 0) + 1; paintRefs(); });
-      b.dataset.v = v;
-      refs.append(b);
-    }
-    paintRefs();
-    f.append(el("h3", null, "档案显示资料来源"), refs);
+
     // 卡背：这里只看默认的那张，上传、删除、设默认、套用到卡都在卡背库
     const backRow = el("div", "back-row");
     const backPv = el("div", "back-pv");
@@ -3501,14 +3551,18 @@
     const libN = CF.backs.list().length;
     backInfo.append(el("p", "hint", `${backName(CF.backs.def() || "def")} · 库里有 ${libN} 张自己的`), btn("卡背库", "layers", "", () => show(backLibPage)));
     backRow.append(backPv, backInfo);
-    f.append(el("h3", null, "默认卡背"), backRow);
-    w.append(f);
-    return w;
+
+    return subPage(
+      "卡面",
+      sGroup("卡面上显示", faceRows, "卡页右上角的眼睛和闪电也是这里的开关。关掉属性时，技能也一起收进档案。"),
+      sGroup("名字的字体", [sPad(fonts)]),
+      sGroup("默认卡背", [sPad(backRow)])
+    );
   }
 
   const backName = (k) => CF.backs.name(k); // 卡背的名字（库里的、预设的都能改名）
 
-  // 卡背库（设置 › 卡面与显示）：预设和自己上传的一格一格排；点一格：设为默认、套用到卡、删除（6 秒撤销）
+  // 卡背库（设置 › 卡面）：预设和自己上传的一格一格排；点一格：设为默认、套用到卡、删除（6 秒撤销）
   function backLibPage() {
     const w = el("div");
     w.append(header("卡背库"));
@@ -3649,68 +3703,59 @@
     return w;
   }
 
-  function setFontPage() {
-    const w = el("div");
-    w.append(header("字体与离线缓存"));
-    const f = el("div", "form");
-    const fonts = el("div", "font-pick");
-    const paintFonts = () => fonts.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.k === CF.fonts.cur()[0]));
-    for (const [k, name, fam, wt] of CF.fonts.LIST) {
-      const b = el("button", "font-opt");
-      b.type = "button";
-      b.dataset.k = k;
-      const pv = el("b", null, "名字");
-      pv.style.cssText = `font-family:${fam};font-weight:${wt}`;
-      b.append(pv, el("small", null, name));
-      b.onclick = () => (CF.fonts.set(k), (CF.rev = (CF.rev || 0) + 1), paintFonts());
-      fonts.append(b);
-    }
-    paintFonts();
-    for (const x of CF.fonts.LIST) {
-      if (!x[4] || document.querySelector(`link[data-pv="${x[0]}"]`)) continue;
-      const l = Object.assign(el("link"), { rel: "stylesheet", href: `https://fonts.googleapis.com/css2?family=${x[4]}&display=swap&text=${encodeURIComponent("名字")}` });
-      l.dataset.pv = x[0];
-      document.head.append(l);
-    }
-    const offState = el("small", "meta", "");
-    const paintOff = async () => {
-      const x = await CF.fonts.stored();
-      offState.textContent = x.n ? `已经存了 ${x.n} 个字体档${x.mb ? `（约 ${x.mb} MB）` : ""}` : "还没存";
-    };
-    paintOff();
-    const dl = btn("下载离线字体", "download", "", async () => {
-      dl.disabled = true;
-      dl.classList.add("is-busy");
-      try {
-        const n = await CF.fonts.download((d, all) => (offState.textContent = `下载中 ${d} / ${all}`));
-        toast(`存好了 ${n} 个字体档`);
-      } catch (err) {
-        toast("没下载好：" + err.message);
-      }
-      dl.disabled = false;
-      dl.classList.remove("is-busy");
-      paintOff();
+  // 你：名字（卡上对你的称呼）＋把老卡里的旧称呼换成现在的名字
+  function setYouPage() {
+    const me = Object.assign(input(CF.gemini.settings().user, "玩家"), { maxLength: 20, autocomplete: "nickname" });
+    const oldIn = Object.assign(input("", "老卡里的旧名字"), { maxLength: 20 });
+    const fixName = btn("", "wand", "", () => {
+      const v = oldIn.value.trim();
+      if (!v) return toast("先写上老卡里的旧名字");
+      const now = CF.gemini.settings().user || "玩家";
+      if (v === now || v === "玩家") return toast(`已经是「${now}」了`);
+      const n = CF.forge.replacePlayerName(v);
+      if (n) bump();
+      oldIn.value = "";
+      toast(n ? `改好 ${n} 张卡` : `没有卡里写着「${v}」`);
     });
-    const offRow = el("div", "off-row");
-    offRow.append(dl, btn("删掉", "trash", "ghost", async () => (await CF.fonts.clear(), paintOff(), toast("删掉了"))));
-    f.append(el("h3", null, "名字的字体"), fonts, el("h3", null, "离线字体"), offRow, offState);
-    w.append(f);
-    return w;
+    const paintFix = () => (fixName.querySelector("span")?.remove(), fixName.append(el("span", null, `换成「${CF.gemini.settings().user || "玩家"}」`)));
+    paintFix();
+    me.oninput = () => (CF.gemini.save({ user: me.value.trim() }), bump(), paintFix());
+    return subPage(
+      "你",
+      sGroup("名字", [sPad(me)], "卡上的台词和档案会这样叫你。没写就叫「玩家」。"),
+      sGroup("老卡里的旧名字", [sPad(oldIn, fixName)], "改名以前做的卡，台词里可能还是旧名字。写上旧名字，就会换成现在的。")
+    );
   }
 
+  function setPlayPage() {
+    return subPage(
+      "把玩与音效",
+      sGroup("转动卡片", [sPad(sSeg([["drag", "手指", "move"], ["gyro", "陀螺仪", "compass"]], () => (store.get("cf.spMode") === "gyro" ? "gyro" : "drag"), (v) => store.set("cf.spMode", v)))], "手指：按住卡拖着转。陀螺仪：歪手机，卡跟着动。"),
+      sGroup(null, [sSwitch("音效", () => store.get("cf.sfx") !== false, (v) => (store.set("cf.sfx", v), v && CF.sfx?.flip()))], "开卡包、出卡、翻面和翻卡册时的声音。")
+    );
+  }
+
+  // 模型与 Key：两格（找资料、写卡）各选一家和模型，Key 填在同一页最下面
   function setModelPage() {
-    const w = el("div");
-    w.append(header("生成模型"));
-    const f = el("div", "form");
     const P = CF.gemini.PROV;
-    const slotBox = (slot, label) => {
-      const box = el("div", "slot");
-      const seg = el("div", "seg seg3");
+    const keyIn = {};
+    const keyRows = [];
+    for (const p of Object.keys(P)) {
+      const k = Object.assign(input(CF.gemini.settings().keys[p], "贴上 Key"), { type: "password", autocomplete: "off" });
+      k.oninput = () => (CF.gemini.save({ keys: { ...CF.gemini.settings().keys, [p]: k.value.trim() } }), bump());
+      keyIn[p] = k;
+      const pad = sPad(field(P[p].name, k));
+      if (P[p].hosts) {
+        pad.append(sSeg(Object.entries(P[p].hosts).map(([v, h]) => [v, h.name]), () => CF.gemini.settings().glmHost, (v) => CF.gemini.save({ glmHost: v })));
+      }
+      keyRows.push(pad);
+    }
+    const slotBox = (slot) => {
       const model = el("select");
       const custom = Object.assign(input("", "自己写模型名"), { hidden: true });
-      const note = el("p", "meta", "");
+      const note = el("p", "set-note", "");
       const cur = () => CF.gemini.settings()[slot];
-      const put = (patch) => { CF.gemini.save({ [slot]: { ...cur(), ...patch } }); CF.rev = (CF.rev || 0) + 1; };
+      const put = (patch) => (CF.gemini.save({ [slot]: { ...cur(), ...patch } }), bump());
       const fillModels = () => {
         const x = cur();
         let list = store.get("cf.models." + x.p) || (x.p === "gemini" ? store.get("cf.models") : null) || P[x.p].models.map((id) => ({ id, label: id }));
@@ -3720,14 +3765,10 @@
         for (const y of list) model.append(Object.assign(el("option", null, y.label === y.id ? y.id : `${y.label}（${y.id}）`), { value: y.id, selected: y.id === m }));
         model.append(Object.assign(el("option", null, "自己写……"), { value: "__custom" }));
         custom.hidden = true;
-        note.textContent = slot === "research" && !CF.gemini.canSearch(x.p, m) ? (x.p === "deepseek" ? "这个模型不会联网搜索（DeepSeek 只有 v4-pro 会搜），资料只能凭它记得的写。" : `${P[x.p].name} 不能联网搜索，资料只能凭它记得的写。`) : "";
+        note.textContent = slot === "research" && !CF.gemini.canSearch(x.p, m) ? (x.p === "deepseek" ? "这个模型不会上网查（DeepSeek 只有 v4-pro 会），资料只能凭它记得的写。" : `${P[x.p].name} 不能上网查，资料只能凭它记得的写。`) : "";
+        note.hidden = !note.textContent;
       };
-      const paintSeg = () => seg.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.p === cur().p; b.classList.toggle("on", on); if (on) seg.style.setProperty("--i", i); });
-      for (const p of Object.keys(P)) {
-        const b = btn(P[p].name, null, "", () => { put({ p, m: (store.get("cf.models." + p) || [])[0]?.id || P[p].models[0] }); paintSeg(); fillModels(); });
-        b.dataset.p = p;
-        seg.append(b);
-      }
+      const seg = sSeg(Object.keys(P).map((p) => [p, P[p].name]), () => cur().p, (p) => (put({ p, m: (store.get("cf.models." + p) || [])[0]?.id || P[p].models[0] }), fillModels()), "seg3");
       model.onchange = () => {
         custom.hidden = model.value !== "__custom";
         if (!custom.hidden) return custom.focus();
@@ -3737,7 +3778,11 @@
       custom.oninput = () => custom.value.trim() && put({ m: custom.value.trim() });
       const pull = btn("拉取模型", "download", "sm", async () => {
         const x = cur(), k = CF.gemini.settings().keys[x.p];
-        if (!k) return toast(`先填 ${P[x.p].name} 的 Key`);
+        if (!k) {
+          toast(`在下面填上 ${P[x.p].name} 的 Key 就能拉`);
+          keyIn[x.p].scrollIntoView({ behavior: "smooth", block: "center" });
+          return setTimeout(() => keyIn[x.p].focus({ preventScroll: true }), 350);
+        }
         pull.disabled = true;
         pull.classList.add("is-busy");
         try {
@@ -3767,55 +3812,57 @@
       });
       const mrow = el("div", "model-row");
       mrow.append(model, pull, testBtn);
-      paintSeg();
       fillModels();
-      box.append(el("h3", null, label), seg, mrow, custom, note);
-      return box;
+      return sPad(seg, mrow, custom, note);
     };
-    f.append(slotBox("research", "找资料"), slotBox("write", "写卡"));
-    w.append(f);
-    return w;
+    return subPage(
+      "模型与 Key",
+      sGroup("找资料", [slotBox("research")], "抽原作角色时，先用这一格上网查原作资料。"),
+      sGroup("写卡", [slotBox("write")], "把资料写成卡面、技能和档案用这一格。"),
+      sGroup("Key", keyRows, "哪一格用的那家没填 Key，那一格就只做出空白卡。Key 只存在这个浏览器里。")
+    );
   }
 
-  function setKeyPage() {
-    const s = CF.gemini.settings();
-    const P = CF.gemini.PROV;
-    const w = el("div");
-    w.append(header("API Key"));
-    const f = el("div", "form");
-    const keyRow = (p) => {
-      const k = Object.assign(input(s.keys[p], `${P[p].name} API Key`), { type: "password", autocomplete: "off" });
-      k.oninput = () => { CF.gemini.save({ keys: { ...CF.gemini.settings().keys, [p]: k.value.trim() } }); CF.rev = (CF.rev || 0) + 1; };
-      const fl = field(`${P[p].name} API Key`, k);
-      if (!P[p].hosts) return fl;
-      const hs = el("div", "seg host-seg");
-      const paint = () => hs.querySelectorAll("button").forEach((b, i) => { const on = b.dataset.v === CF.gemini.settings().glmHost; b.classList.toggle("on", on); if (on) hs.style.setProperty("--i", i); });
-      for (const [v, h] of Object.entries(P[p].hosts)) {
-        const b = btn(h.name, null, "", () => (CF.gemini.save({ glmHost: v }), paint()));
-        b.dataset.v = v;
-        hs.append(b);
-      }
-      paint();
-      const box = el("div");
-      box.append(fl, hs);
-      return box;
-    };
-    f.append(keyRow("gemini"), keyRow("deepseek"), keyRow("glm"));
-    w.append(f);
-    return w;
+  // 抽卡偏好：角色范围、存的原作资料、档案里要不要列资料来源
+  function setDrawPage() {
+    const secs = [
+      sGroup(null, [sSwitch("也抽男性和人外", () => !!store.get("cf.anyKind"), (v) => {
+        store.set("cf.anyKind", v);
+        if (!v && draft.cast) (draft.cast = ""), saveDraft();
+      })], "打开后，抽一张新卡时可以选角色类型：女性、男性、人外·怪兽。"),
+    ];
+    if (lib.all().length) {
+      const list = el("div", "saved-notes");
+      const paintSaved = () => {
+        list.replaceChildren();
+        for (const x of lib.all()) {
+          const r = el("div", "saved-row");
+          r.append(el("span", null, `${x.work} · ${x.name}${x.focus ? ` · ${x.focus}` : ""}`), el("small", null, day(x.t)), btn(null, "trash", "icon sm", () => {
+            // 直接删、给 6 秒撤销（整理一份资料要联网搜好一阵，误删很可惜）
+            const before = lib.all();
+            lib.del(x.key);
+            bump();
+            paintSaved();
+            toast("删掉了", { ms: 6000, act: { label: "撤销", on: () => (store.set("cf.notes", before), bump(), list.isConnected && paintSaved(), toast("放回去了")) } });
+          }));
+          list.append(r);
+        }
+      };
+      paintSaved();
+      secs.push(sGroup("存的原作资料", [sPad(list)], "再抽同一个角色时，可以直接用存的资料，不用重新上网查。"));
+    }
+    secs.push(sGroup(null, [sSwitch("档案里列出资料来源", () => !!store.get("cf.showRefs"), (v) => store.set("cf.showRefs", v))], "卡的档案最下面列出查资料时参考的网页。"));
+    return subPage("抽卡偏好", ...secs);
   }
 
   function setDataPage() {
-    const w = el("div");
-    w.append(header("收藏与备份"));
-    const f = el("div", "form");
     const file = Object.assign(el("input"), { type: "file", accept: ".zip,.wtcg,.json,application/zip,application/json", hidden: true });
     file.onchange = () => {
       const fl = file.files[0];
       file.value = "";
       importFile(fl, { onHome: false });
     };
-    const backupZip = btn("无损备份全部（.wtcg.zip）", "layers", "", async () => {
+    const backupZip = btn("备份全部（含图）", "layers", "primary", async () => {
       backupZip.disabled = true;
       backupZip.classList.add("is-busy");
       try {
@@ -3839,131 +3886,53 @@
         backupZip.classList.remove("is-busy");
       }
     });
-    f.append(
-      el("h3", null, "导入与收卡"),
-      btn("导入卡牌包 / JSON", "upload", "primary", () => file.click()),
-      el("h3", null, "备份全部收藏"),
-      backupZip,
-      btn("仅导出全部 JSON（不含图）", "download", "ghost", () => download("WaifuTCG-收藏.json", CF.forge.exportJSON())),
-      file
-    );
-    const saved = lib.all();
-    if (saved.length) {
-      const list = el("div", "saved-notes");
-      const paintSaved = () => {
-        list.replaceChildren();
-        for (const x of lib.all()) {
-          const r = el("div", "saved-row");
-          r.append(el("span", null, `${x.work} · ${x.name}${x.focus ? ` · ${x.focus}` : ""}`), el("small", null, day(x.t)), btn(null, "trash", "icon sm", () => {
-            // 直接删、给 6 秒撤销（整理一份资料要联网搜好一阵，误删很可惜）
-            const before = lib.all();
-            lib.del(x.key);
-            CF.rev = (CF.rev || 0) + 1;
-            paintSaved();
-            toast("删掉了", { ms: 6000, act: { label: "撤销", on: () => (store.set("cf.notes", before), (CF.rev = (CF.rev || 0) + 1), list.isConnected && paintSaved(), toast("放回去了")) } });
-          }));
-          list.append(r);
-        }
-      };
-      paintSaved();
-      f.append(el("h3", null, "存的原作资料"), list);
-    }
-    const oldIn = Object.assign(input("", "输入老卡里残留的旧玩家名"), { maxLength: 20 });
-    const fixName = btn("统一替换为「玩家」", "wand", "", () => {
-      const v = oldIn.value.trim();
-      if (!v) return toast("先输入要替换的旧称呼");
-      if (v === "玩家") return toast("已经是「玩家」了");
-      const n = CF.forge.replacePlayerName(v);
-      oldIn.value = "";
-      toast(n ? `已更新 ${n} 张卡（展示时会自动套用当前名字）` : `没有找到包含「${v}」的卡`);
-    });
-    const clearAll = btn("删除本存档内所有卡", "trash", "ghost danger", () => {
+    const clearAll = btn("删除全部卡", "trash", "ghost danger", () => {
       const n = CF.forge.all().length;
-      if (!n) return toast("当前存档里没有卡");
-      if (!confirm(`确定删除本存档里的全部 ${n} 张卡吗？所有立绘、背景和空间图层都会一并清除，无法恢复。`)) return;
-      if (!confirm(`再次确认：真的要永久清空全部 ${n} 张卡吗？`)) return;
+      if (!n) return toast("收藏里还没有卡");
+      if (!confirm(`确定删除全部 ${n} 张卡吗？立绘、背景和空间图层都会一起清掉，没办法恢复。`)) return;
+      if (!confirm(`再确认一次：真的要永久清空这 ${n} 张卡吗？`)) return;
       CF.forge.removeAll();
       if (draft.ref) (draft.ref = ""), saveDraft();
-      toast(`已清空全部 ${n} 张卡`);
+      bump();
+      toast(`清空了 ${n} 张卡`);
       show(setDataPage, { replace: true });
     });
-    f.append(el("h3", null, "批量替换旧称呼"), oldIn, fixName, el("h3", null, "危险操作"), clearAll);
-    w.append(f);
-    return w;
+    return subPage(
+      "收藏与备份",
+      sGroup("导入", [sPad(btn("导入卡包或 JSON", "upload", "", () => file.click()), file)], "收 .wtcg.zip 备份、别人分享的卡包，或只有文字的 JSON。"),
+      sGroup("备份", [sPad(backupZip, btn("导出文字版（不含图）", "download", "ghost", () => download("WaifuTCG-收藏.json", CF.forge.exportJSON())))], "含图的备份是一个 .wtcg.zip，换手机时导入它就能原样恢复。"),
+      sGroup(null, [sPad(clearAll)], "会先问两次。")
+    );
   }
 
-  function setPlayPage() {
-    const w = el("div");
-    w.append(header("把玩与交互"));
-    const f = el("div", "form");
-    const spSeg = el("div", "seg");
-    const paintSp = () => spSeg.querySelectorAll("button").forEach((b, i) => {
-      const on = b.dataset.v === (store.get("cf.spMode") === "gyro" ? "gyro" : "drag");
-      b.classList.toggle("on", on);
-      if (on) spSeg.style.setProperty("--i", i);
+  // 存储与离线：节能模式、离线字体
+  function setStorePage() {
+    const offState = el("p", "set-note", "");
+    const paintOff = async () => {
+      const x = await CF.fonts.stored();
+      offState.textContent = x.n ? `已经存了 ${x.n} 个字体档${x.mb ? `（约 ${x.mb} MB）` : ""}` : "还没存";
+    };
+    paintOff();
+    const dl = btn("下载离线字体", "download", "", async () => {
+      dl.disabled = true;
+      dl.classList.add("is-busy");
+      try {
+        const n = await CF.fonts.download((d, all) => (offState.textContent = `下载中 ${d} / ${all}`));
+        toast(`存好了 ${n} 个字体档`);
+      } catch (err) {
+        toast("没下载好：" + err.message);
+      }
+      dl.disabled = false;
+      dl.classList.remove("is-busy");
+      paintOff();
     });
-    for (const [v, label, ic] of [["drag", "手指把玩", "move"], ["gyro", "陀螺仪", "compass"]]) {
-      const b = btn(label, ic, "", () => { store.set("cf.spMode", v); CF.rev = (CF.rev || 0) + 1; paintSp(); });
-      b.dataset.v = v;
-      spSeg.append(b);
-    }
-    paintSp();
-    const sfxSeg = el("div", "seg");
-    const paintSfx = () => sfxSeg.querySelectorAll("button").forEach((b, i) => {
-      const on = (b.dataset.v === "1") === (store.get("cf.sfx") !== false);
-      b.classList.toggle("on", on);
-      if (on) sfxSeg.style.setProperty("--i", i);
-    });
-    for (const [v, label] of [["0", "关"], ["1", "开"]]) { // 开关一律「关｜开」：开在右边，跟系统开关一样
-      const b = btn(label, null, "", () => {
-        store.set("cf.sfx", v === "1");
-        paintSfx();
-        if (v === "1") CF.sfx?.flip();
-      });
-      b.dataset.v = v;
-      sfxSeg.append(b);
-    }
-    paintSfx();
-    f.append(
-      el("h3", null, "空间场景驱动方式"),
-      spSeg,
-      el("p", "hint", "默认「手指把玩」，空间纵深与手指拖动旋转实时同步；「陀螺仪」随手机倾斜自动产生纵深视差。"),
-      el("h3", null, "交互音效"),
-      sfxSeg,
-      el("p", "hint", "极轻量的浏览器合成音效（零音频体积），包含撕卡包、出卡和弦、翻面与卡册翻页轻响。")
+    const offRow = el("div", "off-row");
+    offRow.append(dl, btn("删掉", "trash", "ghost", async () => (await CF.fonts.clear(), paintOff(), toast("删掉了"))));
+    return subPage(
+      "存储与离线",
+      sGroup(null, [sSwitch("节能模式", () => eco(), (v) => store.set("cf.eco", v))], "打开时，收藏里的卡显示成静态小图，不解整张立绘，滑起来更顺、更省电。"),
+      sGroup("离线字体", [sPad(offRow, offState)], "存好以后，没网也能用选好的名字字体。网页本身会自己存，不用另外下载。")
     );
-    w.append(f);
-    return w;
-  }
-
-  function setDrawPage() {
-    const w = el("div");
-    w.append(header("抽卡偏好"));
-    const f = el("div", "form");
-    const anySeg = el("div", "seg");
-    const paintAny = () => anySeg.querySelectorAll("button").forEach((b, i) => {
-      const on = (b.dataset.v === "1") === !!store.get("cf.anyKind");
-      b.classList.toggle("on", on);
-      if (on) anySeg.style.setProperty("--i", i);
-    });
-    for (const [v, label] of [["0", "关"], ["1", "开"]]) {
-      const b = btn(label, null, "", () => {
-        store.set("cf.anyKind", v === "1");
-        CF.rev = (CF.rev || 0) + 1; // 让返回时的设置首页重新搭，显示新值
-        if (v === "0" && draft.cast) (draft.cast = ""), saveDraft();
-        paintAny();
-      });
-      b.dataset.v = v;
-      anySeg.append(b);
-    }
-    paintAny();
-    f.append(
-      el("h3", null, "允许生成男性 / 人外角色"),
-      anySeg,
-      el("p", "hint", "默认关闭。开启后，抽一张新卡页面会出现「角色类型」选择（女性 / 男性 / 人外·怪兽）。")
-    );
-    w.append(f);
-    return w;
   }
 
   function settings() {
@@ -3975,15 +3944,15 @@
     hd.append(tt);
     w.append(hd);
 
-    // 顶部个人名片（模仿 iPhone 设置顶部的 Apple ID 卡片）：直接改你的名字
-    const prof = el("div", "set-prof");
+    // 顶部个人名片（模仿 iPhone 设置顶部的 Apple ID 卡片）：点进去改名字、换掉老卡里的旧名字
+    const prof = el("button", "set-prof");
+    prof.type = "button";
     const av = el("div", "set-av");
     av.append(icon("user"));
     const pin = el("div", "set-prof-in");
-    const me = Object.assign(input(s.user, "玩家"), { maxLength: 20, autocomplete: "nickname", className: "set-name" });
-    me.oninput = () => CF.gemini.save({ user: me.value.trim() });
-    pin.append(el("span", "set-prof-k", "你的名字"), me);
-    prof.append(av, pin);
+    pin.append(el("span", "set-name", s.user || "玩家"), el("span", "set-prof-k", "卡上对你的称呼"));
+    prof.append(av, pin, icon("right", "chev"));
+    prof.onclick = () => show(setYouPage);
     w.append(prof);
 
     const group = (title, rows) => {
@@ -4006,31 +3975,25 @@
 
     const curTheme = (CF.util.THEMES.find((x) => x[0] === themeNow()) || CF.util.THEMES[0])[1];
     const curFace = (store.get("cf.face") || "full") === "name" ? "只留名字" : "完整";
-    const curFont = CF.fonts.cur()[1];
-    const spModeText = store.get("cf.spMode") === "gyro" ? "陀螺仪" : "手指把玩";
-    const anyKindText = store.get("cf.anyKind") ? "含男性 / 人外" : "默认";
-    const keyCount = Object.values(s.keys || {}).filter(Boolean).length;
-    const writeSlot = s.write || {};
-    const hasWriteKey = !!s.keys?.[writeSlot.p];
-    const modelSummary = hasWriteKey ? (writeSlot.m || CF.gemini.PROV[writeSlot.p]?.name || "") : "本地模拟";
+    const playText = `${store.get("cf.spMode") === "gyro" ? "陀螺仪" : "手指"} · 音效${store.get("cf.sfx") !== false ? "开" : "关"}`;
+    const anyKindText = store.get("cf.anyKind") ? "含男性 · 人外" : "只抽女性";
+    const ws = s.write || {};
+    const modelText = s.keys?.[ws.p] ? CF.gemini.PROV[ws.p]?.name || "" : "没接模型";
     const cardCount = CF.forge.all().length;
 
     w.append(
-      group("外观与显示", [
-        row("palette", "pink", "主题外观", curTheme, () => show(setThemePage)),
-        row("image", "purple", "卡面与显示", `${curFace}${eco() ? " · 节能" : ""}`, () => show(setCardPage)),
-        row("pencil", "blue", "字体与离线缓存", curFont, () => show(setFontPage)),
+      group("外观", [
+        row("palette", "pink", "主题", curTheme, () => show(setThemePage)),
+        row("image", "purple", "卡面", `${curFace} · ${CF.fonts.cur()[1]}`, () => show(setCardPage)),
+        row("move", "blue", "把玩与音效", playText, () => show(setPlayPage)),
       ]),
-      group("把玩与抽卡", [
-        row("compass", "blue", "空间场景驱动", spModeText, () => show(setPlayPage)),
-        row("users", "purple", "抽卡偏好", anyKindText, () => show(setDrawPage)),
+      group("生成", [
+        row("sparkle", "amber", "模型与 Key", modelText, () => show(setModelPage)),
+        row("users", "teal", "抽卡偏好", anyKindText, () => show(setDrawPage)),
       ]),
-      group("模型与接口", [
-        row("sparkle", "amber", "生成模型", modelSummary, () => show(setModelPage)),
-        row("key", "green", "API Key", keyCount ? `已配 ${keyCount} 家` : "未配置", () => show(setKeyPage)),
-      ]),
-      group("数据与收藏", [
-        row("book", "slate", "收藏与备份", `${cardCount} 张`, () => show(setDataPage)),
+      group("数据", [
+        row("book", "indigo", "收藏与备份", `${cardCount} 张`, () => show(setDataPage)),
+        row("download", "slate", "存储与离线", eco() ? "节能开" : "节能关", () => show(setStorePage)),
       ])
     );
     return w;
