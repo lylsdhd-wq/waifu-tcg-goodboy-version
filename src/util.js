@@ -196,6 +196,7 @@ CF.art = (() => {
     del: (id) => (dropUrl(id), CF.rev++, tx("readwrite", (s) => s.delete(id))),
     // 存的图多大（没有是 0）：静态小图拿它判断立绘换过没有
     stamp: (id) => tx("readonly", (s) => s.get(id)).then((b) => b?.size || 0, () => 0),
+    get: (id) => tx("readonly", (s) => s.get(id)).catch(() => null), // 存的原档（换图没存时拿来还原）
     peek: (id) => urls.get(id), // 已经拿过的网址（同步），没拿过是 undefined
     async url(id) {
       if (urls.has(id)) return urls.get(id);

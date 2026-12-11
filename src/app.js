@@ -28,11 +28,21 @@
   document.fonts?.addEventListener?.("loadingdone", capFix);
 
   // ── 小工具 ──
-  function toast(msg) {
-    const t = el("div", "toast", msg);
+  // 收藏存不进去：晚一拍再说（盖过紧接着那条「存好了」）
+  addEventListener("cf-store-full", () => setTimeout(() => toast("没存进去：手机给网页的空间满了，删几张卡或先导出备份"), 0));
+  // 同一时间只留一条：新的一来，旧的先淡掉，不叠在同一个位置
+  let lastToast = null, copying = false;
+  function toast(msg, { hold = false, act = null, ms = 2400 } = {}) {
+    const t = el("div", "toast" + (act ? " has-act" : ""), msg);
+    // act：后面带一颗按钮（「撤销」），按了就收起
+    if (act) t.append(btn(act.label, null, "toast-act", () => (clearTimeout(t._t), t.classList.remove("on"), setTimeout(() => t.remove(), 300), act.on())));
+    const fade = (x) => (x.classList.remove("on"), setTimeout(() => x.remove(), 300));
+    if (lastToast?.isConnected) (clearTimeout(lastToast._t), fade(lastToast));
+    lastToast = t;
     document.body.append(t);
     requestAnimationFrame(() => t.classList.add("on"));
-    setTimeout(() => (t.classList.remove("on"), setTimeout(() => t.remove(), 300)), 2400);
+    if (!hold) t._t = setTimeout(() => fade(t), ms); // hold：一直留着，等下一条来换掉
+    return t;
   }
   const btn = (label, ic, cls, on) => {
     const b = el("button", "btn" + (cls ? " " + cls : ""));
@@ -67,11 +77,25 @@
     return f;
   };
   const input = (value = "", ph = "") => Object.assign(el("input"), { value, placeholder: ph });
+  // 一页里几十格文字框：刚建好时的高度一起量（先全部设 auto、再一起读、再一起写），不一格一格各排一次版
+  const areaQ = new Set();
+  let areaRaf = 0;
+  const fitAreas = () => {
+    areaRaf = 0;
+    const ts = [...areaQ].filter((t) => t.isConnected);
+    for (const t of ts) areaQ.delete(t);
+    for (const t of areaQ) if ((t._tries = (t._tries || 0) + 1) > 3) areaQ.delete(t); // 还没放进页面的，下一帧再量
+    for (const t of ts) t.style.height = "auto";
+    const hs = ts.map((t) => t.scrollHeight);
+    ts.forEach((t, i) => (t.style.height = hs[i] + 2 + "px"));
+    if (areaQ.size) areaRaf = requestAnimationFrame(fitAreas);
+  };
   const area = (value = "", ph = "", rows = 3) => {
     const t = Object.assign(el("textarea"), { value, placeholder: ph, rows });
     const fit = () => ((t.style.height = "auto"), (t.style.height = t.scrollHeight + 2 + "px"));
     t.addEventListener("input", fit);
-    requestAnimationFrame(fit);
+    areaQ.add(t);
+    areaRaf ||= requestAnimationFrame(fitAreas);
     return t;
   };
 
@@ -182,7 +206,9 @@
   function back() {
     if (stack.length > 1) history.back();
   }
+  let skipPop = false; // 自己退回浏览器记录（history.go）引起的那一下，不当成按了返回
   addEventListener("popstate", () => {
+    if (skipPop) return void (skipPop = false);
     if (sheets.length) return dropSheet(); // 开着面板时，返回先收面板
     // iPhone 从边缘滑回去：Safari 自己已经播过滑回的动画，这里不再播第二次，只换回上一页、照原样捲好
     if (stack.length > 1) (stack.pop(), render(-1, { still: swiped() }));
@@ -261,6 +287,8 @@
   }
   function dropSheet() {
     const s = sheets.pop();
+    if (!s) return;
+    s.o.style.pointerEvents = "none"; // 正在收的面板不再接手指，免得滑下去时又点到里面的东西
     s.o.classList.remove("on");
     s.o.classList.add("off");
     setTimeout(() => s.o.remove(), 460); // 收起 0.42 秒，滑完才拿掉
@@ -427,10 +455,13 @@
   };
   // 全局文件导入器（挂在 body 上，iPhone Safari 同步 click() 唤起文件选择器且关掉面板后仍触发 onchange）
   const importInput = Object.assign(el("input"), { type: "file", accept: ".zip,.wtcg,.json,application/zip,application/json", hidden: true });
-  importInput.onchange = async () => {
-    const fl = importInput.files[0];
-    importInput.value = "";
+  // 导入一份 .wtcg.zip / JSON：做的时候一直显示「正在导入」，做完前再选一次也不会重复导入
+  let importing = false;
+  async function importFile(fl, { onHome = true } = {}) {
     if (!fl) return;
+    if (importing) return toast("上一份还在导入");
+    importing = true;
+    toast(`正在导入 ${fl.name}…`, { hold: true });
     try {
       const u8 = new Uint8Array(await fl.arrayBuffer());
       const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
@@ -439,17 +470,24 @@
         sealCards(list.map((c) => c.id));
         CF.rev = (CF.rev || 0) + 1;
         toast(`无损导入了 ${list.length} 张（点击可撕开卡包）`);
-        if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id, { sealed: true })), 260);
-        else if (stack.length === 1 && stack[0] === home) show(home, { replace: true });
+        if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id, { sealed: true })), 300);
+        else if (onHome && stack.length === 1 && stack[0] === home) show(home, { replace: true });
       } else {
         const n = CF.forge.importJSON(JSON.parse(new TextDecoder().decode(u8)));
         CF.rev = (CF.rev || 0) + 1;
         toast(`导入了 ${n} 张`);
-        if (stack.length === 1 && stack[0] === home) show(home, { replace: true });
+        if (onHome && stack.length === 1 && stack[0] === home) show(home, { replace: true });
       }
     } catch (e) {
       toast("导入失败：" + (e?.message || e));
+    } finally {
+      importing = false;
     }
+  }
+  importInput.onchange = () => {
+    const fl = importInput.files[0];
+    importInput.value = "";
+    importFile(fl);
   };
   document.body.append(importInput);
   const slabTag = (sl) => (sl ? (sl.look === "cgc" ? "CGC 10" : `${sl.look === "psa" ? "PSA" : "PSAC"} ${sl.grade}`) : "");
@@ -590,6 +628,30 @@
     CF.rev = (CF.rev || 0) + 1;
     return true;
   }).catch(() => false));
+  // 换了卡面、字体、两颗开关以后，已经画好的静态小图还是旧样子：回到收藏时闲着一张一张重画（一次一张、中间歇一下），
+  //   画好就把画面上那一格换掉。样式没变过就什么都不做
+  const thumbStyle = () => JSON.stringify([CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0]]);
+  let restyling = false;
+  function restyleThumbs() {
+    if (restyling || !eco() || !CF.share?.thumb) return;
+    const k = thumbStyle();
+    if (store.peek("cf.thumbStyle") === k) return;
+    restyling = true;
+    const ids = Object.keys(thumbs());
+    const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 2500 }) : setTimeout(f, 500));
+    const next = () => {
+      if (!eco() || document.hidden) return void (restyling = false);
+      const id = ids.shift();
+      if (!id) return void (store.set("cf.thumbStyle", k), (restyling = false));
+      const c = CF.forge.get(id);
+      if (!c) return idle(next);
+      ensureThumb(c).then((ok) => {
+        if (ok) CF.art.url(THUMB(id)).then((u) => u && document.querySelectorAll(`[data-id="${CSS.escape(id)}"] .eco-img`).forEach((im) => (im.src = u)));
+        setTimeout(() => idle(next), 300);
+      });
+    };
+    idle(next);
+  }
   // 未拆封卡包状态：刚导入的卡，或节能模式下尚未生成小图的卡，在收藏/卡册中呈现为银箔未拆封卡包，首次打开触发撕包仪式
   const sealedIds = () => new Set(store.get("cf.sealed") || []);
   const sealCards = (ids) => {
@@ -1005,6 +1067,7 @@
     paintList();
     // 闲着的时候先把收藏里（叠起来看不到的那些）的立绘解好，点开系列就不用在滑动中途解图
     if (!eco()) (window.requestIdleCallback || setTimeout)(() => CF.view.warm(cards), { timeout: 1500 });
+    else setTimeout(restyleThumbs, 1200);
     return w;
   }
   // 一个系列的卡
@@ -1565,9 +1628,13 @@
       CF.forge.put(saved);
       b.done();
       if (kept) toast("已敲定并保存当前版本");
-      // 抽卡、核对页不留在堆栈里：堆栈变成「收藏 → 这张卡」，按返回直接回收藏
+      // 抽卡、核对页不留在堆栈里：堆栈变成「收藏 → 这张卡」，按返回直接回收藏。
+      //   浏览器的上一页记录也跟着退回去（以前多留了几格，回到收藏后再滑一次返回没反应）
+      const extra = stack.length - 2;
       stack.length = 1;
       stack.push(() => cardPage(saved.id, { fresh: true }));
+      if (extra > 0) (skipPop = true), history.go(-extra);
+      else if (extra < 0) history.pushState({ d: 2 }, "");
       render();
     };
     const b = busy(input.search ? "联网搜索" : "写卡", { onKeep: (c) => finish(c, true) });
@@ -2127,7 +2194,10 @@
         tile("高清保存", "image", () => later(s, () => hdSheet(card.id)), { cls: "accent" }),
         tile("导出卡牌", "download", () => later(s, () => exportSheet(card.id))),
         tile("复制一张", "copy", async () => {
-          const c = await CF.forge.copy(card.id).catch((e) => (toast("没复制好：" + e.message), null));
+          if (copying) return; // 立绘大的话复制要一下子，连按两下不会多出一张
+          copying = true;
+          toast("正在复制…", { hold: true });
+          const c = await CF.forge.copy(card.id).catch((e) => (toast("没复制好：" + e.message), null)).finally(() => (copying = false));
           if (!c) return;
           s.close();
           toast("复制好了");
@@ -2139,11 +2209,28 @@
           saveDraft();
           show(draw);
         }))] : []),
+        // 删除不再先问：直接删，底下出现「撤销」，6 秒内按了就原样放回去（立绘也还在）
         tile("删除", "trash", () => {
-          if (!confirm(`删掉「${card.name}」？`)) return;
-          CF.forge.remove(card.id);
+          const del = CF.forge.removeSoft ? CF.forge.removeSoft(card.id) : (CF.forge.remove(card.id), null);
           s.close();
           setTimeout(back, 320);
+          toast(`删掉了「${card.name || "这张卡"}」`, {
+            ms: 6000,
+            act: del && {
+              label: "撤销",
+              on: () => {
+                if (!del.undo()) return;
+                toast("放回去了");
+                // 收藏、系列页当场重画，捲到的位置不变
+                if (cur && !cur.querySelector(".flip")) {
+                  const y = cur.scrollTop;
+                  calm = true;
+                  try { render(0); } finally { calm = false; }
+                  cur.scrollTop = y;
+                }
+              },
+            },
+          });
         }, { cls: "danger" })
       );
       body.append(grid);
@@ -2534,6 +2621,9 @@
     const card = clone(CF.forge.get(id));
     const w = el("div");
     w.append(header("编辑", { right: [btn(null, "check", "icon primary", () => {
+      // 空间场景页另外存的东西（图层、立绘和背景的位置）照它存好的为准，不被这页开着时的旧值盖回去
+      const now = CF.forge.get(id);
+      if (now) for (const k of ["spatial", "artFit", "bgFit"]) if (k in now) card[k] = now[k]; else delete card[k];
       CF.forge.put(CF.forge.normalize(card, card));
       toast("存好了");
       back();
@@ -2736,6 +2826,7 @@
       bg: { x: 0, y: 0, s: 1, ...(card.bgFit || {}) },
     };
     const addedBlobs = new Set(); // 本次新传的图层（未保存离开时清理）
+    const origBlobs = new Map(); // 这次换掉的图原本是哪张（没按存就离开时换回去，免得新图配上旧的位置）
     const delBlobs = new Set(); // 本次删除的旧图层（保存时清理）
     let saved = false;
     let active = "art"; // "bg" | "art" | layer.id
@@ -2938,6 +3029,8 @@
       pickRep.value = "";
       if (!f) return;
       const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      const key = repTarget === "art" ? id : repTarget === "bg" ? CF.view.BG(id) : repTarget && CF.view.SP(id, repTarget);
+      if (key && !origBlobs.has(key) && !addedBlobs.has(repTarget) && CF.art.get) origBlobs.set(key, await CF.art.get(key));
       if (repTarget === "art") {
         await CF.art.put(id, b);
         Object.assign(fits.art, { x: 0, y: 0, s: 1 });
@@ -3114,6 +3207,7 @@
         stopSpring();
         cv?._warp?.cleanup?.();
         if (!saved) for (const lid of addedBlobs) CF.art.del(CF.view.SP(id, lid)).catch(() => {});
+        if (!saved) for (const [key, blob] of origBlobs) (blob ? CF.art.put(key, blob) : CF.art.del(key)).catch(() => {});
       }
     });
     requestAnimationFrame(() => w.parentNode && mo.observe(w.parentNode, { childList: true }));
@@ -3419,28 +3513,10 @@
     w.append(header("收藏与备份"));
     const f = el("div", "form");
     const file = Object.assign(el("input"), { type: "file", accept: ".zip,.wtcg,.json,application/zip,application/json", hidden: true });
-    file.onchange = async () => {
+    file.onchange = () => {
       const fl = file.files[0];
       file.value = "";
-      if (!fl) return;
-      try {
-        const buf = await fl.arrayBuffer();
-        const u8 = new Uint8Array(buf);
-        const isZip = u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 0x03 && u8[3] === 0x04;
-        if (isZip) {
-          const list = await CF.forge.importZip(u8);
-          sealCards(list.map((c) => c.id));
-          CF.rev = (CF.rev || 0) + 1;
-          toast(`无损导入了 ${list.length} 张（点击可撕开卡包）`);
-          if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id, { sealed: true })), 320);
-        } else {
-          const n = CF.forge.importJSON(JSON.parse(new TextDecoder().decode(u8)));
-          CF.rev = (CF.rev || 0) + 1;
-          toast(`导入了 ${n} 张`);
-        }
-      } catch (e) {
-        toast("导入失败：" + e.message);
-      }
+      importFile(fl, { onHome: false });
     };
     const backupZip = btn("无损备份全部（.wtcg.zip）", "layers", "", async () => {
       backupZip.disabled = true;

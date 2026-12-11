@@ -161,7 +161,13 @@ CF.share = (() => {
     };
     const items = [];
     if (art?.bg) items.push({ z: spOn ? (card.spatial.bg?.z ?? -0.65) : -1, fn: () => drawCover(art.bg, card.bgFit, spOn ? (card.spatial.bg?.blur || 0) : 0) });
-    if (art?.fborder) items.push({ z: spOn ? 0 : (card.popMode === "none" ? 0.5 : -0.5), fn: () => g.drawImage(art.fborder, fx, fy, fw, fh) });
+    if (art?.fborder) items.push({ z: spOn ? 0 : (card.popMode === "none" ? 0.5 : -0.5), fn: () => {
+      // 和卡页上同一份调色（.cv-fb-base 的 saturate / contrast），分享图、小图的碎镜边框才不会比卡页上艳
+      g.save();
+      g.filter = "saturate(0.84) contrast(1.08)";
+      g.drawImage(art.fborder, fx, fy, fw, fh);
+      g.restore();
+    } });
     if (art?.im) items.push({
       z: spOn ? (card.spatial.art?.z ?? 0.25) : 0,
       fn: () => {

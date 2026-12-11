@@ -12,7 +12,13 @@ CF.forge = (() => {
     U.store.set(KEY, out);
     return out;
   }
-  const save = (list) => (CF.rev = (CF.rev || 0) + 1, U.store.set(KEY, list)); // CF.rev：收藏改过几次（换页时判断留着的旧页还能不能用）
+  const save = (list) => {
+    CF.rev = (CF.rev || 0) + 1; // CF.rev：收藏改过几次（换页时判断留着的旧页还能不能用）
+    const ok = U.store.set(KEY, list);
+    // 存不进去（手机给网页的空间满了）：通知画面说一声，不要让人以为存好了
+    if (!ok && typeof dispatchEvent === "function") dispatchEvent(new CustomEvent("cf-store-full"));
+    return ok;
+  };
   // 拿一张：从只读快取里找（不用每次把整份收藏解析一遍），找到了给一份拷贝（拿去改不会动到快取）
   const get = (id) => {
     const c = (U.store.peek(KEY) || []).find((x) => x?.id === id);
@@ -28,9 +34,44 @@ CF.forge = (() => {
     save(list);
     return card;
   }
+  // 先拿掉、晚一点才清图：删了马上能「撤销」。等着清图的卡记在 cf.trash，
+  //   撤销时间内关掉网页的话，下次打开再清（不留下没卡要的图）
+  const TRASH = "cf.trash";
+  const timers = new Map();
+  function removeSoft(id, ms = 6000) {
+    const list = all(), at = list.findIndex((c) => c.id === id);
+    if (at < 0) return null;
+    const old = list[at];
+    save(list.filter((c) => c.id !== id));
+    U.store.set(TRASH, [...(U.store.get(TRASH) || []).filter((x) => x.id !== id), { id, layers: (old.spatial?.layers || []).map((l) => l.id) }]);
+    const forget = () => U.store.set(TRASH, (U.store.get(TRASH) || []).filter((x) => x.id !== id));
+    timers.set(id, setTimeout(() => (timers.delete(id), forget(), purge(id, old)), ms));
+    return {
+      undo() {
+        if (!timers.has(id)) return false;
+        clearTimeout(timers.get(id));
+        timers.delete(id);
+        forget();
+        const now = all();
+        if (!now.some((c) => c.id === id)) now.splice(Math.min(at, now.length), 0, old);
+        save(now);
+        return true;
+      },
+    };
+  }
+  function sweepTrash() {
+    const t = U.store.get(TRASH);
+    if (!t?.length) return;
+    const have = new Set(all().map((c) => c.id));
+    for (const x of t) if (!have.has(x.id) && !timers.has(x.id)) purge(x.id, { spatial: { layers: x.layers.map((id) => ({ id })) } });
+    U.store.set(TRASH, t.filter((x) => timers.has(x.id)));
+  }
   function remove(id) {
     const old = get(id);
     save(all().filter((c) => c.id !== id));
+    purge(id, old);
+  }
+  function purge(id, old) {
     CF.art.del(id).catch(() => {});
     CF.art.del(id + "#bg").catch(() => {}); // 出框卡的背景
     CF.art.del(id + "#thumb").catch(() => {}); // 收藏的静态小图
@@ -852,5 +893,6 @@ CF.forge = (() => {
     return imported;
   }
 
-  return { all, get, put, remove, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  if (typeof setTimeout === "function") setTimeout(sweepTrash, 1500);
+  return { all, get, put, remove, removeSoft, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();
