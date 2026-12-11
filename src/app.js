@@ -2518,6 +2518,7 @@
       art: { z: 0.25, p: 1, blur: 0, ...(card.spatial?.art || {}) },
       bg: { z: -0.65, p: 1, blur: 0, ...(card.spatial?.bg || {}) },
       layers: clone(card.spatial?.layers || []),
+      ...(card.spatial?.zones?.length ? { zones: clone(card.spatial.zones) } : {}),
     };
     const fits = {
       art: { x: 0, y: 0, s: 1, ...(card.artFit || {}) },
@@ -2588,10 +2589,12 @@
       jy = Math.tanh((jy + jvy * dt) * 0.85) / 0.85;
       cv.style.setProperty("--jx", jx.toFixed(4));
       cv.style.setProperty("--jy", jy.toFixed(4));
+      cv._warp?.draw(jx, jy);
       const done = !pts.size && Math.abs(jtx - jx) + Math.abs(jty - jy) + Math.abs(jvx) + Math.abs(jvy) < 0.003;
       if (done) {
         jx = jy = jvx = jvy = 0; jT = 0; jRaf = 0;
         cv.style.setProperty("--jx", "0"); cv.style.setProperty("--jy", "0");
+        cv._warp?.draw(0, 0);
       } else {
         jRaf = requestAnimationFrame(tickSpring);
       }
@@ -2848,6 +2851,15 @@
           return cur.param.blur.toFixed(1);
         })
       );
+      if (cur.kind === "art" && sp.zones?.length) {
+        const curZs = Math.round((sp.zones[0].s ?? 1) * 100);
+        ctrl.append(
+          mkRow("局部弹性强度", curZs ? curZs + "%" : "关", 0, 150, curZs, (v) => {
+            for (const z of sp.zones) z.s = v / 100;
+            return v ? v + "%" : "关";
+          })
+        );
+      }
       if (cur.kind === "layer") {
         const curJb = Math.round((cur.layer.jb || 0) * 100);
         const curJy = Math.round((cur.layer.jy ?? 0.5) * 100);
@@ -2877,6 +2889,7 @@
       if (!w.isConnected) {
         mo.disconnect();
         stopSpring();
+        cv?._warp?.cleanup?.();
         if (!saved) for (const lid of addedBlobs) CF.art.del(CF.view.SP(id, lid)).catch(() => {});
       }
     });

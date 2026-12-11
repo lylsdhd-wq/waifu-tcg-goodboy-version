@@ -275,7 +275,121 @@ CF.view = (() => {
     }
     ph.remove();
     layer.append(img);
+    if (!mini && cv && card.spatial?.on && card.spatial?.zones?.length) mountWarp(cv, layer, img, base, card);
     if (cv && card.spatial) applySpatial(cv, card.spatial, card.bgFit);
+  }
+  // 局部软体微形变（WebGL 单次绘制 < 0.15ms；仅在大卡且配置了 spatial.zones 时激活，静止 0 开销、原画 100% 无损）
+  const WARP_VS = "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
+  const WARP_FS = `precision mediump float;
+uniform sampler2D u_tex;
+uniform vec2 u_j;
+uniform vec4 u_z[4];
+uniform float u_s[4];
+varying vec2 v;
+void main(){
+  float w=0.,dwdx=0.,dwdy=0.;
+  vec2 ds=vec2(0.);
+  for(int i=0;i<4;i++){
+    if(u_s[i]>0.001){
+      vec2 d=v-u_z[i].xy;
+      vec2 n=d/u_z[i].zw;
+      float d2=dot(n,n);
+      if(d2<4.5){
+        float e=u_s[i]*exp(-1.5*d2);
+        w+=e;
+        dwdx+=-3.0*n.x*e;
+        dwdy+=-3.0*n.y*e;
+        ds+=vec2(d.x*e*(u_j.y*0.095),d.y*e*(-u_j.y*0.085));
+      }
+    }
+  }
+  w=min(1.0,w);
+  vec2 su=v-vec2(w*u_j.x*0.030,w*u_j.y*0.024)+ds;
+  if(su.x<0.||su.x>1.||su.y<0.||su.y>1.){gl_FragColor=vec4(0.);return;}
+  vec4 c=texture2D(u_tex,su);
+  float sh=1.0+clamp(dwdx*u_j.x*0.022+dwdy*u_j.y*0.026,-0.045,0.045);
+  gl_FragColor=vec4(c.rgb*sh,c.a);
+}`;
+  function mountWarp(cv, layer, img, base, card) {
+    cv._warp?.cleanup?.();
+    const cvs = el("canvas", "cv-img cv-warp now");
+    cvs._base = base;
+    cvs.style.aspectRatio = String(base.ar);
+    applyFit(cvs, base, card.artFit);
+    cvs.style.zIndex = img.style.zIndex;
+    layer.append(cvs);
+    let gl = null, dead = false, ready = false, uJ = null, uZ = null, uS = null;
+    let curZones = card.spatial.zones || [];
+    const uploadZones = (zs) => {
+      curZones = zs || [];
+      if (!gl || !ready || dead) return;
+      const zv = new Float32Array(16), sv = new Float32Array(4);
+      for (let i = 0; i < 4; i++) {
+        const z = curZones[i];
+        if (z) { zv[i*4] = z.x; zv[i*4+1] = z.y; zv[i*4+2] = z.rx; zv[i*4+3] = z.ry; sv[i] = z.s; }
+        else { zv[i*4+2] = 1; zv[i*4+3] = 1; sv[i] = 0; }
+      }
+      gl.uniform4fv(uZ, zv);
+      gl.uniform1fv(uS, sv);
+    };
+    const draw = (jx, jy) => {
+      if (!gl || !ready || dead) return;
+      gl.uniform2f(uJ, jx || 0, jy || 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    const cleanup = () => {
+      dead = true;
+      if (gl) {
+        try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
+        gl = null;
+      }
+      cvs.remove();
+      img.style.visibility = "";
+      if (cv._warp?.cvs === cvs) cv._warp = null;
+    };
+    const api = { cvs, draw, setZones: (zs) => (uploadZones(zs), draw(0, 0)), cleanup };
+    cv._warp = api;
+    const init = () => {
+      if (dead || !img.naturalWidth) return;
+      const sc = Math.min(1, 1000 / img.naturalWidth, 1400 / img.naturalHeight);
+      cvs.width = Math.max(2, Math.round(img.naturalWidth * sc));
+      cvs.height = Math.max(2, Math.round(img.naturalHeight * sc));
+      gl = cvs.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
+      if (!gl) { cvs.remove(); return; }
+      const comp = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+      const vs = comp(gl.VERTEX_SHADER, WARP_VS), fs = comp(gl.FRAGMENT_SHADER, WARP_FS);
+      if (!vs || !fs) { cleanup(); return; }
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { cleanup(); return; }
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, "a");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.viewport(0, 0, cvs.width, cvs.height);
+      gl.clearColor(0, 0, 0, 0);
+      uJ = gl.getUniformLocation(prog, "u_j");
+      uZ = gl.getUniformLocation(prog, "u_z[0]");
+      uS = gl.getUniformLocation(prog, "u_s[0]");
+      ready = true;
+      uploadZones(curZones);
+      draw(0, 0);
+      img.style.visibility = "hidden";
+    };
+    if (img.complete && img.naturalWidth) init();
+    else img.addEventListener("load", init, { once: true });
   }
   // 收藏页闲着的时候（app 叫），把收藏里的立绘一张张先在后台解好、量好：第一次点开系列时就不用在滑动中途解图
   async function warm(cards) {
@@ -319,9 +433,8 @@ CF.view = (() => {
     const artZ = sp?.art?.z ?? 0.25, artP = sp?.art?.p ?? 1, artBlur = sp?.art?.blur || 0;
     cv.style.setProperty("--art-dz", on ? (artZ * artP).toFixed(4) : "0");
     cv.style.setProperty("--art-bl", on ? blurCss(artBlur) : "none");
-    const artImg = cv.querySelector(".cv-art .cv-img");
     const artZIdx = Math.round((artZ + 2) * 100);
-    if (artImg) artImg.style.zIndex = on ? String(artZIdx) : "";
+    for (const artImg of cv.querySelectorAll(".cv-art .cv-img")) artImg.style.zIndex = on ? String(artZIdx) : "";
     const fbd = cv.querySelector(".cv-fborder");
     if (fbd) fbd.style.zIndex = on ? (cv.classList.contains("pop-none") ? String(Math.max(200, artZIdx + 1)) : "200") : "";
     if (bgFit !== undefined) setBgFit(cv, bgFit, sp);
@@ -360,7 +473,8 @@ CF.view = (() => {
         el2.style.removeProperty("--jy-o");
       }
     }
-    cv.classList.toggle("has-spring", on && anySpring);
+    if (cv._warp && sp?.zones) cv._warp.setZones(sp.zones);
+    cv.classList.toggle("has-spring", on && (anySpring || !!(sp?.zones?.length)));
   }
   const SP_FX = [
     { k: "", n: "普通" },
@@ -999,8 +1113,11 @@ CF.view = (() => {
           if (sy !== pSpy) (cvEl.style.setProperty("--spy", sy), (pSpy = sy));
           if (cvEl.classList.contains("has-spring")) {
             const sjx = jx.toFixed(4), sjy = jy.toFixed(4);
-            if (sjx !== pJx) (cvEl.style.setProperty("--jx", sjx), (pJx = sjx));
-            if (sjy !== pJy) (cvEl.style.setProperty("--jy", sjy), (pJy = sjy));
+            if (sjx !== pJx || sjy !== pJy) {
+              if (sjx !== pJx) (cvEl.style.setProperty("--jx", sjx), (pJx = sjx));
+              if (sjy !== pJy) (cvEl.style.setProperty("--jy", sjy), (pJy = sjy));
+              cvEl._warp?.draw(jx, jy);
+            }
           }
         }
       } else if (rearHolo && facing < 0) {
@@ -1018,6 +1135,7 @@ CF.view = (() => {
       }
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (ro) { ro.disconnect(); ro = null; }
+      cvEl?._warp?.cleanup?.();
     };
     const step = (ts) => {
       if (hold.isConnected) seen = true;

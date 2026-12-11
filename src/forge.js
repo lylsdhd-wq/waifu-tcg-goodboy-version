@@ -242,9 +242,20 @@ CF.forge = (() => {
       })
       .filter(Boolean)
       .slice(0, 12);
+    const zones = (Array.isArray(sp.zones) ? sp.zones : [])
+      .filter((z) => z && typeof z === "object")
+      .map((z) => ({
+        x: spClamp(z.x, 0, 1, 0.5),
+        y: spClamp(z.y, 0, 1, 0.5),
+        rx: spClamp(z.rx, 0.03, 0.45, 0.14),
+        ry: spClamp(z.ry, 0.03, 0.45, 0.1),
+        s: spClamp(z.s, 0, 1.5, 1),
+      }))
+      .filter((z) => z.s > 0.01)
+      .slice(0, 4);
     const mode = sp.mode === "drag" ? "drag" : "gyro";
-    if (!on && !layers.length && mode === "gyro" && art.z === 0.25 && art.p === 1 && !art.blur && bg.z === -0.65 && bg.p === 1 && !bg.blur) return null;
-    return { on, ...(mode !== "gyro" ? { mode } : {}), art, bg, layers };
+    if (!on && !layers.length && !zones.length && mode === "gyro" && art.z === 0.25 && art.p === 1 && !art.blur && bg.z === -0.65 && bg.p === 1 && !bg.blur) return null;
+    return { on, ...(mode !== "gyro" ? { mode } : {}), art, bg, layers, ...(zones.length ? { zones } : {}) };
   }
 
   // 模型回来的卡（或旧卡、玩家改过的卡）：补上必有的字段、去掉空的
