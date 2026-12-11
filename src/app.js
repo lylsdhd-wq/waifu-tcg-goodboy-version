@@ -379,7 +379,7 @@
     else {
       page = el("div", "page" + (v === home ? " solo" : ""));
       page.append(v());
-      if (page.querySelector(".flip, .grid, .binder")) page.classList.add("solo"); // 卡页、系列页、卡册也透出背景的光
+      if (page.querySelector(".flip, .grid, .binder, .pull-pg")) page.classList.add("solo"); // 卡页、系列页、卡册、爽一爽也透出背景的光
     }
     page.classList.remove("leaving", "coming", "under");
     page.style.zIndex = "";
@@ -681,8 +681,9 @@
     const main = el("div", "pull-main");
     w.append(main);
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // SSR 起翻开时一圈稀有度色的光，SP 起更亮；纯净卡不显示稀有度，不发光
-    const hitOf = (c) => (shownRarity(c) ? CF.view.tierOf(shownRarity(c)) : 0);
+    // 光效和音效用的稀有度：纯净卡不显示稀有度，光和声音都按 SEC 算（作者：纯净卡默认 SEC）；自己写的稀有度照 SR
+    const fxR = (c) => (c.cleanFace ? "SEC" : c.rarity);
+    const hitOf = (c) => CF.view.tierOf(fxR(c));
     const cardAt = (i) => CF.forge.get(st.hand[i]);
     const faceOf = (c) => {
       const t = ecoTile(c);
@@ -728,25 +729,40 @@
 
     // ── 卡包 ──
     const packPhase = () => {
-      let best = null, top = -1;
-      st.hand.forEach((id) => { const c = CF.forge.get(id); if (c && hitOf(c) > top) (top = hitOf(c)), (best = c); });
-      const tier = Math.max(2, top);
-      const rc = best && shownRarity(best) ? CF.view.rclass(shownRarity(best)) : CF.view.rclass("SR");
-      const sers = new Set(st.hand.map((id) => (CF.forge.get(id) ? CF.forge.seriesOf(CF.forge.get(id)) : "")));
-      const stage = el("div", `pack-stage ${rc}`);
-      stage.style.setProperty("--tier", tier);
-      const anchor = el("div", "pack-anchor"), float = el("div", "pack-float"), tilt = el("div", "pack-tilt"), foil = el("div", "pack-foil");
-      const lid = el("div", "pack-top");
-      lid.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
-      const sparks = el("div", "pk-sparks");
-      foil.append(el("i", "pk-beam"), lid, packBody("10 CARDS", sers.size === 1 ? [...sers][0] : ""), sparks);
-      tilt.append(foil);
-      float.append(tilt);
-      anchor.append(float);
+      // 十包排成两行，每包装一张；横着一划（或点一下）十包一起撕开，撕口从左往右一包接一包裂开，
+      //   每包撕口的光按它自己那张卡的稀有度；有 SSR 起的那几包先抖一下蓄力。十包同时在画面上，卡包上一直在动的光都停掉省电
+      const cards = st.hand.map((id) => CF.forge.get(id));
+      const tierOfCard = (c) => (c ? Math.max(2, hitOf(c)) : 2);
+      const best = Math.max(2, ...cards.map(tierOfCard));
+      const stage = el("div", "pack-stage pack-multi");
+      const grid = el("div", "pk-grid");
+      const packs = cards.map((c, i) => {
+        const tier = tierOfCard(c);
+        const anchor = el("div", "pack-anchor " + CF.view.rclass(c ? fxR(c) : "SR"));
+        anchor.style.setProperty("--tier", tier);
+        anchor.style.setProperty("--i", (i % 5) + Math.floor(i / 5) * 0.5);
+        const float = el("div", "pack-float"), tilt = el("div", "pack-tilt"), foil = el("div", "pack-foil");
+        const lid = el("div", "pack-top");
+        lid.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
+        const sparks = el("div", "pk-sparks");
+        // 包里那张卡（卡背朝外）：藏在包身后面，顶端对齐撕口，撕开后往上抽出来
+        const inside = el("div", "pk-card");
+        if (c) inside.append(CF.view.reverse({ mini: true, card: c }));
+        const body = packBody("1 CARD", c ? CF.forge.seriesOf(c) : "");
+        foil.append(inside, el("i", "pk-beam"), lid, body, sparks);
+        tilt.append(foil);
+        float.append(tilt);
+        anchor.append(float);
+        grid.append(anchor);
+        return { anchor, sparks, tier, inside, body };
+      });
       const pick = btn(st.ser || "全部收藏", "down", "sm ghost pull-ser", serSheet);
       pick.append(pick.firstChild); // 字在前、箭头在后
       pick.setAttribute("aria-label", "从哪里抽：" + (st.ser || "全部收藏"));
-      stage.append(pick, anchor, el("div", "pack-hint", "横着划开封口 · 或点一下"));
+      grid.setAttribute("role", "button");
+      grid.setAttribute("aria-label", "十包一起撕开");
+      grid.tabIndex = 0;
+      stage.append(pick, grid, el("div", "pack-hint", "横着划过去，十包一起撕 · 或点一下"));
       warm(0), warm(1);
       let ripped = false, drag = null;
       const rip = () => {
@@ -755,39 +771,62 @@
         stage.classList.remove("dragging");
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
-        CF.sfx?.tear(tier);
+        CF.sfx?.tear(best);
         const go = () => {
           if (!w.isConnected) return;
           st.phase = "stack";
           st.fresh = true;
-          CF.sfx?.pull(tier);
+          CF.sfx?.pull(best);
           if (calm) return paint();
-          stage.classList.add("pulling", "done");
-          anchor.animate([{ transform: "none", opacity: 1 }, { transform: "translate3d(0, 40%, 0)", opacity: 0 }], { duration: 420, easing: "ease-in", fill: "forwards" }).finished.then(paint, paint);
+          stage.classList.add("pulling");
+          // ① 十张卡从各自的撕口往上抽出来（一包接一包）
+          const lag = (p) => parseFloat(p.anchor.style.getPropertyValue("--i")) * 40;
+          const outs = packs.map((p) => p.inside.animate([{ transform: "translate3d(0, 0, 0)" }, { transform: "translate3d(0, -104%, 0)" }], { duration: 480, delay: lag(p), easing: "cubic-bezier(0.3, 0, 0.2, 1)", fill: "forwards" }).finished);
+          // ② 抽出来以后包往下掉、淡掉，十张卡一起飞到正中间叠成一摞
+          Promise.all(outs).then(() => {
+            if (!w.isConnected) return;
+            stage.classList.add("done");
+            const g = grid.getBoundingClientRect();
+            const cx = g.left + g.width / 2, cy = g.top + g.height / 2;
+            packs.forEach((p) => p.body.animate([{ transform: "none", opacity: 1 }, { transform: "translate3d(0, 30%, 0)", opacity: 0 }], { duration: 360, easing: "ease-in", fill: "forwards" }));
+            const flies = packs.map((p, i) => {
+              const r = p.inside.getBoundingClientRect();
+              const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+              const up = -1.04 * (p.inside.offsetHeight || r.height);
+              return p.inside.animate([{ transform: `translate3d(0, ${up}px, 0)` }, { transform: `translate3d(${dx.toFixed(1)}px, ${(up + dy).toFixed(1)}px, 0) scale(1.6) rotate(${((i % 3) - 1) * 4}deg)`, opacity: 0.2 }], { duration: 420, delay: (9 - i) * 18, easing: "cubic-bezier(0.5, 0, 0.3, 1)", fill: "forwards" }).finished;
+            });
+            Promise.all(flies).then(paint, paint);
+          }, paint);
         };
         if (calm) return setTimeout(go, 300);
-        for (let i = 0, n = 14 + tier * 3; i < n; i++) {
-          const s = el("i", "pk-spark" + (i % 3 === 0 ? " gold" : i % 3 === 1 ? " hue" : ""));
-          s.style.cssText = `left:${(6 + Math.random() * 88).toFixed(1)}%;--a:${(-72 + Math.random() * 144).toFixed(1)}deg;--l:${(14 + Math.random() * 26 + tier * 1.6).toFixed(1)}cqw;--d:${(Math.random() * 0.12).toFixed(3)}s;--t:${(0.5 + Math.random() * 0.35).toFixed(2)}s`;
-          sparks.append(s);
-        }
-        // 这包里有 SSR 起：卡包先抖一下、光越来越强（蓄力）
-        const charge = tier >= 3 ? 320 + Math.min(5, tier - 3) * 60 : 0;
-        if (charge) setTimeout(() => (stage.classList.add("charging"), CF.sfx?.charge(tier, (charge + 40) / 1000)), 260);
-        setTimeout(go, 520 + charge);
+        packs.forEach(({ sparks, tier, anchor }) => {
+          const lag = parseFloat(anchor.style.getPropertyValue("--i")) * 0.045;
+          for (let i = 0, n = 5 + tier; i < n; i++) {
+            const s = el("i", "pk-spark" + (i % 3 === 0 ? " gold" : i % 3 === 1 ? " hue" : ""));
+            s.style.cssText = `left:${(6 + Math.random() * 88).toFixed(1)}%;--a:${(-72 + Math.random() * 144).toFixed(1)}deg;--l:${(16 + Math.random() * 30 + tier * 2).toFixed(1)}cqw;--d:${(lag + Math.random() * 0.1).toFixed(3)}s;--t:${(0.5 + Math.random() * 0.35).toFixed(2)}s`;
+            sparks.append(s);
+          }
+        });
+        // 有 SSR 起的那几包：先抖一下、光越来越强（蓄力）
+        const charge = best >= 3 ? 320 + Math.min(5, best - 3) * 60 : 0;
+        if (charge) setTimeout(() => {
+          packs.forEach((p) => p.tier >= 3 && p.anchor.classList.add("charging"));
+          CF.sfx?.charge(best, (charge + 40) / 1000);
+        }, 560);
+        setTimeout(go, 700 + charge);
       };
-      foil.addEventListener("pointerdown", (e) => {
+      grid.addEventListener("pointerdown", (e) => {
         if (ripped) return;
-        drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false };
+        drag = { x: e.clientX, w: grid.offsetWidth || 320, moved: false };
         CF.sfx?.crinkle();
         stage.classList.add("dragging");
-        foil.setPointerCapture?.(e.pointerId);
+        grid.setPointerCapture?.(e.pointerId);
       });
-      foil.addEventListener("pointermove", (e) => {
+      grid.addEventListener("pointermove", (e) => {
         if (!drag || ripped) return;
         const dx = Math.abs(e.clientX - drag.x);
         if (dx > 8) drag.moved = true;
-        const p = Math.min(1, dx / (drag.w * 0.58));
+        const p = Math.min(1, dx / (drag.w * 0.5));
         stage.style.setProperty("--tear", p.toFixed(3));
         if (p >= 0.82) rip();
       });
@@ -799,27 +838,34 @@
         if (wasTap) rip();
         else stage.style.setProperty("--tear", "0");
       };
-      foil.addEventListener("pointerup", () => up(true));
-      foil.addEventListener("pointercancel", () => up(false));
-      foil.addEventListener("click", () => { if (!drag && !ripped) rip(); }); // 读屏 / 键盘点一下也能撕
+      grid.addEventListener("pointerup", () => up(true));
+      grid.addEventListener("pointercancel", () => up(false));
+      grid.addEventListener("click", () => { if (!drag && !ripped) rip(); }); // 读屏 / 键盘点一下也能撕
+      grid.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.preventDefault(), rip(); });
       return stage;
     };
 
     // ── 一摞 ──
+    //   最上面那张是完整的大卡（和卡页同一套，翻面、光效、陀螺仪都有），底下露两张卡背；
+    //   划走（或点一下）的那一刻大卡马上换成静态小图再飞走，飞走后回收，同一时间只有一张大卡在画面上
+    //   右下「按住快进」：按着就一张接一张自动翻
     const stackPhase = () => {
       const box = el("div", "pstk");
       const deck = el("div", "pstk-deck");
       const count = el("div", "pstk-n");
-      const skip = btn("跳过", null, "ghost", () => ((st.phase = "done"), (st.fresh = true), paint()));
-      box.append(deck, count, el("div", "pstk-hint", "点一下或滑走，看下一张"), skip);
-      let top = null, busy = false;
-      // 卡出现在最上面：先是卡背，scaleX 收起再展开成正面，同时出声、稀有的放光
+      const skip = btn("跳过", null, "sm ghost", () => ((st.phase = "done"), (st.fresh = true), paint()));
+      const fast = btn("按住快进", null, "sm ghost pstk-fast");
+      const row = el("div", "pstk-acts");
+      row.append(skip, fast);
+      box.append(deck, count, row);
+      let top = null, busy = false, live = null;
+      // 稀有的放光（光晕、冲击环、光芒、粒子，SP 起白闪），和卡页出卡同一套
       const unveil = (wrap, c) => {
         const t = hitOf(c);
-        CF.sfx?.reveal(c.cleanFace ? "SEC" : c.rarity); // 纯净自绘卡不显示稀有度，音效按 SEC 配
+        CF.sfx?.reveal(fxR(c));
         if (calm || t < 3) return;
-        wrap.classList.add("hit", t >= 6 ? "big" : "warm", "pop");
-        const fx = el("div", `uv ${CF.view.rclass(shownRarity(c))}`);
+        wrap.classList.add("hit", t >= 6 ? "big" : "warm");
+        const fx = el("div", `uv ${CF.view.rclass(fxR(c))}`);
         fx.style.setProperty("--tier", t);
         fx.append(el("i", "uv-glow"));
         fx.append(el("i", "uv-rays"));
@@ -846,6 +892,7 @@
         const left = st.hand.length - st.at;
         count.textContent = `${st.at + 1} / ${st.hand.length}`;
         deck.replaceChildren();
+        CF.view.sweep(); // 前一张的大卡（3D、立绘形变画布）这时已经不在画面上，收掉
         // 底下露出的卡背：最多两张，一张比一张往下偏一点
         for (let k = Math.min(2, left - 1); k >= 1; k--) {
           const c = cardAt(st.at + k);
@@ -855,32 +902,41 @@
           deck.append(u);
         }
         const c = cardAt(st.at);
-        top = el("div", "pstk-card top" + (c ? " r-" + shownRarity(c).toLowerCase() : ""));
-        const inner = el("div", "pstk-in");
-        top.append(inner);
+        top = el("div", "pstk-card top" + (c ? " " + CF.view.rclass(fxR(c)) + (c.slab ? " is-slab" : "") : ""));
         deck.append(top);
         warm(st.at + 1), warm(st.at + 2);
+        live = null;
         if (!c) return; // 抽到以后被删掉的卡：空一格，照样能滑走
-        const face = el("div", "pstk-face");
-        face.append(faceOf(c));
-        if (calm) return inner.append(face), unveil(top, c);
-        const back = el("div", "pstk-back");
-        back.append(CF.view.reverse({ mini: true, card: c }));
-        inner.append(back);
-        CF.sfx?.flip();
+        const frontEl = c.slab ? CF.view.slab(c) : CF.view.front(c);
+        const rearEl = c.slab ? CF.view.slab(c, { back: true }) : CF.view.reverse({ card: c });
+        const spMode = store.get("cf.spMode") === "gyro" ? "gyro" : "drag";
+        const held = CF.view.holder(frontEl, rearEl, { depth: c.slab ? 6.3 / 80.3 : 0.6 / 63.5, radius: c.slab ? 3.5 / 80.3 : 0.051, start: calm ? 0 : 180, spatial: !!c.spatial?.on, spatialMode: spMode });
+        const holdBox = el("div", "pstk-live");
+        holdBox.append(held.el);
+        top.append(holdBox);
+        live = { c, held, holdBox };
+        if (calm) return unveil(top, c);
         const wrap = top;
-        inner.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { duration: 120, easing: "ease-in", delay: st.fresh ? 260 : 0 }).finished.then(() => {
+        setTimeout(() => {
           if (!wrap.isConnected) return;
-          back.replaceWith(face);
-          inner.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 240, easing: "cubic-bezier(0.2, 1.4, 0.4, 1)" });
-          unveil(wrap, c);
-        }, () => {});
+          CF.sfx?.flip();
+          held.spin(-180);
+          setTimeout(() => wrap.isConnected && unveil(wrap, c), 140);
+        }, st.fresh ? 380 : 60);
         st.fresh = false;
       };
       const next = (dir) => {
         if (busy) return;
         busy = true;
         const gone = top;
+        // 划走那一刻：大卡换成静态小图
+        if (live) {
+          const face = el("div", "pstk-face");
+          face.append(faceOf(live.c));
+          live.holdBox.replaceWith(face);
+          live = null;
+        }
+        gone.querySelector(".uv")?.remove();
         const end = () => {
           busy = false;
           st.at++;
@@ -892,61 +948,83 @@
         const from = gone.style.transform || "none";
         gone.animate([{ transform: from, opacity: 1 }, { transform: `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: 240, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(end, end);
       };
-      // 手指拖着走，放开时拖得够远（或甩得够快）就飞走，不够就弹回；没怎么动就当点一下
+      // 手指拖着走，放开时拖得够远（或甩得够快）就飞走，不够就弹回；没怎么动就当点一下。
+      //   在捕获阶段先接住，不让大卡自己的拖转、点一下翻面收到
       let drag = null;
+      const own = (e) => e.stopPropagation();
       deck.addEventListener("pointerdown", (e) => {
+        own(e);
         if (busy || !top) return;
         drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, moved: false };
         deck.setPointerCapture?.(e.pointerId);
-      });
+      }, true);
       deck.addEventListener("pointermove", (e) => {
+        own(e);
         if (!drag || busy) return;
         drag.dx = e.clientX - drag.x;
         if (Math.abs(drag.dx) > 8 || Math.abs(e.clientY - drag.y) > 8) drag.moved = true;
         top.style.transition = "none";
         top.style.transform = `translate3d(${drag.dx.toFixed(1)}px, 0, 0) rotate(${(drag.dx * 0.05).toFixed(2)}deg)`;
-      });
+      }, true);
       const release = (cancel) => {
         if (!drag) return;
         const { dx, moved, t } = drag;
         drag = null;
-        const fast = Math.abs(dx) / Math.max(1, performance.now() - t) > 0.5;
-        if (!cancel && (!moved || Math.abs(dx) > 70 || (fast && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1);
+        const fling = Math.abs(dx) / Math.max(1, performance.now() - t) > 0.5;
+        if (!cancel && (!moved || Math.abs(dx) > 70 || (fling && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1);
         top.style.transition = "transform 0.3s cubic-bezier(0.2, 1.3, 0.4, 1)";
         top.style.transform = "";
       };
-      deck.addEventListener("pointerup", () => release(false));
-      deck.addEventListener("pointercancel", () => release(true));
+      deck.addEventListener("pointerup", (e) => (own(e), release(false)), true);
+      deck.addEventListener("pointercancel", (e) => (own(e), release(true)), true);
+      deck.addEventListener("lostpointercapture", own, true);
       deck.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.preventDefault(), next(1); });
       deck.tabIndex = 0;
       deck.setAttribute("role", "button");
       deck.setAttribute("aria-label", "下一张");
+      // 按住快进：按着每 0.45 秒自动划走一张；读屏 / 键盘点一下就划走一张
+      let timer = 0, held = false;
+      const stop = () => (clearInterval(timer), (timer = 0), fast.classList.remove("on"));
+      fast.addEventListener("pointerdown", (e) => {
+        held = true;
+        fast.setPointerCapture?.(e.pointerId);
+        fast.classList.add("on");
+        next(-1);
+        timer = setInterval(() => (box.isConnected ? next(-1) : stop()), 450);
+      });
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach((k) => fast.addEventListener(k, stop));
+      fast.addEventListener("click", () => (held ? (held = false) : next(-1)));
+      fast.addEventListener("contextmenu", (e) => e.preventDefault());
       if (st.fresh && !calm) deck.classList.add("from-pack");
       lay();
       return box;
     };
 
     // ── 总览 ──
+    //   十张排成 3、4、3 三排，格子一律评级盒的比例（裸卡在格子里贴底），尽量大、间距紧
     const donePhase = () => {
       const box = el("div", "pull-done");
       const grid = el("div", "pull");
-      st.hand.forEach((id, i) => {
-        const c = CF.forge.get(id);
-        const t = c ? hitOf(c) : 0;
-        const slot = el("div", "pull-slot open" + (c ? " r-" + shownRarity(c).toLowerCase() : "") + (st.fresh ? " rise" : "") + (t >= 3 ? (t >= 6 ? " hit big" : " hit warm") : ""));
-        slot.style.setProperty("--d", i);
-        const inner = el("div", "pull-in");
-        slot.append(inner);
-        if (c) {
-          const face = el("div", "pull-face");
-          face.append(faceOf(c));
-          inner.append(face);
-          slot.addEventListener("click", () => show(() => cardPage(c.id, { sealed: false }), { from: slot }));
+      let n = 0;
+      for (const size of [3, 4, 3]) {
+        const line = el("div", "pull-row");
+        for (let j = 0; j < size && n < st.hand.length; j++, n++) {
+          const i = n, c = CF.forge.get(st.hand[i]);
+          const t = c ? hitOf(c) : 0;
+          const slot = el("div", "pull-slot" + (c ? " " + CF.view.rclass(fxR(c)) : "") + (st.fresh ? " rise" : "") + (t >= 3 ? (t >= 6 ? " hit big" : " hit warm") : ""));
+          slot.style.setProperty("--d", i);
+          if (c) {
+            slot.append(faceOf(c));
+            slot.addEventListener("click", () => show(() => cardPage(c.id, { sealed: false }), { from: slot }));
+          }
+          line.append(slot);
         }
-        grid.append(slot);
-      });
+        grid.append(line);
+      }
       st.fresh = false;
-      box.append(grid, btn("再来十连", null, "primary wide", again));
+      const acts = el("div", "pull-acts");
+      acts.append(btn("返回", null, "", back), btn("再来十连", null, "primary", again));
+      box.append(grid, acts);
       return box;
     };
 
