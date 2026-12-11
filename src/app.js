@@ -856,6 +856,7 @@
           st.fresh = true;
           CF.sfx?.pull(best);
           if (calm) return paint();
+          packs.forEach((p) => p.anchor.classList.remove("charging")); // 蓄力的抖动停掉，不然卡飞的时候还跟着包抖
           stage.classList.add("pulling");
           // ① 十张卡从各自的撕口往上抽出来（一包接一包）
           const lag = (p) => parseFloat(p.anchor.style.getPropertyValue("--i")) * 40;
@@ -864,15 +865,33 @@
           Promise.all(outs).then(() => {
             if (!w.isConnected) return;
             stage.classList.add("done");
+            // 先量好下一步那一摞会在哪、多大（同样的 .pstk 版面，隐形放在同一个位置量一下就拿掉），
+            //   十张卡直接飞到那一摞的位置、大小和前三张的错位上，落定那一刻换成真的一摞，不会「啪」地跳一下
+            const ghost = el("div", "pstk");
+            ghost.append(el("div", "pstk-deck"));
+            ghost.style.cssText = "position:absolute;left:0;right:0;top:0;visibility:hidden;pointer-events:none";
+            stage.append(ghost);
+            const D = ghost.firstChild.getBoundingClientRect();
+            ghost.remove();
             const g = grid.getBoundingClientRect();
-            const cx = g.left + g.width / 2, cy = g.top + g.height / 2;
+            const ok = D.width > 0 && D.height > 0;
+            const cx = ok ? D.left + D.width / 2 : g.left + g.width / 2, cy0 = ok ? D.top + D.height / 2 : g.top + g.height / 2;
             packs.forEach((p) => p.body.animate([{ transform: "none", opacity: 1 }, { transform: "translate3d(0, 30%, 0)", opacity: 0 }], { duration: 360, easing: "ease-in", fill: "forwards" }));
             const flies = packs.map((p, i) => {
               const r = p.inside.getBoundingClientRect();
-              const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+              const sc = 1 - i * 0.008; // 叠摞时这包缩的比例：屏幕上的位移要换回包里的坐标
+              const k = Math.min(i, 2); // 前三张落在一摞的第 0、1、2 层（和一摞里底下露的两张一样错开），后面的落在第 2 层后面淡掉
+              const kh = ok ? D.height * (1 - k * 0.05) : r.height * 1.6;
+              const dx = (cx - (r.left + r.width / 2)) / sc, dy = (cy0 + (ok ? k * 11 : 0) - (r.top + r.height / 2)) / sc;
               const up = -1.04 * (p.inside.offsetHeight || r.height);
-              return p.inside.animate([{ transform: `translate3d(0, ${up}px, 0)` }, { transform: `translate3d(${dx.toFixed(1)}px, ${(up + dy).toFixed(1)}px, 0) scale(1.6) rotate(${((i % 3) - 1) * 4}deg)`, opacity: 0.2 }], { duration: 420, delay: (9 - i) * 18, easing: "cubic-bezier(0.5, 0, 0.3, 1)", fill: "forwards" }).finished;
+              const z = (kh / r.height).toFixed(4), tw = ((i % 3) - 1) * 4;
+              return p.inside.animate([
+                { transform: `translate3d(0, ${up}px, 0)` },
+                { transform: `translate3d(${(dx * 0.55).toFixed(1)}px, ${(up + dy * 0.55).toFixed(1)}px, 0) scale(${((1 + +z) / 2).toFixed(4)}) rotate(${tw}deg)`, offset: 0.55 },
+                { transform: `translate3d(${dx.toFixed(1)}px, ${(up + dy).toFixed(1)}px, 0) scale(${z})`, opacity: i < 3 ? 1 - k * 0.3 : 0 },
+              ], { duration: 460, delay: (9 - i) * 18, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" }).finished;
             });
+            st.handoff = ok;
             Promise.all(flies).then(paint, paint);
           }, paint);
         };
@@ -964,6 +983,7 @@
         }
         setTimeout(() => fx.remove(), 3400);
       };
+      const step = (k) => (k ? `translate3d(0, ${k * 11}px, 0) scale(${1 - k * 0.05})` : "none");
       const lay = () => {
         const left = st.hand.length - st.at;
         deck.replaceChildren();
@@ -980,13 +1000,18 @@
         }
         const c = cardAt(st.at);
         top = el("div", "pstk-card top" + (c ? " " + CF.view.rclass(fxR(c)) + (c.slab ? " is-slab" : "") : ""));
+        // 大卡要隔两帧才做出来：先放一张卡背小图垫着（和底下露的同一种），这两帧最上面不会空一下
+        if (c) {
+          const ph = el("div", "pstk-ph");
+          ph.append(c.slab ? CF.view.slab(c, { mini: true, back: true }) : CF.view.reverse({ mini: true, card: c }));
+          top.append(ph);
+        }
         deck.append(top);
-        // 上一张飞走后，底下那几张往上递一格（不是原地换图），手感像真的一摞
+        // 上一张飞走的同时，底下那几张已经往上递了一格（next 里），这里只让最底下新露出来的那张从后面淡进来
         if (st.at > 0 && !st.fresh && !calm) {
-          const step = (k) => `translate3d(0, ${k * 11}px, 0) scale(${1 - k * 0.05})`;
           [...deck.children].forEach((u) => {
             const k = u === top ? 0 : +u.style.getPropertyValue("--k");
-            u.animate([{ transform: step(k + 1), opacity: Math.max(0.2, 1 - (k + 1) * 0.3) }, { transform: k ? step(k) : "none", opacity: k ? 1 - k * 0.3 : 1 }], { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
+            if (k === 2) u.animate([{ transform: step(k + 1), opacity: 0 }, { transform: step(k), opacity: 1 - k * 0.3 }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
           });
         }
         warm(st.at + 1), warm(st.at + 2), warmBig(st.at + 1);
@@ -1011,6 +1036,7 @@
         const held = CF.view.holder(frontEl, rearEl, { depth: c.slab ? 6.3 / 80.3 : 0.6 / 63.5, radius: c.slab ? 3.5 / 80.3 : 0.051, start: calm ? 0 : 180, spatial: !!c.spatial?.on, spatialMode: spMode });
         const holdBox = el("div", "pstk-live");
         holdBox.append(held.el);
+        top.querySelector(".pstk-ph")?.remove();
         top.append(holdBox);
         live = { c, held, holdBox };
         if (calm) return unveil(top, c);
@@ -1032,7 +1058,7 @@
         }, Math.max(0, wait - (performance.now() - t0))));
       };
       // up：往上甩，这张往上飞走、直接看总览
-      const next = (dir, v = 0.5, up = false) => {
+      const next = (dir, v = 0.5, up = false, flung = false) => {
         if (busy) return;
         busy = true;
         const gone = top;
@@ -1060,13 +1086,24 @@
         };
         CF.sfx?.swipe?.(dir, v);
         if (calm) return end();
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
         gone.style.transition = "none";
         const from = gone.style.transform || "none";
-        gone.animate([{ transform: from, opacity: 1 }, { transform: up ? "translate3d(0, -140%, 0)" : `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: Math.round(270 - v * 100), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(end, end);
+        const dur = Math.round(270 - v * 100);
+        // 手指甩出去的：接着手指的速度飞走（先快后慢）；点一下的：从静止起步（先慢后快）
+        const ease = flung ? "cubic-bezier(0.25, 0.55, 0.5, 1)" : "cubic-bezier(0.4, 0, 1, 1)";
+        gone.animate([{ transform: from, opacity: 1 }, { transform: up ? "translate3d(0, -140%, 0)" : `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: dur, easing: ease, fill: "forwards" }).finished.then(end, end);
+        // 同时底下那几张往上递一格（不等上一张飞完），像真的一摞被抽走一张
+        if (!up) [...deck.children].forEach((u) => {
+          if (u === gone) return;
+          const k = +u.style.getPropertyValue("--k");
+          if (k) u.animate([{ transform: step(k), opacity: 1 - k * 0.3 }, { transform: step(k - 1), opacity: 1 - (k - 1) * 0.3 }], { duration: Math.max(200, dur), easing: "cubic-bezier(0.2, 0.8, 0.3, 1)", fill: "forwards" });
+        });
       };
       // 手势（页面上不写字）：点一下或左右划走看下一张；按住卡不动就一张接一张自动过，松手停；往上甩直接看总览。
       //   拖着走，放开时拖得够远（或甩得够快）就飞走，不够就弹回。在捕获阶段先接住，不让大卡自己的拖转、点一下翻面收到
-      let drag = null, hold = 0, auto = 0;
+      let drag = null, hold = 0, auto = 0, dragRaf = 0;
       const own = (e) => e.stopPropagation();
       const stopAuto = () => (clearTimeout(hold), clearInterval(auto), (hold = auto = 0));
       deck.addEventListener("pointerdown", (e) => {
@@ -1088,9 +1125,15 @@
         drag.dy = e.clientY - drag.y;
         if (Math.abs(drag.dx) > 8 || Math.abs(drag.dy) > 8) drag.moved = true, clearTimeout(hold);
         if (!drag.moved) return;
-        const upward = drag.dy < 0 && -drag.dy > Math.abs(drag.dx);
-        top.style.transition = "none";
-        top.style.transform = upward ? `translate3d(0, ${drag.dy.toFixed(1)}px, 0)` : `translate3d(${drag.dx.toFixed(1)}px, 0, 0) rotate(${(drag.dx * 0.05).toFixed(2)}deg)`;
+        // 一帧只写一次位置（高刷屏上 pointermove 一帧会来好几次）
+        if (dragRaf) return;
+        dragRaf = requestAnimationFrame(() => {
+          dragRaf = 0;
+          if (!drag || drag.long || busy) return;
+          const upward = drag.dy < 0 && -drag.dy > Math.abs(drag.dx);
+          top.style.transition = "none";
+          top.style.transform = upward ? `translate3d(0, ${drag.dy.toFixed(1)}px, 0)` : `translate3d(${drag.dx.toFixed(1)}px, 0, 0) rotate(${(drag.dx * 0.05).toFixed(2)}deg)`;
+        });
       }, true);
       const release = (cancel) => {
         if (!drag) return;
@@ -1100,8 +1143,10 @@
         if (long) return;
         const dt = Math.max(1, performance.now() - t);
         const sp = Math.abs(dx) / dt, upSp = -dy / dt;
-        if (!cancel && moved && -dy > Math.abs(dx) && (-dy > 90 || (upSp > 0.5 && -dy > 30))) return next(1, Math.min(1, upSp / 2), true);
-        if (!cancel && (!moved || Math.abs(dx) > 70 || (sp > 0.5 && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1, moved ? Math.min(1, sp / 2) : 0.4);
+        if (!cancel && moved && -dy > Math.abs(dx) && (-dy > 90 || (upSp > 0.5 && -dy > 30))) return next(1, Math.min(1, upSp / 2), true, true);
+        if (!cancel && (!moved || Math.abs(dx) > 70 || (sp > 0.5 && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1, moved ? Math.min(1, sp / 2) : 0.4, false, moved);
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
         top.style.transition = "transform 0.3s cubic-bezier(0.2, 1.3, 0.4, 1)";
         top.style.transform = "";
       };
@@ -1113,7 +1158,8 @@
       deck.tabIndex = 0;
       deck.setAttribute("role", "button");
       deck.setAttribute("aria-label", "下一张，往上划看全部");
-      if (st.fresh && !calm) deck.classList.add("from-pack");
+      if (st.fresh && !calm && !st.handoff) deck.classList.add("from-pack"); // 卡是飞到这一摞的位置上来的，就不再从小放大出现
+      st.handoff = false;
       lay();
       return box;
     };

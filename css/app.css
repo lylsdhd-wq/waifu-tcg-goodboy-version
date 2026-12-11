@@ -1604,6 +1604,8 @@ body.sheet-open { overflow: hidden; }
 .pstk-deck .pstk-card.under { transition: opacity 0.3s var(--ease); }
 .pstk-deck.turning .pstk-card.under { opacity: 0; transition-duration: 0.12s; }
 .pstk-live { position: absolute; left: 0; right: 0; bottom: 0; }
+.pstk-ph { position: absolute; inset: 0; pointer-events: none; } /* 大卡做出来之前垫着的卡背小图 */
+.pstk-card.is-slab > .pstk-ph { left: 8.6%; right: 8.6%; top: auto; } /* 和底下露的评级盒背一样宽、贴底 */
 .pstk-card.is-slab .pstk-live { left: 50%; width: 82.8%; transform: translateX(-50%); } /* 评级盒比卡窄：盒高 = 摞的高 */
 .pstk-live .tilt { pointer-events: none; }
 .pstk-card.hit::before { content: ""; position: absolute; inset: 1.5%; z-index: -1; border-radius: 5%; pointer-events: none; box-shadow: 0 0 18px 3px var(--rc); animation: pstkGlow 0.35s var(--out) backwards; }
