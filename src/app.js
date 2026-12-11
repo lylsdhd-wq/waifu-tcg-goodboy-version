@@ -638,9 +638,11 @@
   // 节能模式（cf.eco，默认开；作者：卡多了 Safari 一直崩溃）：小图只放文字，不放立绘、不画特效，点开才是完整的卡；
   //   收藏页也不在闲着时先解立绘（CF.view.warm）
   const eco = () => store.peek("cf.eco") ?? true;
+  // 卡面上看得到的稀有度：纯净自绘卡（cleanFace）卡面不写稀有度，介面上也不显示、不算（内部存的 SSR、或从标准卡面换成纯净前留下的稀有度都不算）
+  const shownRarity = (c) => (c.cleanFace ? "" : c.rarity || "");
   const ecoTile = (c) => {
-    const t = el("div", "eco r-" + String(c.rarity || "").toLowerCase());
-    t.append(el("span", "eco-top", [c.rarity, CF.view.workOf(c)].filter(Boolean).join(" · "))); // 小眼睛关着就藏（body.bare）
+    const t = el("div", "eco r-" + shownRarity(c).toLowerCase());
+    t.append(el("span", "eco-top", [shownRarity(c), CF.view.workOf(c)].filter(Boolean).join(" · "))); // 小眼睛关着就藏（body.bare）
     t.append(el("b", "eco-name", CF.view.fullName(c)));
     const sub = CF.view.subline(c);
     if (sub) t.append(el("span", "eco-sub", sub));
@@ -1141,10 +1143,10 @@
   // 小封面：打开过的卡用存好的静态小图；还没有小图的是一块稀有度色边的平块写稀有度；没拆的是一块主题色。
   //   不画整张卡（挑卡清单一排几百张，画真卡会卡）
   function shThumb(c) {
-    const r = String(c.rarity || "").toLowerCase();
+    const r = shownRarity(c).toLowerCase();
     const t = el("i", "sh-th" + (r ? " r-" + r : ""));
     if (isSealed(c)) return (t.classList.add("sealed"), t);
-    t.append(el("span", null, c.rarity || ""));
+    t.append(el("span", null, shownRarity(c)));
     if (thumbs()[c.id]) {
       const im = Object.assign(el("img"), { alt: "", decoding: "async", loading: "lazy" });
       const set = (u) => { if (!u) return; im.onload = () => t.classList.add("has-img"); im.src = u; };
@@ -1164,7 +1166,7 @@
   function topRarity(cs) {
     const R = CF.util.RARITY;
     let best = -1;
-    for (const c of cs) if (!isSealed(c)) best = Math.max(best, R.indexOf(c.rarity));
+    for (const c of cs) if (!isSealed(c)) best = Math.max(best, R.indexOf(shownRarity(c)));
     return best >= 0 ? R[best] : null;
   }
   function shelfPage(id) {
@@ -1183,7 +1185,7 @@
     top.append(el("h2", null, sh.n), el("small", null, cards.length ? `${cards.length} 张` : "空的"));
     const cnt = new Map();
     let sealed = 0;
-    for (const c of cards) isSealed(c) ? sealed++ : cnt.set(c.rarity, (cnt.get(c.rarity) || 0) + 1);
+    for (const c of cards) isSealed(c) ? sealed++ : shownRarity(c) && cnt.set(shownRarity(c), (cnt.get(shownRarity(c)) || 0) + 1);
     const pills = el("div", "sh-pills");
     for (const r of [...CF.util.RARITY].reverse()) {
       if (!cnt.has(r)) continue;
@@ -1256,7 +1258,7 @@
         for (const c of all) {
           const sealed = isSealed(c);
           const name = sealed ? "还没拆的卡" : CF.view.fullName(c);
-          const sub = [c.rarity && !sealed ? c.rarity : "", CF.forge.seriesOf(c), c.slab && !sealed ? slabTag(c.slab) : ""].filter(Boolean).join(" · ");
+          const sub = [!sealed ? shownRarity(c) : "", CF.forge.seriesOf(c), c.slab && !sealed ? slabTag(c.slab) : ""].filter(Boolean).join(" · ");
           if (k && !`${name} ${sub} ${c.title || ""}`.toLowerCase().includes(k)) continue;
           const row = el("label", "pick-row tap");
           const box = Object.assign(el("input"), { type: "checkbox", checked: CF.shelves.has(id, c.id) });
