@@ -694,6 +694,13 @@
       return t;
     };
     const warm = (i) => { const c = cardAt(i); if (c) pullThumb(c).catch(() => {}); };
+    // 大卡要用的原图（立绘、背景、空间图层）先读出来解码好：翻面时背景还没读到，转过来就只剩立绘
+    const warmBig = (i) => {
+      const c = cardAt(i);
+      if (!c || !CF.art?.url) return;
+      [c.id, c.id + "#bg", ...(c.spatial?.layers || []).map((l) => c.id + "#sp:" + l.id)].forEach((k) =>
+        CF.art.url(k).then((u) => { if (u) { const im = new Image(); im.src = u; im.decode?.().catch(() => {}); } }, () => {}));
+    };
     const again = () => {
       if (st.ser && !pullPool(st.ser).length) st.ser = ""; // 这个系列的卡都删了：回到全部收藏
       const hand = dealTen(st.ser);
@@ -748,8 +755,8 @@
         lid.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
         const sparks = el("div", "pk-sparks");
         // 包里那张卡（卡背朝外）：藏在包身后面，顶端对齐撕口，撕开后往上抽出来
-        const inside = el("div", "pk-card");
-        if (c) inside.append(CF.view.reverse({ mini: true, card: c }));
+        const inside = el("div", "pk-card" + (c?.slab ? " is-slab" : "")); // 评级盒卡出包时就是评级盒（背面朝前），和翻过来的一致
+        if (c) inside.append(c.slab ? CF.view.slab(c, { mini: true, back: true }) : CF.view.reverse({ mini: true, card: c }));
         const body = packBody("1 CARD", c ? CF.forge.seriesOf(c) : "");
         foil.append(inside, el("i", "pk-beam"), lid, body, sparks);
         tilt.append(foil);
@@ -765,7 +772,7 @@
       grid.setAttribute("aria-label", "十包一起撕开");
       grid.tabIndex = 0;
       stage.append(pick, grid);
-      warm(0), warm(1);
+      warm(0), warm(1), warmBig(0), warmBig(1);
       let ripped = false, drag = null;
       const rip = () => {
         if (ripped) return;
@@ -912,7 +919,7 @@
             u.animate([{ transform: step(k + 1), opacity: Math.max(0.2, 1 - (k + 1) * 0.3) }, { transform: k ? step(k) : "none", opacity: k ? 1 - k * 0.3 : 1 }], { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
           });
         }
-        warm(st.at + 1), warm(st.at + 2);
+        warm(st.at + 1), warm(st.at + 2), warmBig(st.at + 1);
         live = null;
         if (!c) return; // 抽到以后被删掉的卡：空一格，照样能滑走
         const frontEl = c.slab ? CF.view.slab(c) : CF.view.front(c);
@@ -925,12 +932,21 @@
         live = { c, held, holdBox };
         if (calm) return unveil(top, c);
         const wrap = top;
-        setTimeout(() => {
+        // 等卡面的图都解码好再翻（最多等 0.7 秒），不然翻过来背景是空的
+        const ready = new Promise((r) => setTimeout(r, 30)).then(() => Promise.race([
+          Promise.all([...frontEl.querySelectorAll("img")].map((im) => im.decode?.().catch(() => {}))),
+          new Promise((r) => setTimeout(r, 700)),
+        ]));
+        const t0 = performance.now(), wait = st.fresh ? 380 : 60;
+        ready.then(() => setTimeout(() => {
           if (!wrap.isConnected) return;
+          // 评级盒是透明的：翻的时候把后面那几张藏起来，翻完再淡回来，不叠在一起透出来
+          if (c.slab) deck.classList.add("turning");
           CF.sfx?.flip();
           held.spin(-180);
           setTimeout(() => wrap.isConnected && unveil(wrap, c), 140);
-        }, st.fresh ? 380 : 60);
+          setTimeout(() => deck.classList.remove("turning"), 760);
+        }, Math.max(0, wait - (performance.now() - t0))));
         st.fresh = false;
       };
       // up：往上甩，这张往上飞走、直接看总览
