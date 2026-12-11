@@ -69,8 +69,10 @@
     if (on) b.addEventListener("click", on);
     return b;
   };
-  // 手指一按到收藏里的卡就先把它的立绘读出来、解好（放开到大卡飞出来还有一两百毫秒），点开时立绘已经在了，不会先空一下
+  // 手指一按到收藏里的卡就先把它的立绘读出来、解好（放开到大卡飞出来还有一两百毫秒），点开时立绘已经在了，不会先空一下。
+  //   节能模式不做：滑动起手按到哪张都会解整张原图，节能模式就是为了收藏页不解立绘
   document.addEventListener("pointerdown", (e) => {
+    if (eco()) return;
     const id = !arranging && e.target.closest?.(".grid [data-id], .binder-grid [data-id]")?.dataset.id;
     const c = id && CF.forge.get(id);
     if (c) CF.view.warm?.([c]);
