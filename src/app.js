@@ -1176,7 +1176,8 @@
         s.close();
         setTimeout(() => done(n), 320);
       };
-      inp.onkeydown = (e) => e.key === "Enter" && ok();
+      // 用 addEventListener：写成 onkeydown = … 的话，回传 false 会把这一下按键取消，退格删不了字
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) (e.preventDefault(), ok()); }); // 输入法选字按的回车不算
       body.append(el("h2", "sheet-h", title), field("名字", inp), btn("好了", "check", "primary wide", ok));
       setTimeout(() => inp.focus(), 380);
     });
