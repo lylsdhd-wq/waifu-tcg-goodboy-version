@@ -1112,7 +1112,7 @@
     w.append(header("展示柜", { right: [add] }));
     const list = CF.shelves.all();
     if (!list.length) {
-      w.append(el("p", "empty", "还没有展示柜。点右上角的 + 建一个，或在卡的选单里点「展示柜」把这张放进去"));
+      w.append(el("p", "empty", "还没有展示柜"));
       return w;
     }
     const box = el("div", "hd-opts shelf-list");
@@ -1169,7 +1169,7 @@
   // 打名字的小面板（新建、改名）
   function nameSheet(title, val, done) {
     openSheet((body, s) => {
-      const inp = Object.assign(input(val, "比如「本命」「SEC 全家福」"), { maxLength: 40 });
+      const inp = Object.assign(input(val, "名字"), { maxLength: 40 });
       const ok = () => {
         const n = inp.value.trim();
         if (!n) return inp.focus();
@@ -1178,7 +1178,10 @@
       };
       // 用 addEventListener：写成 onkeydown = … 的话，回传 false 会把这一下按键取消，退格删不了字
       inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) (e.preventDefault(), ok()); }); // 输入法选字按的回车不算
-      body.append(el("h2", "sheet-h", title), field("名字", inp), btn("好了", "check", "primary wide", ok));
+      s.onDone = () => (inp.value.trim() ? ok() : s.close()); // 右上角「完成」：有名字就是确定，空着就收起
+      const f = el("div", "form");
+      f.append(inp);
+      body.append(el("h2", "sheet-h", title), f);
       setTimeout(() => inp.focus(), 380);
     });
   }
@@ -1250,7 +1253,7 @@
   function wallSheet(name, all) {
     const cards = all.filter((c) => !isSealed(c));
     const hid = all.length - cards.length;
-    if (!cards.length) return toast(hid ? "这些卡都还没拆，先拆开再来截" : "这个系列没有卡");
+    if (!cards.length) return toast(hid ? "这些卡都还没拆" : "这个系列没有卡");
     const anySlab = cards.some((c) => !!c.slab);
     openSheet((body, sh) => {
       const pref = wallPref();
