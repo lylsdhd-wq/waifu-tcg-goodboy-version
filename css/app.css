@@ -1484,13 +1484,19 @@ body.sheet-open { overflow: hidden; }
 }
 
 /* ── 系列长图（瀑布流）：两排选项、进度条、预览 ── */
-.wall-opts { display: grid; gap: 0; transition: opacity 0.2s; }
-.wall-opts.dim { opacity: 0.45; pointer-events: none; }
-.wall-bar { height: 4px; margin: 6px 0 0; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); opacity: 0; transition: opacity 0.2s; }
-.wall-bar.on { opacity: 1; }
-.wall-bar > i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.25s var(--out); }
-.wall-pv { display: grid; gap: 10px; margin: 14px 0 calc(env(safe-area-inset-bottom) + 12px); }
+/* 系列长图面板：预览框在上（自己捲，最高约半个画面），下面一排列数和评级盒开关，「分享」贴在面板底部 */
+.wall-pv { display: grid; gap: 10px; max-height: 54vh; max-height: 54dvh; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.wall-pv.busy { place-items: center; min-height: 240px; }
 .wall-pv img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.wall-wait { width: 62%; text-align: center; }
+.wall-bar { height: 4px; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.wall-bar > i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.25s var(--out); }
+.wall-opts { display: flex; align-items: center; gap: 14px; margin: 14px 0 0; transition: opacity 0.2s; }
+.wall-opts.dim { opacity: 0.45; pointer-events: none; }
+.wall-opts .seg { flex: 1; margin: 0; }
+.wall-tog { flex: none; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.wall-note { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.wall-foot { position: sticky; bottom: 0; z-index: 1; margin: 6px -20px calc(-1 * (env(safe-area-inset-bottom) + 24px)); padding: 14px 20px calc(env(safe-area-inset-bottom) + 14px); background: linear-gradient(to bottom, transparent, var(--bg2) 14px); }
 
 /* ── 展示柜：柜子列表、挑卡清单 ── */
 .shelf-list { margin-top: 4px; }

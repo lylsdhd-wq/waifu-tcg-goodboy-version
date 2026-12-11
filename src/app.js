@@ -1242,41 +1242,35 @@
       }))));
     });
   }
-  // 系列长图（CF.share.wall）：选「卡面 + 评级盒」或「只有卡面」、2 列或 3 列，画好先看，再存相册 / 分享。
-  //   还没拆的卡不放进去（不先剧透）；iPhone 的分享要在按的那一下叫，画完给一颗按钮
+  // 系列长图（CF.share.wall）：预览在最上面（框里自己捲），下面一排是列数和评级盒开关，「分享」固定在面板底部。
+  //   还没拆的卡不放进去（不先剧透）；iPhone 的分享要在按的那一下叫，画完才能按。
+  //   作者要的：先看到成品再按；档案大小不显示，只有切成好几张、或有没拆的卡时才多说一句
   const wallPref = () => ({ slab: true, cols: 3, ...(store.peek("cf.wall") || {}) });
   function wallSheet(name, all) {
     const cards = all.filter((c) => !isSealed(c));
     const hid = all.length - cards.length;
     if (!cards.length) return toast(hid ? "这些卡都还没拆，先拆开再来截" : "这个系列没有卡");
+    const anySlab = cards.some((c) => !!c.slab);
     openSheet((body, sh) => {
       const pref = wallPref();
       let seq = 0, shots = [], urls = [];
       const drop = () => (urls.forEach((u) => URL.revokeObjectURL(u)), (urls = []), (shots = []));
       sh.onClose = () => (seq++, drop());
-      const seg = (items, cur, onPick) => {
-        const sg = el("div", "seg");
-        let val = cur;
-        const paint = () => sg.querySelectorAll("button").forEach((b, i) => {
-          const on = b.dataset.v === String(val);
-          b.classList.toggle("on", on);
-          if (on) sg.style.setProperty("--i", i);
-        });
-        for (const [v, label] of items) {
-          const b = btn(label, null, "", () => { if (val === v) return; val = v; paint(); onPick(v); });
-          b.dataset.v = String(v);
-          sg.append(b);
-        }
-        paint();
-        return sg;
-      };
       const opts = el("div", "wall-opts");
+      const pv = el("div", "wall-pv no-drag");
+      const wait = el("div", "wall-wait");
       const bar = el("div", "wall-bar");
       const fill = el("i");
       bar.append(fill);
       const status = el("div", "hd-stat");
-      const pv = el("div", "wall-pv");
-      const ready = el("div", "hd-ready");
+      wait.append(bar, status);
+      const note = el("div", "wall-note");
+      const go = btn("分享", "share", "primary wide", async () => {
+        if (!shots.length) return;
+        try { await deliver(); } catch (e) { if (e?.name !== "AbortError") toast("没存下来：" + (e?.message || e)); }
+      });
+      const foot = el("div", "wall-foot");
+      foot.append(go);
       const fname = (i, n) => `${(name || "series").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40)}${n > 1 ? `-${i + 1}` : ""}.jpg`;
       const deliver = async () => {
         const files = shots.map((x, i) => new File([x.blob], fname(i, shots.length), { type: "image/jpeg" }));
@@ -1284,15 +1278,23 @@
         files.forEach((f, i) => setTimeout(() => Object.assign(el("a"), { href: urls[i], download: f.name }).click(), i * 400));
         toast(files.length > 1 ? `存了 ${files.length} 张` : "存好了");
       };
+      const say = (n) => {
+        const bits = [n > 1 && `太长了，切成 ${n} 张`, hid && `还没拆的 ${hid} 张没放进去`].filter(Boolean);
+        note.textContent = bits.join(" · ");
+        note.hidden = !bits.length;
+      };
       const run = async () => {
         const n0 = ++seq;
         drop();
-        pv.replaceChildren();
-        ready.replaceChildren();
+        pv.replaceChildren(wait);
+        pv.classList.add("busy");
+        pv.scrollTop = 0;
         opts.classList.add("dim");
-        bar.classList.add("on");
+        go.disabled = true;
+        go.lastChild.textContent = "分享";
         fill.style.width = "0%";
         status.textContent = "正在画…";
+        say(0);
         try {
           const out = await CF.share.wall(cards, {
             slab: pref.slab, cols: pref.cols, title: name, alive: () => n0 === seq,
@@ -1302,25 +1304,43 @@
           shots = out;
           urls = out.map((x) => URL.createObjectURL(x.blob));
           pv.replaceChildren(...urls.map((u) => Object.assign(el("img"), { src: u, alt: "" })));
-          const size = out.reduce((a, x) => a + x.blob.size, 0);
-          status.textContent = `${out.length > 1 ? `切成 ${out.length} 张 · ` : ""}${cards.length} 张卡 · ${kb(size)}${hid ? ` · 还没拆的 ${hid} 张没放` : ""}`;
-          ready.replaceChildren(btn(out.length > 1 ? `存入相册 / 分享（${out.length} 张）` : "存入相册 / 分享", "share", "primary wide", async () => {
-            try { await deliver(); } catch (e) { if (e?.name !== "AbortError") toast("没存下来：" + (e?.message || e)); }
-          }));
+          pv.classList.remove("busy");
+          say(out.length);
+          go.lastChild.textContent = out.length > 1 ? `分享（${out.length} 张）` : "分享";
+          go.disabled = false;
         } catch (e) {
           if (n0 !== seq) return;
-          status.textContent = "";
+          pv.replaceChildren();
+          pv.classList.remove("busy");
           toast("没画出来：" + (e?.message || e));
         } finally {
-          if (n0 === seq) opts.classList.remove("dim"), bar.classList.remove("on");
+          if (n0 === seq) opts.classList.remove("dim");
         }
       };
-      const pick = (k) => (v) => ((pref[k] = v), store.set("cf.wall", { slab: pref.slab, cols: pref.cols }), run());
-      opts.append(
-        seg([[true, "卡面 + 评级盒"], [false, "只有卡面"]], pref.slab, pick("slab")),
-        seg([[3, "3 列"], [2, "2 列"]], pref.cols, pick("cols"))
-      );
-      body.append(el("h2", "sheet-h", "系列长图"), opts, bar, status, ready, pv);
+      const save = () => store.set("cf.wall", { slab: pref.slab, cols: pref.cols });
+      const cols = el("div", "seg");
+      const paint = () => cols.querySelectorAll("button").forEach((b, i) => {
+        const on = b.dataset.v === String(pref.cols);
+        b.classList.toggle("on", on);
+        if (on) cols.style.setProperty("--i", i);
+      });
+      for (const v of [2, 3]) {
+        const b = btn(`${v} 列`, null, "", () => { if (pref.cols === v) return; pref.cols = v; paint(); save(); run(); });
+        b.dataset.v = String(v);
+        cols.append(b);
+      }
+      paint();
+      opts.append(cols);
+      // 系列里有装评级盒的卡才给这个开关；关掉就只画卡面
+      if (anySlab) {
+        const tog = el("label", "wall-tog");
+        const sw = Object.assign(el("input", "set-sw" + (SW_NATIVE ? "" : " fb")), { type: "checkbox", checked: !!pref.slab });
+        sw.setAttribute("switch", "");
+        sw.onchange = () => ((pref.slab = sw.checked), save(), run());
+        tog.append(el("span", null, "评级盒"), sw);
+        opts.append(tog);
+      }
+      body.append(el("h2", "sheet-h", `${name || "系列"} 长图`), pv, opts, note, foot);
       run();
     });
   }
