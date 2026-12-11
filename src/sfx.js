@@ -1,117 +1,400 @@
-// 轻量 Web Audio 合成音效（零音频文件、零网络请求；默认开启，可在设置里随时静音）
+// 音效：Web Audio 现场合成（零音频文件、零网络请求；默认开启，可在设置里随时静音）
+//   总线：每个声音 → master → 压缩器（叠在一起也不爆音）→ 喇叭；亮的声音另外送一份进空间混响（脉冲响应开机时现算一次）。
+//   开包按时间线走：按住卡包 crinkle（铝箔沙沙）→ 撕开 tear（纤维撕裂 + 封口「啵」+ 按稀有度溅出的火花叮）
+//   → SSR 起蓄力 charge（越来越高、越来越抖的上升音）→ 抽卡 pull（卡从包里滑出的摩擦声）→ 翻面 reveal（按稀有度九档递进）。
+//   reveal：N 一声铃 → R 两音 → SR 三和弦琶音 → SSR 加低频冲击和混响尾巴 → UR 加和声铺底 → LR 加上行闪光滑音
+//   → SP 白闪那下加爆裂冲击和镲 → SSP 棱镜：利底亚音阶、高八度叠加 → SEC 再加一记深沉的锣、最后一颗高音铃拖长。
+//   iPhone：第一次点屏幕时解锁 AudioContext（顺手播一帧无声）；audioSession 设成 ambient，跟着静音键走、不打断正在听的音乐；
+//   切到后台就暂停，回来再恢复（来电打断后 state 会是 interrupted，下次点屏幕或出声时一并恢复）。
 window.CF = window.CF || {};
 CF.sfx = (() => {
-  let ctx = null;
+  let ctx = null, bus = null, NB = null, RIP = null;
   const on = () => {
     try { return JSON.parse(localStorage.getItem("cf.sfx")) !== false; } catch (e) { return true; }
   };
-  const ac = () => {
-    if (!on()) return null;
-    const C = window.AudioContext || window.webkitAudioContext;
-    if (!C) return null;
-    if (!ctx) ctx = new C();
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
-    return ctx;
-  };
-  const noiseBuf = (c, sec) => {
-    const n = Math.max(1, Math.floor(c.sampleRate * sec));
-    const b = c.createBuffer(1, n, c.sampleRate);
-    const d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch (e) {}
+
+  // ── 底层 ──
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const hz = (semi) => 261.6256 * Math.pow(2, semi / 12); // 以 C4 为 0 的半音数
+  const impulse = (c, sec, decay) => {
+    const n = Math.floor(c.sampleRate * sec);
+    const b = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay);
+    }
     return b;
   };
-  function tear() {
+  // 撕裂纹理：白噪声按 2–7ms 一段随机起伏，听起来是一根根纤维断开，而不是平平的「嘶」
+  const ripBuf = (c) => {
+    const n = Math.floor(c.sampleRate * 0.36);
+    const b = c.createBuffer(1, n, c.sampleRate);
+    const d = b.getChannelData(0);
+    let amp = 1, left = 0;
+    for (let i = 0; i < n; i++) {
+      if (left-- <= 0) (left = Math.floor(c.sampleRate * rnd(0.002, 0.007))), (amp = Math.random() < 0.18 ? rnd(0.9, 1.4) : rnd(0.12, 0.65));
+      d[i] = (Math.random() * 2 - 1) * amp;
+    }
+    return b;
+  };
+  const make = () => {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    try { ctx = new C({ latencyHint: "interactive" }); } catch (e) { ctx = new C(); }
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 10;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.22;
+    const master = ctx.createGain();
+    master.gain.value = 0.85;
+    master.connect(comp).connect(ctx.destination);
+    const verb = ctx.createConvolver();
+    verb.buffer = impulse(ctx, 2.4, 2.8);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.55;
+    verb.connect(wet).connect(master);
+    bus = { master, verb };
+    const n = ctx.sampleRate * 2;
+    NB = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = NB.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    RIP = ripBuf(ctx);
+    return ctx;
+  };
+  const ac = () => {
+    if (!on()) return null;
+    if (!ctx && !make()) return null;
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    return ctx;
+  };
+  // 第一次触碰就解锁（iOS 只认手势里的 resume）；之后被来电/后台打断，下一次触碰再恢复
+  const unlock = () => {
+    if (ctx && ctx.state === "running") return;
+    const c = ac();
+    if (!c) return;
+    try {
+      const s = c.createBufferSource();
+      s.buffer = c.createBuffer(1, 1, 22050);
+      s.connect(c.destination);
+      s.start(0);
+    } catch (e) {}
+  };
+  ["touchend", "pointerup", "click", "keydown"].forEach((ev) => addEventListener(ev, unlock, { capture: true, passive: true }));
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend().catch(() => {});
+    else if (on()) ctx.resume().catch(() => {});
+  });
+
+  // 声音 → (声像) → master，另送 send 份量进混响；回传入口节点
+  const out = (node, pan = 0, send = 0) => {
+    let n = node;
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      n.connect(p);
+      n = p;
+    }
+    n.connect(bus.master);
+    if (send > 0) {
+      const s = ctx.createGain();
+      s.gain.value = send;
+      n.connect(s).connect(bus.verb);
+    }
+    return node;
+  };
+  const env = (t, peak, att, dur) => {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + att);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(att + 0.01, dur));
+    return g;
+  };
+  const filt = (type, f, q = 0.707) => {
+    const b = ctx.createBiquadFilter();
+    b.type = type;
+    b.frequency.value = f;
+    b.Q.value = q;
+    return b;
+  };
+  const noise = (t, dur, buf = NB) => {
+    const s = ctx.createBufferSource();
+    s.buffer = buf;
+    if (buf === NB) (s.loop = true), s.start(t, Math.random() * 1.5);
+    else s.start(t);
+    s.stop(t + dur + 0.05);
+    return s;
+  };
+  const osc = (t, type, f, dur) => {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+    return o;
+  };
+  const play = (fn) => {
     try {
       const c = ac();
       if (!c) return;
-      const t = c.currentTime;
-      const src = c.createBufferSource();
-      src.buffer = noiseBuf(c, 0.3);
-      const bp = c.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.Q.setValueAtTime(1.8, t);
-      bp.frequency.setValueAtTime(1100, t);
-      bp.frequency.exponentialRampToValueAtTime(4600, t + 0.24);
-      const hp = c.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.setValueAtTime(700, t);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.22, t + 0.03);
-      g.gain.setValueAtTime(0.18, t + 0.12);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-      src.connect(bp).connect(hp).connect(g).connect(c.destination);
-      src.start(t);
-      src.stop(t + 0.3);
+      fn(c.currentTime + 0.012);
     } catch (e) {}
+  };
+
+  // ── 乐器 ──
+  // 钟琴 / 钢片琴：几个泛音各自衰减，高的先消失
+  //   lite：只留两个泛音（星星、影子这种又小又多的点缀用，省节点）
+  const PARTS = [[1, 1, 1], [2, 0.3, 0.5], [3, 0.11, 0.3], [4.17, 0.045, 0.16]];
+  const bell = (t, f, peak, dur, pan = 0, send = 0.35, lite = false) => {
+    const sum = out(ctx.createGain(), pan, send);
+    (lite ? PARTS.slice(0, 2) : PARTS).forEach(([r, a, k]) => {
+      if (f * r > 15000) return;
+      osc(t, "sine", f * r, dur * k).connect(env(t, peak * a, 0.003, dur * k)).connect(sum);
+    });
+  };
+  // 和声铺底：每个音两支微微走音的锯齿波，左右分开，低通慢慢打开再合上
+  const pad = (t, notes, peak, att, len, bright = 2600) => {
+    const lp = filt("lowpass", 400, 0.6);
+    lp.frequency.setValueAtTime(400, t);
+    lp.frequency.linearRampToValueAtTime(bright, t + att);
+    lp.frequency.exponentialRampToValueAtTime(600, t + len);
+    const g = ctx.createGain();
+    const p = peak / Math.max(1, notes.length);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(p, t + att);
+    g.gain.setValueAtTime(p, t + att + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    lp.connect(g);
+    out(g, 0, 0.75);
+    notes.forEach((f) => [-1, 1].forEach((side) => {
+      const o = osc(t, "sawtooth", f, len);
+      o.detune.setValueAtTime(side * rnd(5, 9), t);
+      if (ctx.createStereoPanner) {
+        const pn = ctx.createStereoPanner();
+        pn.pan.value = side * 0.45;
+        o.connect(pn).connect(lp);
+      } else o.connect(lp);
+    }));
+  };
+  // 低频冲击：正弦往下掉 + 一小团低通噪声当「咚」的皮
+  const impact = (t, peak, len = 0.7, from = 130) => {
+    const o = osc(t, "sine", from, len);
+    o.frequency.exponentialRampToValueAtTime(38, t + len * 0.7);
+    o.connect(env(t, peak, 0.004, len)).connect(out(ctx.createGain(), 0, 0.15));
+    const lp = filt("lowpass", 1400, 0.8);
+    lp.frequency.setValueAtTime(1400, t);
+    lp.frequency.exponentialRampToValueAtTime(180, t + 0.2);
+    noise(t, 0.25).connect(lp).connect(env(t, peak * 0.55, 0.002, 0.22)).connect(out(ctx.createGain(), 0, 0.2));
+  };
+  // 闪光镲：高通噪声长长地散开，大半送进混响
+  const crash = (t, peak, len) => {
+    const hp = filt("highpass", 5200, 0.6);
+    const pk = filt("peaking", 9000, 1.2);
+    pk.gain.value = 6;
+    noise(t, len).connect(hp).connect(pk).connect(env(t, peak, 0.004, len)).connect(out(ctx.createGain(), 0, 0.8));
+  };
+  // 撒星星：一串高音小铃随机落在 span 秒里，左右散开
+  const sparkles = (t, n, span, notes, peak) => {
+    for (let i = 0; i < n; i++) {
+      const f = hz(notes[Math.floor(Math.random() * notes.length)]);
+      bell(t + Math.random() * span, f, peak * rnd(0.5, 1), rnd(0.25, 0.5), rnd(-0.8, 0.8), 0.5, true);
+    }
+  };
+  // 上行闪光滑音
+  const gliss = (t, from, to, dur, peak) => {
+    const o = osc(t, "triangle", from, dur + 0.12);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.85);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+    o.connect(g).connect(out(ctx.createGain(), 0, 0.7));
+  };
+  // 锣：不成整数比的泛音、很长的尾巴、起音时音高微微下沉
+  const gong = (t, f, peak, len) => {
+    const sum = out(ctx.createGain(), 0, 0.5);
+    [[1, 1], [1.483, 0.6], [1.932, 0.45], [2.546, 0.3], [3.087, 0.2], [4.13, 0.1]].forEach(([r, a], i) => {
+      const o = osc(t, "sine", f * r * 1.012, len);
+      o.frequency.exponentialRampToValueAtTime(f * r, t + 0.25);
+      o.connect(env(t, peak * a, 0.01 + i * 0.004, len * (1 - i * 0.12))).connect(sum);
+    });
+  };
+  // 翻卡的「嗖」：带通噪声往下扫 + 一点点低频
+  const swish = (t, peak, hi = 2600, lo = 800, dur = 0.08) => {
+    const bp = filt("bandpass", hi, 1.3);
+    bp.frequency.setValueAtTime(hi, t);
+    bp.frequency.exponentialRampToValueAtTime(lo, t + dur);
+    noise(t, dur).connect(bp).connect(env(t, peak, 0.008, dur)).connect(out(ctx.createGain(), rnd(-0.15, 0.15), 0.08));
+    const o = osc(t, "sine", 210, 0.06);
+    o.frequency.exponentialRampToValueAtTime(110, t + 0.05);
+    o.connect(env(t, peak * 0.45, 0.003, 0.06)).connect(out(ctx.createGain()));
+  };
+
+  const tierFrom = (r) => (typeof r === "number" ? r : CF.view?.tierOf ? CF.view.tierOf(r) : 2);
+  const clampT = (tier) => Math.max(0, Math.min(8, tier));
+
+  // ── 开包 ──
+  let lastCrinkle = 0;
+  function crinkle() {
+    play((t) => {
+      if (t - lastCrinkle < 0.25) return;
+      lastCrinkle = t;
+      const n = 4 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const st = t + Math.random() * 0.12;
+        const bp = filt("bandpass", rnd(3200, 8000), rnd(1.5, 3.5));
+        noise(st, 0.02).connect(bp).connect(env(st, rnd(0.04, 0.09), 0.001, rnd(0.008, 0.02))).connect(out(ctx.createGain(), rnd(-0.3, 0.3)));
+      }
+    });
   }
+  function tear(rarity) {
+    play((t) => {
+      const tier = clampT(tierFrom(rarity));
+      // 撕裂：纤维纹理 + 带通往上扫，声音从左划到右，跟手指一样
+      const bp = filt("bandpass", 900, 0.9);
+      bp.frequency.setValueAtTime(900, t);
+      bp.frequency.exponentialRampToValueAtTime(4400, t + 0.24);
+      const hp = filt("highpass", 500);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.32, t + 0.025);
+      g.gain.setValueAtTime(0.26, t + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      let tail = g;
+      if (ctx.createStereoPanner) {
+        const pn = ctx.createStereoPanner();
+        pn.pan.setValueAtTime(-0.35, t);
+        pn.pan.linearRampToValueAtTime(0.4, t + 0.3);
+        g.connect(pn);
+        tail = pn;
+      }
+      noise(t, 0.36, RIP).connect(bp).connect(hp).connect(g);
+      tail.connect(bus.master);
+      // 封口一松的「啵」和一口气
+      const pop = osc(t + 0.02, "sine", 170, 0.1);
+      pop.frequency.exponentialRampToValueAtTime(58, t + 0.1);
+      pop.connect(env(t + 0.02, 0.28, 0.003, 0.1)).connect(out(ctx.createGain()));
+      const air = filt("lowpass", 700, 0.5);
+      noise(t + 0.05, 0.3).connect(air).connect(env(t + 0.05, 0.07, 0.04, 0.3)).connect(out(ctx.createGain(), 0, 0.1));
+      // 火花：跟撕口迸出的火花一起，档位越高越多越亮
+      if (tier >= 1) sparkles(t + 0.06, 2 + tier * 2, 0.4, [31, 33, 36, 38, 40, 43, 45], 0.035 + tier * 0.006);
+      if (tier >= 5) crash(t + 0.04, 0.05 + (tier - 5) * 0.015, 0.9);
+    });
+  }
+  // SSR 起：卡包抖着蓄力——上升的噪声 + 走音的锯齿和弦往上爬，带着跟卡包抖动一样快的颤音
+  function charge(rarity, sec = 0.4) {
+    play((t) => {
+      const tier = clampT(tierFrom(rarity));
+      const d = Math.max(0.2, sec);
+      const nb = filt("bandpass", 400, 2.2);
+      nb.frequency.setValueAtTime(400, t);
+      nb.frequency.exponentialRampToValueAtTime(2800 + tier * 500, t + d);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.exponentialRampToValueAtTime(0.16, t + d);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.08);
+      noise(t, d + 0.1).connect(nb).connect(ng).connect(out(ctx.createGain(), 0, 0.3));
+      const lp = filt("lowpass", 300, 3);
+      lp.frequency.setValueAtTime(300, t);
+      lp.frequency.exponentialRampToValueAtTime(2200 + tier * 300, t + d);
+      const trem = ctx.createGain();
+      trem.gain.value = 0.7;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.3;
+      osc(t, "sine", 14, d + 0.1).connect(depth).connect(trem.gain);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.1, t + d);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.1);
+      lp.connect(trem).connect(g);
+      out(g, 0, 0.35);
+      const end = 12 + Math.max(0, Math.min(5, tier - 3)) * 2; // 终点音越高档越高
+      [0, 7, 12].forEach((iv) => [-8, 8].forEach((dt) => {
+        const o = osc(t, "sawtooth", hz(-12 + iv), d + 0.1);
+        o.frequency.exponentialRampToValueAtTime(hz(end + iv - 12), t + d);
+        o.detune.setValueAtTime(dt, t);
+        o.connect(lp);
+      }));
+    });
+  }
+  // 卡从撕口里抽出来：纸面摩擦的「唰——」，抽得越来越慢就越来越轻；UR 起带一缕往上飘的光
+  function pull(rarity) {
+    play((t) => {
+      const tier = clampT(tierFrom(rarity));
+      const bp = filt("bandpass", 1700, 0.8);
+      bp.frequency.setValueAtTime(1700, t);
+      bp.frequency.exponentialRampToValueAtTime(650, t + 0.8);
+      noise(t, 0.85).connect(bp).connect(env(t, 0.1, 0.04, 0.8)).connect(out(ctx.createGain(), 0, 0.15));
+      const hp = filt("highpass", 6000);
+      noise(t, 0.6).connect(hp).connect(env(t, 0.025, 0.02, 0.55)).connect(out(ctx.createGain(), 0, 0.4));
+      if (tier >= 4) gliss(t + 0.15, 500, 1600 + tier * 120, 0.8, 0.03 + (tier - 4) * 0.006);
+    });
+  }
+  // 翻到正面：按稀有度九档递进
+  const ARP = [
+    [24],
+    [19, 24],
+    [12, 16, 19, 24],
+    [12, 16, 19, 24, 28],
+    [12, 16, 19, 23, 24, 28, 31],
+    [12, 16, 19, 23, 24, 28, 31, 36],
+    [7, 12, 16, 19, 23, 24, 28, 31, 35, 36],
+    [7, 12, 16, 18, 19, 23, 24, 28, 30, 31, 35, 36],
+    [0, 7, 12, 16, 18, 19, 23, 24, 28, 30, 31, 35, 36, 40],
+  ];
+  const STEP = [0, 0.09, 0.075, 0.065, 0.055, 0.05, 0.045, 0.042, 0.04];
   function reveal(rarity) {
-    try {
-      const c = ac();
-      if (!c) return;
-      const t = c.currentTime;
-      const tier = CF.view?.tierOf ? CF.view.tierOf(rarity) : 3;
-      const notes = tier >= 6
-        ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
-        : tier >= 4
-          ? [523.25, 659.25, 987.77]
-          : [523.25, 783.99];
-      notes.forEach((hz, i) => {
-        const st = t + i * 0.055;
-        const osc = c.createOscillator();
-        const g = c.createGain();
-        osc.type = i === notes.length - 1 ? "sine" : "triangle";
-        osc.frequency.setValueAtTime(hz, st);
-        g.gain.setValueAtTime(0.001, st);
-        g.gain.linearRampToValueAtTime(0.085, st + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0008, st + (tier >= 6 ? 0.65 : 0.42));
-        osc.connect(g).connect(c.destination);
-        osc.start(st);
-        osc.stop(st + 0.7);
+    play((t) => {
+      const tier = clampT(tierFrom(rarity));
+      swish(t, 0.09);
+      const fl = t + 0.06; // 正面露出来那一下
+      const hit = t + 0.15; // 光晕、冲击环、SP 起的白闪比翻面晚 0.14 秒，SP 起的主体对齐白闪
+      const arp = ARP[tier], step = STEP[tier];
+      const start = tier >= 6 ? hit : fl;
+      const vol = 0.13 + Math.min(tier, 5) * 0.006;
+      arp.forEach((s, i) => {
+        const last = i === arp.length - 1;
+        const pan = arp.length > 1 ? (i / (arp.length - 1) - 0.5) * 0.7 : 0;
+        const dur = last ? 1.1 + tier * 0.22 : 0.55 + tier * 0.05;
+        bell(start + i * step, hz(s), last ? vol * 1.15 : vol, dur, pan, 0.25 + tier * 0.05);
+        if (tier >= 7) bell(start + i * step + 0.012, hz(s + 12), vol * 0.32, dur * 0.7, -pan, 0.6, true); // 棱镜：高八度的影子
       });
-    } catch (e) {}
+      const arpEnd = start + (arp.length - 1) * step;
+      if (tier >= 3) {
+        impact(start, 0.26 + (tier - 3) * 0.04, 0.6 + tier * 0.05);
+        crash(start, 0.03 + (tier - 3) * 0.012, 0.9 + tier * 0.15);
+      }
+      if (tier >= 4) {
+        const chord = tier >= 7 ? [-12, -5, 0, 4, 6, 11] : tier >= 6 ? [-12, 0, 4, 7, 11, 14] : [-12, 0, 4, 7, 11];
+        pad(start, chord.map(hz), 0.1 + (tier - 4) * 0.018, 0.22, 1.6 + (tier - 4) * 0.35, 2200 + tier * 300);
+      }
+      if (tier >= 5) {
+        gliss(start + 0.05, 700, 2600 + tier * 150, 0.45, 0.025 + (tier - 5) * 0.006);
+        sparkles(arpEnd - 0.1, 6 + (tier - 5) * 6, 0.9 + (tier - 5) * 0.25, tier >= 7 ? [36, 40, 42, 43, 47, 48, 52] : [36, 38, 40, 43, 45, 48], 0.04);
+      }
+      if (tier >= 6) impact(hit + 0.02, 0.2, 0.35, 320); // 白闪的「啪」
+      if (tier >= 8) {
+        gong(fl, hz(-17), 0.16, 3.6); // SEC：先一声沉锣，再出光
+        bell(arpEnd + 0.18, hz(48), 0.07, 3.2, 0, 0.9);
+      }
+    });
   }
   function flip() {
-    try {
-      const c = ac();
-      if (!c) return;
-      const t = c.currentTime;
-      const src = c.createBufferSource();
-      src.buffer = noiseBuf(c, 0.06);
-      const bp = c.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.setValueAtTime(2200, t);
-      bp.frequency.exponentialRampToValueAtTime(900, t + 0.05);
-      bp.Q.setValueAtTime(1.4, t);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.11, t + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
-      src.connect(bp).connect(g).connect(c.destination);
-      src.start(t);
-      src.stop(t + 0.06);
-    } catch (e) {}
+    play((t) => swish(t, 0.1, rnd(2300, 2900), 800, 0.075));
   }
   function page() {
-    try {
-      const c = ac();
-      if (!c) return;
-      const t = c.currentTime;
-      const src = c.createBufferSource();
-      src.buffer = noiseBuf(c, 0.09);
-      const bp = c.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.setValueAtTime(1500, t);
-      bp.frequency.exponentialRampToValueAtTime(680, t + 0.08);
-      bp.Q.setValueAtTime(1.1, t);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.08, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-      src.connect(bp).connect(g).connect(c.destination);
-      src.start(t);
-      src.stop(t + 0.09);
-    } catch (e) {}
+    play((t) => {
+      const hi = rnd(1250, 1650);
+      const bp = filt("bandpass", hi, 0.75);
+      bp.frequency.setValueAtTime(hi, t);
+      bp.frequency.exponentialRampToValueAtTime(hi * 0.45, t + 0.11);
+      noise(t, 0.12).connect(bp).connect(env(t, 0.075, 0.02, 0.12)).connect(out(ctx.createGain(), rnd(-0.2, 0.2), 0.05));
+      const hp = filt("highpass", 4500);
+      noise(t, 0.06).connect(hp).connect(env(t + 0.01, 0.018, 0.01, 0.06)).connect(out(ctx.createGain()));
+    });
   }
-  return { on, tear, reveal, flip, page };
+  return { on, unlock, crinkle, tear, charge, pull, reveal, flip, page };
 })();

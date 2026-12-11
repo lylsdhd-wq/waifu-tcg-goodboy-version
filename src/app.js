@@ -1819,6 +1819,7 @@
         if (!w.isConnected) return;
         stage.classList.remove("charging");
         stage.classList.add("pulling");
+        CF.sfx?.pull(tier);
         const F = flip.getBoundingClientRect();
         const A = anchor.getBoundingClientRect();
         if (!F.width || !A.width) return (stage.classList.add("done"), finish(), setTimeout(() => stage.remove(), 700));
@@ -1863,7 +1864,7 @@
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
         setTilt(0, 0);
-        CF.sfx?.tear();
+        CF.sfx?.tear(tier);
         unsealCard(card.id);
         if (calm) {
           stage.classList.add("done");
@@ -1874,12 +1875,13 @@
         sparkBurst();
         // SSR 起：卡包先抖一下、光越来越强（蓄力），再出卡
         const charge = tier >= 3 ? 320 + Math.min(5, tier - 3) * 60 : 0;
-        if (charge) setTimeout(() => stage.classList.add("charging"), 260);
+        if (charge) setTimeout(() => (stage.classList.add("charging"), CF.sfx?.charge(tier, (charge + 40) / 1000)), 260);
         setTimeout(pull, 300 + charge);
       };
       foil.addEventListener("pointerdown", (e) => {
         if (ripped) return;
         drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false };
+        CF.sfx?.crinkle();
         stage.classList.add("dragging");
         foil.setPointerCapture(e.pointerId);
       });
