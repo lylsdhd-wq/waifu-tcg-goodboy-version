@@ -877,20 +877,46 @@ void main(){
   function reverse({ mini = false, card = null, k } = {}) {
     const c = el("div", "cv rev" + (mini ? " mini" : ""));
     const face = el("div", "rev-face");
-    const want = k || card?.back;
-    const fixed = BACKS.find((b) => b.k === want);
-    const img = Object.assign(el("img", "rev-img"), { alt: "", src: (fixed || BACKS[0]).src, decoding: "async" });
+    const img = Object.assign(el("img", "rev-img"), { alt: "", decoding: "async" });
     face.append(img);
     c.append(face);
-    // 没指定（或指定自己的）：优先用这张卡自带的自定义卡背（id#back），再回退到全局自定义卡背（__back__）
-    if (!fixed) {
-      const ownP = card?.id && !k ? CF.art?.url?.(card.id + "#back") : Promise.resolve(null);
-      Promise.resolve(ownP).then((u) => u || CF.art?.url?.(BACK_KEY)).then((u) => {
-        if (!u) return;
-        c.classList.add("own");
-        img.src = u;
-      });
+    // 要用哪张：指定的预设 → 卡背库的那张 → 旧版这张卡自己的（id#back，还没收进库里）→ 默认卡背（预设、库里的一张或旧版的 __back__）→ 预设「默认」
+    //   小卡先拿库里的小图。已经读过的图同步放上去，没读过的等读到再放（不先闪一下预设）
+    const B = CF.backs, preset = (x) => BACKS.find((b) => b.k === x);
+    const libKeys = (x) => {
+      const id = B?.idOf(x);
+      return id && B.has(id) ? (mini ? [B.tkey(id), B.key(id)] : [B.key(id)]) : null;
+    };
+    const want = k || card?.back;
+    let fin = preset(want)?.src || null;
+    const chain = [];
+    if (!fin) {
+      const lk = libKeys(want);
+      if (lk) chain.push(...lk);
+      else {
+        if (card?.id && !k) chain.push(card.id + "#back");
+        const d = B?.def?.();
+        fin = preset(d)?.src || null;
+        if (!fin) chain.push(...(libKeys(d) || [BACK_KEY]));
+      }
     }
+    const put = (u) => {
+      if (u) c.classList.add("own");
+      img.src = u || fin || BACK_IMG;
+    };
+    const go = (i) => {
+      for (; i < chain.length; i++) {
+        const u = CF.art?.peek?.(chain[i]);
+        if (u === undefined) {
+          if (!CF.art?.url) break;
+          CF.art.url(chain[i]).then((v) => (v ? put(v) : go(i + 1)), () => go(i + 1));
+          return;
+        }
+        if (u) return put(u);
+      }
+      put(null);
+    };
+    go(0);
     return c;
   }
 

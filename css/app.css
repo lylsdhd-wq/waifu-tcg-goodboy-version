@@ -905,6 +905,22 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .back-up { aspect-ratio: 5 / 7; display: grid; place-items: center; border: 1.5px dashed var(--line); color: var(--muted); }
 .back-up .ic { width: 26px; height: 26px; }
 .back-btns { display: grid; gap: 8px; }
+/* 卡背库：格子下面一行小字（默认 · 几张 / 几张在用）；点开的面板里一张大一点的、几颗按钮；套用到卡是一列可以打勾的卡名 */
+.back-opt small.back-use { margin-top: -5px; font-size: 11px; color: var(--faint); }
+.back-opt.on small.back-use { color: var(--accent); }
+.back-big { display: grid; place-items: center; margin: 2px 0 6px; }
+.back-big .cv { width: min(46vw, 180px); }
+.back-acts .btn.wide:first-child { margin-top: 6px; }
+.back-acts .btn.danger { color: var(--warn); }
+.back-cards-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.back-cards { display: grid; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.back-card { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; text-align: left; transition: background 0.16s; }
+.back-card + .back-card { border-top: 1px solid var(--line); }
+.back-card:active, .back-card.is-pressed { background: var(--bg2); }
+.back-tick { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); transition: background 0.16s, border-color 0.16s; }
+.back-card.on .back-tick { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 13px no-repeat; }
+.back-cn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back-cur { flex: none; font-size: 12px; color: var(--faint); }
 
 /* 一张卡的页面：抽到时翻过来亮相 */
 .flip { perspective: 900px; }

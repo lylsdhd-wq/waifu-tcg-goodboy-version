@@ -2273,27 +2273,31 @@
     const useBack = (k) => {
       const c = CF.forge.get(card.id);
       if (!c) return;
-      c.back = k;
+      if (k) c.back = k;
+      else delete c.back; // 跟随默认
       CF.forge.put(c);
-      card.back = k;
+      if (k) card.back = k;
+      else delete card.back;
       const nr = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
       held.setRear(nr);
       rearEl = nr;
       if (held.showing() === "front") held.spin(180);
     };
+    // 卡页里上传的收进卡背库（同一张图只存一份），这张卡就用它
     backFile.onchange = artPick(async () => {
       const f = backFile.files[0];
       backFile.value = "";
       if (!f) return;
       const b = await slimPick(f, 2048);
-      await CF.art.put(card.id + "#back", b); // 卡页里上传的只给这一张用（全部卡的卡背在设置里换）
-      useBack("own");
+      const { id, dup } = await CF.backs.add(b);
+      if (dup) toast("卡背库里已经有这张，直接用了");
+      useBack(CF.backs.ref(id));
     });
     const backSheet = async () => {
-      const own = (await CF.art.url(card.id + "#back")) || (await CF.art.url(CF.view.BACK_KEY));
+      const own = card.back === "own" && (await CF.art.url(card.id + "#back"));
       openSheet((body, sh) => {
         body.append(el("h2", "sheet-h", "卡背"));
-        const now = card.back || (own ? "own" : "def");
+        const now = card.back || "";
         const grid = el("div", "back-pick");
         const opt = (k, name, view, on) => {
           const b = el("button", "back-opt" + (k === now ? " on" : ""));
@@ -2302,12 +2306,15 @@
           b.onclick = on;
           grid.append(b);
         };
-        for (const b of CF.view.BACKS) opt(b.k, b.n, CF.view.reverse({ mini: true, k: b.k }), () => (sh.close(), setTimeout(() => useBack(b.k), 200)));
-        if (own) opt("own", "自己的", CF.view.reverse({ mini: true, card: { id: card.id, back: "own" } }), () => (sh.close(), setTimeout(() => useBack("own"), 200)));
+        const pick = (k) => () => (sh.close(), setTimeout(() => useBack(k), 200));
+        opt("", "跟随默认", CF.view.reverse({ mini: true }), pick(""));
+        for (const b of CF.view.BACKS) opt(b.k, b.n, CF.view.reverse({ mini: true, k: b.k }), pick(b.k));
+        CF.backs.list().forEach((x, i) => opt(CF.backs.ref(x.id), "我的 " + (i + 1), CF.view.reverse({ mini: true, k: CF.backs.ref(x.id) }), pick(CF.backs.ref(x.id))));
+        if (own) opt("own", "自己的", CF.view.reverse({ mini: true, card: { id: card.id, back: "own" } }), pick("own"));
         const up = el("div", "back-up");
         up.append(icon("plus"));
-        opt("", own ? "换一张" : "上传", up, () => (sh.close(), backFile.click()));
-        body.append(grid);
+        opt(null, "上传", up, () => (sh.close(), backFile.click()));
+        body.append(grid, btn("管理卡背库", "layers", "wide ghost", () => later(sh, () => show(backLibPage))));
       });
     };
     const menu = () => openSheet((body, s) => {
@@ -3486,31 +3493,148 @@
     }
     paintRefs();
     f.append(el("h3", null, "档案显示资料来源"), refs);
+    // 卡背：这里只看默认的那张，上传、删除、设默认、套用到卡都在卡背库
     const backRow = el("div", "back-row");
     const backPv = el("div", "back-pv");
-    const paintBack = () => backPv.replaceChildren(CF.view.reverse({ mini: true }));
-    paintBack();
-    const backFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
-    backFile.onchange = artPick(async () => {
-      const fl = backFile.files[0];
-      backFile.value = "";
-      if (!fl) return;
-      const b = await slimPick(fl, 2048);
-      await CF.art.put(CF.view.BACK_KEY, b);
-      paintBack();
-      toast("卡背换好了");
-    });
-    const backBtns = el("div", "back-btns");
-    backBtns.append(btn("上传卡背", "image", "", () => backFile.click()), btn("用预设", "undo", "ghost", async () => {
-      // 自己上传的那张拿掉以后就没了：给 6 秒撤销
-      const old = CF.art.get ? await CF.art.get(CF.view.BACK_KEY) : null;
-      await CF.art.del(CF.view.BACK_KEY);
-      paintBack();
-      toast("换回预设了", old ? { ms: 6000, act: { label: "撤销", on: async () => (await CF.art.put(CF.view.BACK_KEY, old), backPv.isConnected && paintBack(), toast("放回去了")) } } : {});
-    }), backFile);
-    backRow.append(backPv, backBtns);
+    backPv.append(CF.view.reverse({ mini: true }));
+    const backInfo = el("div", "back-btns");
+    const libN = CF.backs.list().length;
+    backInfo.append(el("p", "hint", `${backName(CF.backs.def() || "def")} · 库里有 ${libN} 张自己的`), btn("卡背库", "layers", "", () => show(backLibPage)));
+    backRow.append(backPv, backInfo);
     f.append(el("h3", null, "默认卡背"), backRow);
     w.append(f);
+    return w;
+  }
+
+  // 卡背的名字：预设照作者给的名字，库里的叫「我的 第几张」
+  function backName(k) {
+    const p = CF.view.BACKS.find((b) => b.k === k);
+    if (p) return p.n;
+    const i = CF.backs.list().findIndex((x) => CF.backs.ref(x.id) === k);
+    return i >= 0 ? "我的 " + (i + 1) : "默认";
+  }
+
+  // 卡背库（设置 › 卡面与显示）：预设和自己上传的一格一格排；点一格：设为默认、套用到卡、删除（6 秒撤销）
+  function backLibPage() {
+    const w = el("div");
+    w.append(header("卡背库"));
+    const f = el("div", "form");
+    const grid = el("div", "back-pick lib");
+    const file = Object.assign(el("input"), { type: "file", accept: "image/*", multiple: true, hidden: true });
+    const count = () => {
+      const m = new Map();
+      for (const c of CF.forge.all()) m.set(c.back || "", (m.get(c.back || "") || 0) + 1);
+      return m;
+    };
+    const paint = () => {
+      const def = CF.backs.def() || "def", n = count();
+      grid.replaceChildren();
+      const tile = (k, name, view, lib) => {
+        const b = el("button", "back-opt" + (k === def ? " on" : ""));
+        b.type = "button";
+        const used = (n.get(k) || 0) + (k === def ? n.get("") || 0 : 0);
+        b.append(view, el("span", null, name), el("small", "back-use", k === def ? `默认 · ${used} 张` : used ? `${used} 张在用` : "没在用"));
+        b.onclick = () => tileSheet(k, name, lib);
+        grid.append(b);
+      };
+      for (const p of CF.view.BACKS) tile(p.k, p.n, CF.view.reverse({ mini: true, k: p.k }), false);
+      CF.backs.list().forEach((x, i) => tile(CF.backs.ref(x.id), "我的 " + (i + 1), CF.view.reverse({ mini: true, k: CF.backs.ref(x.id) }), true));
+      const up = el("div", "back-up");
+      up.append(icon("plus"));
+      const b = el("button", "back-opt");
+      b.type = "button";
+      b.append(up, el("span", null, "上传"), el("small", "back-use", "可一次选好几张"));
+      b.onclick = () => file.click();
+      grid.append(b);
+    };
+    file.onchange = artPick(async () => {
+      const fs = [...file.files];
+      file.value = "";
+      if (!fs.length) return;
+      let added = 0, dup = 0;
+      for (const fl of fs) {
+        const r = await CF.backs.add(await slimPick(fl, 2048));
+        r.dup ? dup++ : added++;
+      }
+      paint();
+      toast(added ? `收进 ${added} 张${dup ? `，${dup} 张库里已经有了` : ""}` : "这些库里都已经有了");
+    });
+    // 点一格：大一点的样子 + 能做的事
+    const tileSheet = (k, name, lib) => openSheet((body, sh) => {
+      const def = CF.backs.def() || "def";
+      const isDef = k === def;
+      body.append(el("h2", "sheet-h", name));
+      const pv = el("div", "back-big");
+      pv.append(CF.view.reverse({ mini: true, k }));
+      body.append(pv);
+      const acts = el("div", "back-acts");
+      acts.append(btn(isDef ? "已经是默认卡背" : "设为默认卡背", "check", "wide" + (isDef ? " ghost" : " primary"), () => {
+        if (isDef) return;
+        const was = def;
+        CF.backs.setDef(k === "def" ? null : k);
+        sh.close();
+        paint();
+        toast(`没单独换过的卡都用「${name}」了`, { ms: 6000, act: { label: "撤销", on: () => (CF.backs.setDef(was === "def" ? null : was), w.isConnected && paint(), toast("改回去了")) } });
+      }));
+      acts.append(btn("套用到卡…", "layers", "wide", () => (sh.close(), setTimeout(() => applySheet(k, name), 320))));
+      if (lib) acts.append(btn("从卡背库删除", "trash", "wide ghost danger", async () => {
+        sh.close();
+        const r = await CF.backs.remove(CF.backs.idOf(k));
+        if (!r) return;
+        paint();
+        const what = [r.used ? `${r.used} 张卡改回跟随默认` : "", r.wasDef ? "默认换回预设" : ""].filter(Boolean).join("，");
+        toast(`删了「${name}」${what ? "，" + what : ""}`, { ms: 6000, act: { label: "撤销", on: async () => (await r.undo(), w.isConnected && paint(), toast("放回去了")) } });
+      }));
+      body.append(acts);
+    });
+    // 套用到卡：打勾的卡用这张，原本用这张、被取消勾的改回跟随默认
+    const applySheet = (k, name) => openSheet((body, sh) => {
+      body.append(el("h2", "sheet-h", `用「${name}」的卡`));
+      const cards = CF.forge.all();
+      const on = new Set(cards.filter((c) => c.back === k).map((c) => c.id));
+      const list = el("div", "back-cards");
+      const go = btn("", null, "wide primary", () => {
+        const map = {};
+        for (const c of cards) {
+          if (on.has(c.id) && c.back !== k) map[c.id] = k;
+          else if (!on.has(c.id) && c.back === k) map[c.id] = "";
+        }
+        const before = Object.fromEntries(cards.filter((c) => c.id in map).map((c) => [c.id, c.back || ""]));
+        const n = CF.forge.setBacks(map);
+        sh.close();
+        paint();
+        if (n) toast(`换好 ${n} 张`, { ms: 6000, act: { label: "撤销", on: () => (CF.forge.setBacks(before), w.isConnected && paint(), toast("改回去了")) } });
+      });
+      const all = btn("", null, "sm ghost", () => {
+        const every = on.size === cards.length;
+        for (const c of cards) every ? on.delete(c.id) : on.add(c.id);
+        sync();
+      });
+      const rows = cards.map((c) => {
+        const r = el("button", "back-card");
+        r.type = "button";
+        const cur = c.back && c.back !== k ? backName(c.back) : !c.back ? "跟随默认" : "";
+        r.append(el("i", "back-tick"), el("span", "back-cn", CF.view.fullName(c)), el("small", "back-cur", cur));
+        r.onclick = () => (on.has(c.id) ? on.delete(c.id) : on.add(c.id), sync());
+        list.append(r);
+        return [c.id, r];
+      });
+      const sync = () => {
+        for (const [id, r] of rows) r.classList.toggle("on", on.has(id));
+        all.querySelector("span")?.remove();
+        all.append(el("span", null, on.size === cards.length ? "全不选" : "全选"));
+        go.querySelector("span")?.remove();
+        go.append(el("span", null, `好了（${on.size} 张）`));
+      };
+      sync();
+      const top = el("div", "back-cards-top");
+      top.append(el("p", "hint", "打勾的卡用这张；取消勾的改回跟随默认"), all);
+      body.append(top, cards.length ? list : el("p", "hint", "收藏里还没有卡"), go);
+    });
+    paint();
+    f.append(el("p", "hint", "没单独换过卡背的卡都用默认那张。点一格：设为默认、套用到卡、删除。上传的图会压到长边 2048，同一张图只存一份。"), grid, file);
+    w.append(f);
+    CF.backs.adopt().then((n) => n && w.isConnected && paint(), () => {});
     return w;
   }
 

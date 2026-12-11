@@ -34,6 +34,20 @@ CF.forge = (() => {
     save(list);
     return card;
   }
+  // 一次换好几张卡的卡背（map：卡的 id → back，空字串＝跟随默认），只存一次
+  function setBacks(map) {
+    let hit = 0;
+    const list = all().map((c) => {
+      if (!(c.id in map)) return c;
+      hit++;
+      const n = { ...c };
+      if (map[c.id]) n.back = map[c.id];
+      else delete n.back;
+      return n;
+    });
+    if (hit) save(list);
+    return hit;
+  }
   // 先拿掉、晚一点才清图：删了马上能「撤销」。等着清图的卡记在 cf.trash，
   //   撤销时间内关掉网页的话，下次打开再清（不留下没卡要的图）
   const TRASH = "cf.trash";
@@ -344,7 +358,7 @@ CF.forge = (() => {
       ...((x) => (x ? { slabPrev: x } : {}))("slabPrev" in c ? slabOk(c.slabPrev) : slabOk(meta.slabPrev)),
       ...((x) => (x ? { pre: x } : {}))(preOk("pre" in meta ? meta.pre : c.pre)),
       ...((x) => (x ? { from: x } : {}))(U.str("from" in meta ? meta.from : c.from, 40)),
-      ...((x) => (x ? { back: x } : {}))(["def", "eva00", "eva", "eva02", "mtg", "ua", "own"].includes("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""),
+      ...((x) => (x ? { back: x } : {}))(((b) => ["def", "eva00", "eva", "eva02", "mtg", "ua", "own"].includes(b) || /^lib:[a-z0-9]{4,24}$/.test(b))("back" in c ? c.back : meta.back) ? ("back" in c ? c.back : meta.back) : ""), // lib:id＝卡背库里的一张
       ...((x) => (x ? { foil: x } : {}))(["rainbow", "prism", "cross", "cosmos", "cosmos-lite", "cracked", "sunburst", "hex", "wave", "gold", "none"].includes("foil" in c ? c.foil : meta.foil) ? ("foil" in c ? c.foil : meta.foil) : ""),
       ...((x) => (x ? { border: x } : {}))(["fractured"].includes("border" in c ? c.border : meta.border) ? ("border" in c ? c.border : meta.border) : ""),
       ...((x) => (x && x !== "top" ? { popMode: x } : {}))(["top", "all", "inner", "none"].includes("popMode" in c ? c.popMode : meta.popMode) ? ("popMode" in c ? c.popMode : meta.popMode) : ""),
@@ -830,8 +844,12 @@ CF.forge = (() => {
     if (!list.length) throw new Error("没有可导出的卡");
     const cards = list.map((c) => anonymizePlayer(cleanCard(c)));
     const entries = [], assets = [];
-    const globalBack = await readArtBytes("__back__");
+    // 卡背库的图：用到的跟着卡走（写成那张卡自己的卡背，收的人那边再收进库里）；跟随默认的卡带上这边的默认卡背
+    const B = CF.backs, libOf = (k) => (B?.idOf(k) ? readArtBytes(B.key(B.idOf(k))) : null);
+    const d = B?.def?.();
+    const globalBack = d && !B.idOf(d) ? null : (await libOf(d)) || (await readArtBytes("__back__"));
     for (const c of cards) {
+      if (!c.back && d && !B.idOf(d)) c.back = d; // 默认是预设的：照样写进卡里
       const slots = [
         ["", "art"],
         ["#bg", "bg"],
@@ -848,10 +866,23 @@ CF.forge = (() => {
         entries.push({ name: path, data: got.u8 });
         assets.push({ cardId: c.id, sfx, path, type: got.type });
       }
-      if (!hasOwnBack && (c.back === "own" || !c.back) && globalBack) {
-        const path = `assets/${c.id}/back.${extOf(globalBack.type)}`;
-        entries.push({ name: path, data: globalBack.u8 });
-        assets.push({ cardId: c.id, sfx: "#back", path, type: globalBack.type });
+      const lib = !hasOwnBack && B?.idOf(c.back) ? await libOf(c.back) : null;
+      const give = lib || (!hasOwnBack && (c.back === "own" || !c.back) ? globalBack : null);
+      if (give) {
+        const path = `assets/${c.id}/back.${extOf(give.type)}`;
+        entries.push({ name: path, data: give.u8 });
+        assets.push({ cardId: c.id, sfx: "#back", path, type: give.type });
+        c.back = "own";
+      } else if (B?.idOf(c.back)) delete c.back;
+    }
+    // 整份备份（没指定哪几张）：卡背库里没卡在用的也带上
+    if (!ids && B) {
+      for (const x of B.list()) {
+        const got = await readArtBytes(B.key(x.id));
+        if (!got) continue;
+        const path = `assets/__lib__/${x.id}.${extOf(got.type)}`;
+        entries.push({ name: path, data: got.u8 });
+        assets.push({ cardId: "__lib__", path, type: got.type });
       }
     }
     const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets };
@@ -881,6 +912,10 @@ CF.forge = (() => {
         const data = files.get(a.path);
         if (!data) continue;
         const b = new Blob([data], { type: a.type || "application/octet-stream" });
+        if (a.cardId === "__lib__") {
+          await CF.backs?.add(b);
+          continue;
+        }
         if (a.cardId === "__back__") {
           for (const c of imported) if (c.back === "own" || !c.back) await CF.art.put(c.id + "#back", b);
           const cur = CF.art.url && (await CF.art.url("__back__").catch(() => null));
@@ -891,9 +926,10 @@ CF.forge = (() => {
         if (nid) await CF.art.put(nid + (a.sfx || ""), b);
       }
     }
+    await CF.backs?.adopt().catch(() => {}); // 带来的卡背收进卡背库
     return imported;
   }
 
   if (typeof setTimeout === "function") setTimeout(sweepTrash, 1500);
-  return { all, get, put, remove, removeSoft, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  return { all, get, put, setBacks, remove, removeSoft, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();

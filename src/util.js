@@ -197,6 +197,7 @@ CF.art = (() => {
     // 存的图多大（没有是 0）：静态小图拿它判断立绘换过没有
     stamp: (id) => tx("readonly", (s) => s.get(id)).then((b) => b?.size || 0, () => 0),
     get: (id) => tx("readonly", (s) => s.get(id)).catch(() => null), // 存的原档（换图没存时拿来还原）
+    keys: () => tx("readonly", (s) => s.getAllKeys()).catch(() => null), // 存了哪些图（只拿名字，不读图）
     peek: (id) => urls.get(id), // 已经拿过的网址（同步），没拿过是 undefined
     async url(id) {
       if (urls.has(id)) return urls.get(id);
@@ -214,6 +215,151 @@ CF.art = (() => {
       return p;
     },
   };
+})();
+
+// 卡背库：玩家上传的卡背都收在这里，所有卡共用。
+//   名单存 cf.backs = [{ id, h（图的指纹，同一张图只存一份）, at }]；图在 CF.art 的「__back__:id」，
+//   挑选用的小图在「__back__:id#t」（长边 480，格子里不用解 2048 的大图）。
+//   卡的 back 写 "lib:id"；默认卡背存 cf.backDef（预设的 k 或 "lib:id"，没设过＝预设「默认」）。
+//   旧版的东西（全局自己的 __back__、单卡自己的 id#back）开机后收进库里（adopt），之后就不再有
+CF.backs = (() => {
+  const U = CF.util;
+  const LIST = "cf.backs", DEF = "cf.backDef";
+  const key = (id) => "__back__:" + id;
+  const tkey = (id) => key(id) + "#t";
+  const list = () => (U.store.peek(LIST) || []).filter((x) => x && x.id);
+  const has = (id) => list().some((x) => x.id === id);
+  const ref = (id) => "lib:" + id;
+  const idOf = (k) => (typeof k === "string" && k.startsWith("lib:") ? k.slice(4) : "");
+  const def = () => {
+    const d = U.store.get(DEF);
+    return typeof d === "string" && d && (!idOf(d) || has(idOf(d))) ? d : null;
+  };
+  const setDef = (k) => {
+    if (k && k !== "def") U.store.set(DEF, k);
+    else U.store.del(DEF);
+    CF.rev = (CF.rev || 0) + 1;
+  };
+  // 图的指纹：内容一样的图（同一张传两次）只存一份
+  async function digest(blob) {
+    const buf = await blob.arrayBuffer();
+    try {
+      if (typeof crypto !== "undefined" && crypto.subtle) {
+        const h = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+        return Array.from(h.slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch {}
+    const u = new Uint8Array(buf);
+    let h = 2166136261;
+    for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+    return (h >>> 0).toString(16) + "-" + u.length.toString(16);
+  }
+  // 小图：长边 480（三倍屏上一百多点宽的格子刚好够清楚）；没有透明的存 JPEG（小很多），有透明的存 PNG
+  async function thumb(blob) {
+    if (typeof document === "undefined" || typeof createImageBitmap !== "function") return null;
+    let bm = null;
+    try {
+      bm = await createImageBitmap(blob);
+      const k = Math.min(1, 480 / Math.max(bm.width, bm.height));
+      const w = Math.max(1, Math.round(bm.width * k)), h = Math.max(1, Math.round(bm.height * k));
+      const cv = Object.assign(document.createElement("canvas"), { width: w, height: h });
+      const g = cv.getContext("2d");
+      if (!g) return null;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(bm, 0, 0, w, h);
+      let clear = false;
+      try {
+        const px = g.getImageData(0, 0, w, h).data;
+        for (let i = 3; i < px.length; i += 4) if (px[i] < 250) { clear = true; break; }
+      } catch {}
+      const type = clear ? "image/png" : "image/jpeg";
+      const out = await new Promise((res) => cv.toBlob(res, type, clear ? undefined : 0.86));
+      cv.width = cv.height = 0;
+      return out;
+    } catch {
+      return null;
+    } finally {
+      bm?.close?.();
+    }
+  }
+  // 收进库里：已经有一样的就直接给那一张（dup: true）
+  async function add(blob) {
+    const h = await digest(blob);
+    const same = list().find((x) => x.h === h);
+    if (same) return { id: same.id, dup: true };
+    const id = U.uid();
+    await CF.art.put(key(id), blob);
+    const t = await thumb(blob);
+    if (t) await CF.art.put(tkey(id), t);
+    U.store.set(LIST, [...list(), { id, h, at: Date.now() }]);
+    CF.rev = (CF.rev || 0) + 1;
+    return { id, dup: false };
+  }
+  // 有几张卡在用（指定用它的；当默认的另外算「跟随默认」的卡）
+  const users = (k) => (CF.forge?.all() || []).filter((c) => (k ? c.back === k : !c.back || c.back === "own")).map((c) => c.id);
+  // 删掉：用它的卡改回跟随默认，它是默认的话默认回到预设。回传 undo（图先留在手上，撤销时放回去）
+  async function remove(id) {
+    const at = list().findIndex((x) => x.id === id);
+    if (at < 0) return null;
+    const entry = list()[at];
+    const [big, small] = await Promise.all([CF.art.get(key(id)), CF.art.get(tkey(id))]);
+    const used = users(ref(id));
+    const wasDef = def() === ref(id);
+    U.store.set(LIST, list().filter((x) => x.id !== id));
+    if (used.length) CF.forge.setBacks(Object.fromEntries(used.map((cid) => [cid, ""])));
+    if (wasDef) setDef(null);
+    await Promise.all([CF.art.del(key(id)), CF.art.del(tkey(id))]);
+    return {
+      used: used.length,
+      wasDef,
+      async undo() {
+        if (big) await CF.art.put(key(id), big);
+        if (small) await CF.art.put(tkey(id), small);
+        const now = list().filter((x) => x.id !== id);
+        now.splice(Math.min(at, now.length), 0, entry);
+        U.store.set(LIST, now);
+        if (used.length) CF.forge.setBacks(Object.fromEntries(used.map((cid) => [cid, ref(id)])));
+        if (wasDef) setDef(ref(id));
+      },
+    };
+  }
+  // 把旧版的自己的卡背收进库里（只看图的名字，没有旧东西时几乎不花时间）
+  let adopting = Promise.resolve();
+  function adopt() {
+    return (adopting = adopting.catch(() => {}).then(async () => {
+      const keys = await CF.art?.keys?.();
+      if (!Array.isArray(keys)) return 0;
+      const own = keys.filter((k) => typeof k === "string" && k.endsWith("#back") && !k.startsWith("__back__"));
+      const legacy = keys.includes("__back__");
+      let n = 0;
+      if (legacy) {
+        const b = await CF.art.get("__back__");
+        if (b) {
+          const { id } = await add(b);
+          if (!U.store.get(DEF)) setDef(ref(id));
+          n++;
+        }
+        await CF.art.del("__back__");
+      }
+      const map = {};
+      for (const k of own) {
+        const cid = k.slice(0, -5);
+        const c = CF.forge?.get(cid);
+        if (!c) continue; // 刚删、还能撤销的卡：先别动
+        const b = await CF.art.get(k);
+        if (b) {
+          const { id } = await add(b);
+          if (!c.back || c.back === "own") map[cid] = ref(id);
+          n++;
+        }
+        await CF.art.del(k);
+      }
+      if (Object.keys(map).length) CF.forge.setBacks(map);
+      return n;
+    }));
+  }
+  if (typeof indexedDB !== "undefined" && typeof setTimeout === "function") setTimeout(() => adopt().catch(() => {}), 2500);
+  return { list, has, key, tkey, ref, idOf, def, setDef, add, remove, users, adopt };
 })();
 
 // 线条图示（路径取自 Lucide，ISC 授权）
