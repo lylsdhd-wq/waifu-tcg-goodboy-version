@@ -1166,8 +1166,12 @@ void main(){
       const ry = ay + (micro ? spx * 4.5 : 0);
       obj.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
       const facing = Math.cos(rad(ry)) * Math.cos(rad(rx));
-      f.style.visibility = facing >= 0 ? "visible" : "hidden";
-      r.style.visibility = facing >= 0 ? "hidden" : "visible";
+      // 评级盒：卡已经夹在中间（卡芯），前后两层外壳只剩亚克力和标签，两层一直都显示——
+      //   转过去时隔着透明壳也看得到另一面的标签（作者：转动时标签在内侧不显示）；只有中间的卡面 / 卡背按角度二选一
+      if (!obj._kf) {
+        f.style.visibility = facing >= 0 ? "visible" : "hidden";
+        r.style.visibility = facing >= 0 ? "hidden" : "visible";
+      }
       if (obj._kf && (facing >= 0) !== kFront) {
         kFront = facing >= 0;
         obj._kf.style.visibility = kFront ? "visible" : "hidden";
