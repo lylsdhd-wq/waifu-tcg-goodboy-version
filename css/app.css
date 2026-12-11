@@ -726,6 +726,20 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .obj:has(.slab.white) .obj-e { background: linear-gradient(90deg, #f7f8fa, #e1e5ec 30%, #d4d9e2 50%, #e1e5ec 70%, #f7f8fa); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85); }
 .obj:has(.slab.white) .obj-e.t, .obj:has(.slab.white) .obj-e.b, .obj:has(.slab.white) .obj-e.obj-c { background: linear-gradient(180deg, #f7f8fa, #e1e5ec 30%, #d4d9e2 50%, #e1e5ec 70%, #f7f8fa); }
 .obj:has(.slab.white) .obj-e.obj-c { box-shadow: none; }
+/* 卡芯：评级盒中间 z=0 夹着的那张薄卡（--t 厚度、--kr 卡的圆角）。正反两片是半透明的暗面（卡在壳里的影子），四边是白色卡纸边 */
+.obj-k { position: absolute; pointer-events: none; transform-style: preserve-3d; }
+.obj-k > i { position: absolute; display: block; }
+.obj-kf, .obj-kb { inset: 0; border-radius: 5.1% / 3.64%; background: linear-gradient(160deg, rgba(28, 28, 36, 0.5), rgba(10, 10, 16, 0.62)); box-shadow: inset 0 0 0 1px rgba(240, 238, 232, 0.55); }
+.obj-kf { transform: translateZ(calc(var(--t, 2px) / 2)); }
+.obj-kb { transform: rotateY(180deg) translateZ(calc(var(--t, 2px) / 2)); }
+.obj-ke { background: linear-gradient(90deg, #d9d6cf, #f6f4ef 50%, #d9d6cf); }
+.obj-ke.l, .obj-ke.r { top: var(--kr, 0px); bottom: var(--kr, 0px); width: var(--t); }
+.obj-ke.t, .obj-ke.b, .obj-ke.obj-kc { background: linear-gradient(180deg, #d9d6cf, #f6f4ef 50%, #d9d6cf); }
+.obj-ke.t, .obj-ke.b { left: var(--kr, 0px); right: var(--kr, 0px); height: var(--t); }
+.obj-ke.l { left: calc(var(--t) / -2); transform: rotateY(-90deg); }
+.obj-ke.r { right: calc(var(--t) / -2); transform: rotateY(90deg); }
+.obj-ke.t { top: calc(var(--t) / -2); transform: rotateX(90deg); }
+.obj-ke.b { bottom: calc(var(--t) / -2); transform: rotateX(-90deg); }
 
 /* ── PSAC 评级盒：照实测的 PSA 盒子，外框 80.3 × 135.8 mm、卡槽里的卡 63.5 × 88.9 mm（标准卡）；--mm 是 1 毫米。
    卡两边各空 8.4 mm、底下也空 8.4 mm；上面是标签（宽 70.3 mm、高 22 mm，离顶 4.5 mm），标签和卡之间是一道隔条。

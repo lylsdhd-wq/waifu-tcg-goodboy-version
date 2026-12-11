@@ -1105,8 +1105,37 @@ void main(){
           Object.assign(c.style, { width: chord.toFixed(1) + "px", height: d.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - d / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
         });
       };
-      ro = new ResizeObserver(size);
+      // 卡芯（作者：评级盒转到侧面，里面是空的，看不到卡的厚度）：盒子正反两面只是外壳上画的卡，
+      //   中间 z=0 再夹一张薄卡——正反两片半透明的暗面（稍微歪一点时在卡后面露出一道影子）+ 一圈白色卡边（转到侧面隔着透明壳看得到）。
+      //   位置照正面卡槽里那张卡量（各种壳的卡槽不一样，CGC 也是量出来的）；厚度照实卡夸张一点到 0.6 mm，至少 2px。
+      //   都是不会重画的静态小平面，转动时只是合成，iPhone 的 Safari 负担很小
+      const core = el("div", "obj-k"), kf = el("i", "obj-kf"), kb = el("i", "obj-kb"), KN = 2, kc = [];
+      core.append(kf, kb);
+      for (const k of ["l", "r", "t", "b"]) core.append(el("i", "obj-ke " + k));
+      for (let q = 0; q < 4; q++) for (let k = 0; k < KN; k++) kc.push(core.appendChild(el("i", "obj-ke obj-kc")));
+      obj.append(core);
+      const sizeCore = (w) => {
+        const cv = frontEl.querySelector?.(".sl-well > .cv");
+        let x = 0, y = 0, n = cv;
+        for (; n && n !== obj; n = n.offsetParent) (x += n.offsetLeft), (y += n.offsetTop);
+        const cw = cv?.offsetWidth, ch = cv?.offsetHeight;
+        if (!cw || n !== obj) return (core.style.display = "none");
+        const t = Math.max(2, (w * 0.6) / 80.3), r = cw * 0.051;
+        Object.assign(core.style, { display: "", left: x.toFixed(1) + "px", top: y.toFixed(1) + "px", width: cw.toFixed(1) + "px", height: ch.toFixed(1) + "px" });
+        core.style.setProperty("--t", t.toFixed(1) + "px");
+        core.style.setProperty("--kr", r.toFixed(1) + "px");
+        const cs = [[r, r, 180], [cw - r, r, 270], [cw - r, ch - r, 0], [r, ch - r, 90]];
+        const chord = 2 * r * Math.sin(Math.PI / 4 / KN) + 1;
+        kc.forEach((c, i) => {
+          const [cx, cy, a0] = cs[Math.floor(i / KN)];
+          const m = a0 + (90 / KN) * ((i % KN) + 0.5), rad = (m * Math.PI) / 180;
+          Object.assign(c.style, { width: chord.toFixed(1) + "px", height: t.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - t / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
+        });
+      };
+      ro = new ResizeObserver(() => (size(), sizeCore(obj.offsetWidth)));
       ro.observe(obj);
+      obj._kf = kf;
+      obj._kb = kb;
     }
     hold.append(obj);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1118,6 +1147,7 @@ void main(){
     const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv");
     const rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
     let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "", pJx = "", pJy = "";
+    let kFront = null;
     const rad = (d) => (d * Math.PI) / 180;
     const paint = () => {
       if (hold.isConnected) seen = true;
@@ -1130,6 +1160,11 @@ void main(){
       const facing = Math.cos(rad(ry)) * Math.cos(rad(rx));
       f.style.visibility = facing >= 0 ? "visible" : "hidden";
       r.style.visibility = facing >= 0 ? "hidden" : "visible";
+      if (obj._kf && (facing >= 0) !== kFront) {
+        kFront = facing >= 0;
+        obj._kf.style.visibility = kFront ? "visible" : "hidden";
+        obj._kb.style.visibility = kFront ? "hidden" : "visible";
+      }
       // 反光、彩箔跟着角度走（翻到背面时跳过正面样式更新；仅在数值变化时写 CSS 变量）
       if (cvEl && facing >= 0) {
         const spMag = spatial ? Math.min(1, Math.hypot(spx, spy)) : 0;
