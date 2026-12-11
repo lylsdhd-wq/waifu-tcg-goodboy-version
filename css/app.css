@@ -75,8 +75,11 @@ body { overflow: hidden; }
 .ser-hd { display: grid; gap: 4px; margin: 2px 0 18px; }
 .ser-hd h1 { margin: 0; font: 800 28px/1.2 var(--sans); letter-spacing: 0.01em; overflow-wrap: anywhere; }
 .ser-hd small { font-size: 14px; color: var(--muted); }
-.hd .btn.icon.primary { background: var(--cta); color: var(--on-accent); box-shadow: none; }
-.hd .btn.icon { flex: none; width: 42px; height: 42px; min-height: 42px; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line); }
+/* 顶栏图示和收藏页一样：没有圆底、没有描边，只有图示（作者：圆底很蠢）。往下捲时顶栏自己会变玻璃，不靠圆底衬
+   「存」的打勾也不填色，改成主题色的粗一点的勾，和 iPhone 导航列的「完成」一样 */
+.hd .btn.icon { flex: none; width: 42px; height: 42px; min-height: 42px; background: transparent; border-color: transparent; box-shadow: none; }
+.hd .btn.icon.primary { color: var(--accent); }
+.hd .btn.icon.primary .ic { stroke-width: 2.6; }
 .gap { flex: 1 0 0; }
 /* 收藏页的大标题 */
 .big-hd { display: flex; align-items: flex-end; gap: 10px; padding: calc(env(safe-area-inset-top) + 34px) 0 16px; }
