@@ -1646,12 +1646,15 @@ body.sheet-open { overflow: hidden; }
 .pk-burst.hot .pkb-haze { opacity: 0.8; background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 24%, rgba(255, 255, 255, 0.12)), color-mix(in srgb, var(--rc) 9%, transparent) 50%, transparent); }
 .pk-burst.prism .pkb-haze { opacity: 1; background: radial-gradient(closest-side, rgba(215, 205, 255, 0.34), rgba(175, 205, 255, 0.15) 50%, transparent); }
 @keyframes pkbIn { from { opacity: 0; } }
-/* 光束：底在包口下面一点，往上越来越淡、两边羽化（一个贴底的细长椭圆渐层），按位置往外斜；进场从包口往上长，之后各自慢慢明暗 */
-.pkb-ray { bottom: calc(47% - var(--sk, 0) * 1cqh); width: calc(10cqw * var(--w)); height: calc(46cqh * var(--h)); margin-left: calc(-5cqw * var(--w)); transform-origin: 50% 100%; rotate: var(--r);
+/* 光束：根部正好落在包口那条线上（几道并排铺满包口宽度），从包口往外适度变宽、到头约是根部的两倍多（一小角锥形渐层，尖在包口下面更低处，所以根部本身就有宽度）、两边羽化；像真的光束一样根部最亮，一边张开一边淡下去，张到头时已经淡没了，按位置往外斜；
+   斜过来时根部的一角会沉到包口下面一点，那里正好被包身挡住（JS 保证根部不超出包口两端）。进场从包口往上长，之后各自慢慢明暗 */
+.pkb-ray { --a: calc(4.5deg * var(--w)); bottom: 50%; width: calc(16cqw * var(--w)); height: calc(46cqh * var(--h)); margin-left: calc(-8cqw * var(--w)); transform-origin: 50% 100%; rotate: var(--r);
   animation: pkbRay 0.7s var(--out) var(--dl, 0s) backwards; }
-.pkb-ray::before { content: ""; position: absolute; inset: 0; --c: rgba(255, 255, 255, 0.35); background: radial-gradient(50% 100% at 50% 100%, rgba(255, 255, 255, 0.75), var(--c) 38%, transparent);
+.pkb-ray::before { content: ""; position: absolute; inset: 0; --c: rgba(255, 255, 255, 0.35); --m: rgba(255, 255, 255, 0.75);
+  background: conic-gradient(from calc(var(--a) * -1) at 50% 180%, transparent, var(--c) calc(var(--a) * 0.5), var(--m) var(--a), var(--c) calc(var(--a) * 1.5), transparent calc(var(--a) * 2));
+  -webkit-mask-image: linear-gradient(to top, #000, rgba(0, 0, 0, 0.5) 30%, rgba(0, 0, 0, 0.18) 62%, transparent 92%); mask-image: linear-gradient(to top, #000, rgba(0, 0, 0, 0.5) 30%, rgba(0, 0, 0, 0.18) 62%, transparent 92%);
   animation: pkbFlick var(--t) ease-in-out calc(0.6s + var(--d)) infinite alternate; }
-.pk-burst.low .pkb-ray::before { background: radial-gradient(50% 100% at 50% 100%, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.12) 38%, transparent); }
+.pk-burst.low .pkb-ray::before { --c: rgba(255, 255, 255, 0.12); --m: rgba(255, 255, 255, 0.4); }
 .pk-burst.hot .pkb-ray::before { --c: color-mix(in srgb, var(--rc) 40%, rgba(255, 255, 255, 0.3)); }
 .pkb-ray.h0::before { --c: rgba(255, 190, 225, 0.45); } .pkb-ray.h1::before { --c: rgba(255, 238, 175, 0.45); } .pkb-ray.h2::before { --c: rgba(180, 250, 225, 0.45); }
 .pkb-ray.h3::before { --c: rgba(175, 212, 255, 0.45); } .pkb-ray.h4::before { --c: rgba(215, 195, 255, 0.45); }

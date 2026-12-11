@@ -643,17 +643,17 @@
     const b = el("div", `pk-burst ${rc} ${kind}` + (lite ? " lite" : ""));
     if (delay) b.style.setProperty("--dl", delay + "ms");
     if (!lite) b.append(el("i", "pkb-haze"));
-    // 光束从中间排到两边：越靠两边越往外斜（最外面约 40°）、越短越细，中间那几道最长最亮。
-    //   底一律在包口下面、横向在包身宽度以内；斜的那几道底再往下沉一点，免得斜过来的底角冒出包口
+    // 光束根部并排铺在包口那条线上，从中间排到两边：越靠两边越往外斜（最外面约 40°）、稍短一点。
+    //   每道根部约宽 0.13–0.17 包宽、往外适度变宽到两倍多（CSS 锥形渐层，别太粗）；根部中心离包中线最多约 0.39 包宽（50%±16% 的盒宽，盒宽 2.4 包宽），
+    //   所以根部两侧不会超出包口两端，斜过来沉下去的那一角也落在包身后面
     const beams = lite ? { prism: 5, hot: 4, low: 2 }[kind] : { prism: 11, hot: 8, low: 3 }[kind];
     for (let i = 0; i < beams; i++) {
       const f = beams > 1 ? i / (beams - 1) - 0.5 : 0; // -0.5 … 0.5
-      const x = 50 + f * (kind === "low" ? 16 : 26) + (Math.random() - 0.5) * 3;
+      const x = 50 + f * (kind === "low" ? 22 : 30) + (Math.random() - 0.5) * 2;
       const r = f * 2 * (kind === "low" ? 24 : 40) + (Math.random() - 0.5) * 4;
-      const w = 0.8 + Math.random() * 0.4 - Math.abs(f) * 0.3;
-      const sink = Math.abs(Math.sin((r * Math.PI) / 180)) * 5 * w * (2.4 / 2.2); // 斜过来的底角抬起的高度（cqh）
+      const w = 0.85 + Math.random() * 0.35;
       const ray = el("i", "pkb-ray" + (kind === "prism" ? " h" + (i % 5) : ""));
-      ray.style.cssText = `left:${x.toFixed(1)}%;--r:${r.toFixed(1)}deg;--w:${w.toFixed(2)};--h:${(1 - Math.abs(f) * 0.6 + Math.random() * 0.1).toFixed(2)};--sk:${sink.toFixed(2)};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(1.8 + Math.random() * 1.2).toFixed(2)}s`;
+      ray.style.cssText = `left:${x.toFixed(1)}%;--r:${r.toFixed(1)}deg;--w:${w.toFixed(2)};--h:${(1 - Math.abs(f) * 0.3 + Math.random() * 0.1).toFixed(2)};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(1.8 + Math.random() * 1.2).toFixed(2)}s`;
       b.append(ray);
     }
     b.append(el("i", "pkb-core"));
