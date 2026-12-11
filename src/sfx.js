@@ -105,11 +105,12 @@ CF.sfx = (() => {
       n.connect(p);
       n = p;
     }
-    n.connect(bus.master);
+    n.connect(voice ? voice.g : bus.master);
     if (send > 0) {
       const s = ctx.createGain();
       s.gain.value = send;
       n.connect(s).connect(bus.verb);
+      if (voice) voice.sends.push(s);
     }
     return node;
   };
@@ -144,12 +145,51 @@ CF.sfx = (() => {
     o.stop(t + dur + 0.05);
     return o;
   };
-  const play = (fn) => {
+  // 每次出声是一个「声部」：自己一个音量节点接 master，放完（或被挤掉）就整串断开，节点才回收得掉。
+  //   疯狂连点时（爽一爽一路点、整排翻开）声音会叠成几十个声部把 iPhone 的音频线程压垮（爆音、整个没声）：
+  //   同一种声音太密就跳过，同种最多几个同时响、全部最多 MAX 个，超了把最早的那个快速淡掉让位；
+  //   音频还没跑起来（刚解锁、来电刚结束）时不排队，免得恢复那一刻全部一起炸出来。
+  let voice = null;
+  const live = [];
+  const MAX = 7;
+  const KIND = { // 最短间隔（秒）、同种最多几个、整段多长（秒，放完就断开）
+    crinkle: [0.05, 2, 0.5], tear: [0.15, 1, 1.6], charge: [0.15, 1, 1.8], pull: [0.15, 1, 1.5],
+    reveal: [0.25, 2, 7.5], flip: [0.045, 3, 0.6], page: [0.05, 3, 0.7],
+  };
+  const lastAt = {};
+  const drop = (v, fade) => {
+    if (v.gone) return;
+    v.gone = true;
+    clearTimeout(v.timer);
+    const i = live.indexOf(v);
+    if (i >= 0) live.splice(i, 1);
+    const cut = () => {
+      try { v.g.disconnect(); } catch (e) {}
+      v.sends.forEach((s) => { try { s.disconnect(); } catch (e) {} });
+    };
+    if (!fade) return cut();
+    try { v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.025); } catch (e) {}
+    setTimeout(cut, 160);
+  };
+  const play = (fn, kind) => {
     try {
       const c = ac();
       if (!c) return;
-      fn(c.currentTime + 0.012);
-    } catch (e) {}
+      const [gap, per, len] = KIND[kind] || [0.05, 2, 3];
+      const now = performance.now() / 1000;
+      if (now - (lastAt[kind] || -9) < gap) return;
+      if (c.state !== "running" && live.length >= 2) return;
+      lastAt[kind] = now;
+      const same = live.filter((v) => v.kind === kind);
+      if (same.length >= per) drop(same[0], true);
+      while (live.length >= MAX) drop(live[0], true);
+      const v = { kind, g: c.createGain(), sends: [], gone: false };
+      v.g.connect(bus.master);
+      live.push(v);
+      voice = v;
+      try { fn(c.currentTime + 0.012); } finally { voice = null; }
+      v.timer = setTimeout(() => drop(v, false), (len + 0.3) * 1000);
+    } catch (e) { voice = null; }
   };
 
   // ── 乐器 ──
@@ -256,7 +296,7 @@ CF.sfx = (() => {
         const bp = filt("bandpass", rnd(3200, 8000), rnd(1.5, 3.5));
         noise(st, 0.02).connect(bp).connect(env(st, rnd(0.04, 0.09), 0.001, rnd(0.008, 0.02))).connect(out(ctx.createGain(), rnd(-0.3, 0.3)));
       }
-    });
+    }, "crinkle");
   }
   function tear(rarity) {
     play((t) => {
@@ -280,7 +320,7 @@ CF.sfx = (() => {
         tail = pn;
       }
       noise(t, 0.36, true).connect(bp).connect(hp).connect(g);
-      tail.connect(bus.master);
+      tail.connect(voice ? voice.g : bus.master);
       // 封口一松的「啵」和一口气
       const pop = osc(t + 0.02, "sine", 170, 0.1);
       pop.frequency.exponentialRampToValueAtTime(58, t + 0.1);
@@ -290,7 +330,7 @@ CF.sfx = (() => {
       // 火花：跟撕口迸出的火花一起，档位越高越多越亮
       if (tier >= 1) sparkles(t + 0.06, 2 + tier * 2, 0.4, [31, 33, 36, 38, 40, 43, 45], 0.035 + tier * 0.006);
       if (tier >= 5) crash(t + 0.04, 0.05 + (tier - 5) * 0.015, 0.9);
-    });
+    }, "tear");
   }
   // SSR 起：卡包抖着蓄力——上升的噪声 + 走音的锯齿和弦往上爬，带着跟卡包抖动一样快的颤音
   function charge(rarity, sec = 0.4) {
@@ -326,7 +366,7 @@ CF.sfx = (() => {
         o.detune.setValueAtTime(dt, t);
         o.connect(lp);
       }));
-    });
+    }, "charge");
   }
   // 卡从撕口里抽出来：纸面摩擦的「唰——」，抽得越来越慢就越来越轻；UR 起带一缕往上飘的光
   function pull(rarity) {
@@ -339,7 +379,7 @@ CF.sfx = (() => {
       const hp = filt("highpass", 6000);
       noise(t, 0.6).connect(hp).connect(env(t, 0.025, 0.02, 0.55)).connect(out(ctx.createGain(), 0, 0.4));
       if (tier >= 4) gliss(t + 0.15, 500, 1600 + tier * 120, 0.8, 0.03 + (tier - 4) * 0.006);
-    });
+    }, "pull");
   }
   // 翻到正面：按稀有度九档递进
   const ARP = [
@@ -388,7 +428,7 @@ CF.sfx = (() => {
         gong(fl, hz(-17), 0.16, 3.6); // SEC：先一声沉锣，再出光
         bell(arpEnd + 0.18, hz(48), 0.07, 3.2, 0, 0.9);
       }
-    });
+    }, "reveal");
   }
   // 点卡翻面：时间对齐卡页的弹簧（约 65ms 侧立、120ms 翻平、200ms 冲过头再回弹）
   //   指尖一弹的「嗒」→ 卡片划过空气的「呼」（侧立时最响，声音从左甩到右）→ 翻平那一下卡纸的轻「啪」
@@ -410,15 +450,15 @@ CF.sfx = (() => {
         const pn = ctx.createStereoPanner();
         pn.pan.setValueAtTime(-0.3, t);
         pn.pan.linearRampToValueAtTime(0.3, t + 0.16);
-        ag.connect(pn).connect(bus.master);
-      } else ag.connect(bus.master);
+        ag.connect(pn).connect(voice ? voice.g : bus.master);
+      } else ag.connect(voice ? voice.g : bus.master);
       const st = t + 0.12;
       const sn = filt("bandpass", 1900 * v, 1.5);
       noise(st, 0.02).connect(sn).connect(env(st, 0.06, 0.002, 0.018)).connect(out(ctx.createGain(), 0.1, 0.06));
       const o = osc(st, "sine", 330 * v, 0.04);
       o.frequency.exponentialRampToValueAtTime(170, st + 0.03);
       o.connect(env(st, 0.05, 0.002, 0.035)).connect(out(ctx.createGain()));
-    });
+    }, "flip");
   }
   // 卡册翻页：纸页被掀起 → 翻过去时纸面抖动的沙沙 → 落下贴平的一声闷「噗」；dir 1 下一页（声音从右扫到左），-1 上一页反过来
   function page(dir = 1) {
@@ -450,7 +490,7 @@ CF.sfx = (() => {
       o.connect(env(st, 0.07, 0.003, 0.05)).connect(out(ctx.createGain(), -0.3 * d));
       const lp = filt("lowpass", 650, 0.7);
       noise(st, 0.04).connect(lp).connect(env(st, 0.04, 0.003, 0.035)).connect(out(ctx.createGain(), -0.3 * d));
-    });
+    }, "page");
   }
   return { on, unlock, crinkle, tear, charge, pull, reveal, flip, page };
 })();
