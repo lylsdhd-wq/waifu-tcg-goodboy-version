@@ -324,8 +324,15 @@ void main(){
   float sh=1.0+clamp(dwdx*u_j.x*0.022+dwdy*u_j.y*0.026,-0.045,0.045);
   gl_FragColor=vec4(c.rgb*sh,c.a);
 }`;
+  // 所有活着的形变画布 / 卡页把玩器：页面换走以后主动收掉（iOS 同时只给约 16 个 WebGL，旧的不还会被系统硬抢、还占显存）
+  const warps = new Set(), holders = new Set();
+  function sweep() {
+    for (const w of warps) if (w.seen && !w.cvs.isConnected) w.cleanup();
+    for (const h of holders) if (h.seen() && !h.el.isConnected) (h.destroy(), holders.delete(h));
+  }
   function mountWarp(cv, layer, img, base, card) {
     cv._warp?.cleanup?.();
+    sweep();
     const cvs = el("canvas", "cv-img cv-warp now");
     cvs._base = base;
     cvs.style.aspectRatio = String(base.ar);
@@ -359,6 +366,7 @@ void main(){
     };
     const draw = (jx, jy, force = false) => {
       if (!gl || !ready || dead) return;
+      if (!api.seen && cvs.isConnected) api.seen = true;
       const x = jx || 0, y = jy || 0;
       if (!force && (x || y) && Math.abs(x - lastJx) + Math.abs(y - lastJy) < 0.0025) return;
       if (!force && !x && !y && !lastJx && !lastJy) return;
@@ -368,6 +376,7 @@ void main(){
     };
     const cleanup = () => {
       dead = true;
+      warps.delete(api);
       if (gl) {
         try { gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
         gl = null;
@@ -376,16 +385,41 @@ void main(){
       img.hidden = false;
       if (cv._warp?.cvs === cvs) cv._warp = null;
     };
-    const api = { cvs, draw, setZones: (zs) => (uploadZones(zs), draw(0, 0, true)), cleanup };
+    const api = { cvs, draw, setZones: (zs) => (uploadZones(zs), draw(0, 0, true)), cleanup, seen: false };
     cv._warp = api;
+    warps.add(api);
+    // 纹理先缩成和画布一样大再传（画布本来就只有 680×952，原图整张塞进显存是白占：一张 1500×2100 的图要 12MB 显存，上传时还卡一下）。
+    //   缩图用浏览器的高品质缩放，画面和原来 GPU 直接拿大图采样一样（大图缩小采样还更容易起锯齿）
+    const upload = () => {
+      if (cvs.width >= img.naturalWidth) return gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      const c = Object.assign(document.createElement("canvas"), { width: cvs.width, height: cvs.height });
+      try {
+        const g = c.getContext("2d");
+        g.imageSmoothingEnabled = true;
+        g.imageSmoothingQuality = "high";
+        g.drawImage(img, 0, 0, c.width, c.height);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      } catch {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      } finally {
+        c.width = c.height = 0; // 传完就还掉，不多占一份
+      }
+    };
     const init = () => {
       if (dead || !img.naturalWidth) return;
       // 控制 WebGL 纹理缓冲上限 680x952（手机 350px 卡面仍达 ~2x 视网膜清晰度，像素量减半、合成带宽降 55%）
       const sc = Math.min(1, 680 / img.naturalWidth, 952 / img.naturalHeight);
       cvs.width = Math.max(2, Math.round(img.naturalWidth * sc));
       cvs.height = Math.max(2, Math.round(img.naturalHeight * sc));
+      // iOS 在后台或显存吃紧时会收回 WebGL：收回时先露出原图（不会整个人消失），还回来再重新接上
+      cvs.addEventListener("webglcontextlost", (e) => { e.preventDefault(); ready = false; if (!dead) img.hidden = false; });
+      cvs.addEventListener("webglcontextrestored", () => { if (!dead) setup(); });
+      setup();
+    };
+    const setup = () => {
       gl = cvs.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
       if (!gl) { cvs.remove(); return; }
+      if (gl.isContextLost()) return;
       const comp = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
       const vs = comp(gl.VERTEX_SHADER, WARP_VS), fs = comp(gl.FRAGMENT_SHADER, WARP_FS);
       if (!vs || !fs) { cleanup(); return; }
@@ -406,7 +440,7 @@ void main(){
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      upload();
       gl.viewport(0, 0, cvs.width, cvs.height);
       gl.disable(gl.BLEND);
       uJ = gl.getUniformLocation(prog, "u_j");
@@ -587,29 +621,101 @@ void main(){
   // 胶囊里的字上下左右置中：照这几个字实际画出来的上下左右范围（canvas 的 actualBoundingBox）挪，不靠字体的行距。
   //   行距置中是照整个字体的上下空白算的，小写字母（aespa 只有 x 高度和 p 的下伸）就会偏（作者：作品名的字母又没居中）
   const inkCtx = document.createElement("canvas").getContext("2d");
-  function inkMid(node) {
-    const run = () => {
-      if (!node.isConnected || !node.textContent || !node.offsetHeight) return;
-      const cs = getComputedStyle(node), fs = parseFloat(cs.fontSize);
-      // 网页里这行字的基线实际在哪：放一个 0 大小、贴着基线的小方块量（不靠行距推算；中文回退字体、缩小字号时推算会偏）
-      const mark = document.createElement("i");
-      mark.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
-      node.append(mark);
-      const r = node.getBoundingClientRect(), k = r.height / node.offsetHeight || 1; // 小卡整张缩小过，换回没缩小的大小
-      const base = (mark.getBoundingClientRect().bottom - r.top) / k;
-      mark.remove();
-      inkCtx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`;
+  // 收藏页一次建几十张卡，每张都要量字：以前每张各量各的（读、写、再读），一帧里强制排版几十上百次。
+  //   现在排进同一个队，同一帧里先把要读的一次读完、再一起写，排版只算几次；量出来的结果和以前一模一样
+  const measQ = new Set();
+  let measRaf = 0;
+  const measLater = (task) => {
+    measQ.add(task);
+    if (!measRaf) measRaf = requestAnimationFrame(() => (measRaf = requestAnimationFrame(flushMeas)));
+  };
+  function flushMeas() {
+    measRaf = 0;
+    const tasks = [...measQ];
+    measQ.clear();
+    const inks = [], shrinks = [];
+    for (const t of tasks) (t.ink ? inks : shrinks).push(t);
+    if (inks.length) inkBatch(inks);
+    if (shrinks.length) fitBatch(shrinks);
+  }
+  function inkBatch(tasks) {
+    // 读：字号、字体、框的大小（第一次读排一次版，之后都是现成的）
+    const jobs = [];
+    for (const { node } of tasks) {
+      if (!node.isConnected || !node.textContent || !node.offsetHeight) continue;
+      const cs = getComputedStyle(node);
+      jobs.push({ node, fs: parseFloat(cs.fontSize), font: `${cs.fontWeight} ${parseFloat(cs.fontSize)}px ${cs.fontFamily}`, oh: node.offsetHeight, ow: node.offsetWidth });
+    }
+    // 写：网页里这行字的基线实际在哪：放一个 0 大小、贴着基线的小方块量（不靠行距推算；中文回退字体、缩小字号时推算会偏）
+    for (const j of jobs) {
+      j.mark = document.createElement("i");
+      j.mark.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+      j.node.append(j.mark);
+    }
+    // 读：基线位置（这里排一次版）
+    for (const j of jobs) {
+      const r = j.node.getBoundingClientRect(), k = r.height / j.oh || 1; // 小卡整张缩小过，换回没缩小的大小
+      j.base = (j.mark.getBoundingClientRect().bottom - r.top) / k;
+    }
+    // 写：拿掉小方块、挪字
+    for (const j of jobs) {
+      j.mark.remove();
+      const { node, fs, base } = j;
+      inkCtx.font = j.font;
       const m = inkCtx.measureText(node.textContent);
       // 上下只照字本身量，括号、引号、标点不算（全角括号比字高，看起来置中是照字）
       const core = node.textContent.replace(/[()（）「」『』【】\[\]《》〈〉“”‘’"'、，,。.·・\-—_~～!！?？:：;；\s]/g, "") || node.textContent;
       const v = core === node.textContent ? m : inkCtx.measureText(core);
-      const sy = (node.offsetHeight / 2 - (base - (v.actualBoundingBoxAscent - v.actualBoundingBoxDescent) / 2)) / fs;
+      const sy = (j.oh / 2 - (base - (v.actualBoundingBoxAscent - v.actualBoundingBoxDescent) / 2)) / fs;
       // 左右也照字形：全角括号「）」只占左半格、右半格是空白，照字宽置中会往左偏（作者截图：福音战士新剧场版（EVA新剧场版））
-      const sx = (node.offsetWidth / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2) / fs;
+      const sx = (j.ow / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2) / fs;
       node.style.transform = `translate(${sx.toFixed(3)}em, ${sy.toFixed(3)}em)`;
-    };
-    requestAnimationFrame(() => requestAnimationFrame(run));
-    document.fonts?.ready.then(run);
+    }
+  }
+  function inkMid(node) {
+    const task = { ink: true, node };
+    measLater(task);
+    document.fonts?.ready.then(() => node.isConnected && measLater(task));
+  }
+  // 作品名太长就一格一格缩字（每格 4%，最小到 45%）。以前一格一格试，每试一格排一次版、一张卡最多 14 次；
+  //   现在照宽度先猜到差不多的那一格，再往前后各看一格对齐到和以前一模一样的那一格，所有卡一起试，几轮就好
+  function fitBatch(tasks) {
+    const jobs = tasks.filter(({ src }) => src.isConnected && src.clientWidth);
+    for (const { src } of jobs) src.style.fontSize = "";
+    for (const j of jobs) {
+      j.base = parseFloat(getComputedStyle(j.src).fontSize);
+      j.w = j.c.clientWidth || 1;
+      j.step = j.base * 0.04;
+      const over = j.src.scrollWidth > j.src.clientWidth + 0.5;
+      j.k = 0;
+      if (!over) { j.done = true; continue; }
+      // 字宽大致跟字号成正比：猜到刚好塞得下的那一格
+      const est = (j.base * j.src.clientWidth) / j.src.scrollWidth;
+      j.k = Math.max(1, Math.min(14, Math.ceil((j.base - est) / j.step)));
+      j.lo = 0; // 已知塞不下的最大一格
+    }
+    const kf = (j, k) => j.base - j.step * k;
+    for (let round = 0; round < 16 && jobs.some((j) => !j.done); round++) {
+      const live = jobs.filter((j) => !j.done);
+      for (const j of live) j.src.style.fontSize = kf(j, j.k) + "px";
+      for (const j of live) j.fit = j.src.scrollWidth <= j.src.clientWidth + 0.5;
+      for (const j of live) {
+        if (j.fit || j.k >= 14) {
+          // 塞得下（或已经缩到底）：前一格也塞得下的话还要再往前退（以前是从大到小一格一格找，停在第一格塞得下的）
+          if (j.fit && j.k - 1 > j.lo) { j.hi = j.k; j.k--; continue; }
+          if (!j.fit && j.hi) j.k = j.hi;
+          j.done = true;
+        } else {
+          j.lo = j.k;
+          if (j.hi) { j.k = j.hi; j.done = true; } else j.k++;
+        }
+      }
+    }
+    for (const j of jobs) {
+      if (!j.k) { j.src.style.fontSize = ""; continue; }
+      const f = kf(j, j.k);
+      j.src.style.fontSize = ((f / j.w) * 100).toFixed(2) + "cqw";
+    }
   }
 
   function artInto(card, layer, pop, mini) {
@@ -655,7 +761,7 @@ void main(){
     const t = tierOf(card.rarity);
     const clean = !!card.cleanFace;
     // 设置里的「卡面」：完整（默认）或只留名字（正面只有稀有度、名字、称号，属性和技能翻到档案看）
-    const plain = CF.util.store.get("cf.face") === "name";
+    const plain = CF.util.store.peek("cf.face") === "name";
     const fCls = card.foil ? ` f-${card.foil}` : "";
     const bCls = card.border ? ` b-${card.border}` : "";
     const pCls = card.popMode && card.popMode !== "top" ? ` pop-${card.popMode}` : "";
@@ -739,15 +845,7 @@ void main(){
       src.append(srcT);
       inkMid(srcT);
       top.append(src);
-      const fitSrc = () => {
-        if (!src.isConnected || !src.clientWidth) return;
-        src.style.fontSize = "";
-        const base = parseFloat(getComputedStyle(src).fontSize), w = c.clientWidth || 1;
-        let f = base;
-        while (src.scrollWidth > src.clientWidth + 0.5 && f > base * 0.45) src.style.fontSize = (f -= base * 0.04) + "px";
-        if (f < base) src.style.fontSize = ((f / w) * 100).toFixed(2) + "cqw";
-      };
-      requestAnimationFrame(() => requestAnimationFrame(fitSrc));
+      measLater({ src, c });
       c.append(top);
       const o = ornaments(t);
       if (o) c.append(o);
@@ -1189,7 +1287,7 @@ void main(){
     let gyroActive = false, baseB = null, baseG = null, seen = false;
     const cvEl = frontEl.matches?.(".cv") ? frontEl : frontEl.querySelector?.(".cv") || obj._kf?.querySelector(".cv");
     let rearHolo = rearEl.querySelector?.(".sl-cgc-holo");
-    let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "", pJx = "", pJy = "";
+    let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "", pJx = "", pJy = "", pTf = "", pFace = null, pRx = "", pRy = "", pRl = "";
     let kFront = null;
     const rad = (d) => (d * Math.PI) / 180;
     const paint = () => {
@@ -1199,13 +1297,15 @@ void main(){
       const micro = useGyro && !still && !touch && facing0 > 0.3;
       const rx = ax + (micro ? -spy * 4.5 : 0);
       const ry = ay + (micro ? spx * 4.5 : 0);
-      obj.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      const tf = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      if (tf !== pTf) obj.style.transform = pTf = tf;
       const facing = Math.cos(rad(ry)) * Math.cos(rad(rx));
       // 评级盒：卡已经夹在中间（卡芯），前后两层外壳只剩亚克力和标签，两层一直都显示——
       //   转过去时隔着透明壳也看得到另一面的标签（作者：转动时标签在内侧不显示）；只有中间的卡面 / 卡背按角度二选一
-      if (!obj._kf) {
-        f.style.visibility = facing >= 0 ? "visible" : "hidden";
-        r.style.visibility = facing >= 0 ? "hidden" : "visible";
+      if (!obj._kf && (facing >= 0) !== pFace) {
+        pFace = facing >= 0;
+        f.style.visibility = pFace ? "visible" : "hidden";
+        r.style.visibility = pFace ? "hidden" : "visible";
       }
       if (obj._kf && (facing >= 0) !== kFront) {
         kFront = facing >= 0;
@@ -1237,9 +1337,10 @@ void main(){
       } else if (rearHolo && facing < 0) {
         const mx = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
         const my = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(rx)) * 0.9))).toFixed(3);
-        rearHolo.style.setProperty("--mx", mx);
-        rearHolo.style.setProperty("--my", my);
-        rearHolo.style.setProperty("--lit", lit.toFixed(3));
+        const rl = lit.toFixed(3);
+        if (mx !== pRx) rearHolo.style.setProperty("--mx", (pRx = mx));
+        if (my !== pRy) rearHolo.style.setProperty("--my", (pRy = my));
+        if (rl !== pRl) rearHolo.style.setProperty("--lit", (pRl = rl));
       }
     };
     const cleanupGyro = () => {
@@ -1288,7 +1389,7 @@ void main(){
         svy = (svy + (sty - spy) * sk) * sd;
         spx = Math.max(-lim, Math.min(lim, spx + svx));
         spy = Math.max(-lim, Math.min(lim, spy + svy));
-        spSettled = !gyroActive && !touch && Math.abs(stx - spx) + Math.abs(sty - spy) + Math.abs(svx) + Math.abs(svy) < 0.004;
+        spSettled = !touch && Math.abs(stx - spx) + Math.abs(sty - spy) + Math.abs(svx) + Math.abs(svy) < 0.004;
         if (spSettled) (spx = stx), (spy = sty), (svx = 0), (svy = 0);
         // 图层二阶欠阻尼弹性弹簧（仅当卡片存在 is-spring 图层时运行；60/120Hz 帧率无关）
         if (cvEl?.classList.contains("has-spring")) {
@@ -1301,7 +1402,7 @@ void main(){
           jvy = (jvy + (jty - jy) * jk) * jd;
           jx = Math.tanh((jx + jvx * dt) * 0.85) / 0.85;
           jy = Math.tanh((jy + jvy * dt) * 0.85) / 0.85;
-          const jSettled = !gyroActive && !touch && Math.abs(jtx - jx) + Math.abs(jty - jy) + Math.abs(jvx) + Math.abs(jvy) < 0.003;
+          const jSettled = !touch && Math.abs(jtx - jx) + Math.abs(jty - jy) + Math.abs(jvx) + Math.abs(jvy) < 0.003;
           if (jSettled) (jx = jtx), (jy = jty), (jvx = 0), (jvy = 0);
           spSettled = spSettled && jSettled;
         } else {
@@ -1376,6 +1477,7 @@ void main(){
     hold.addEventListener("pointerdown", (e) => {
       if (e.button > 0) return;
       touch = { x: e.clientX, y: e.clientY, ay: ty, ax: tx, t: performance.now(), moved: false, w: hold.offsetWidth || 300 };
+      if (e.pointerType === "mouse") try { hold.setPointerCapture(e.pointerId); } catch {}
       kick();
     });
     hold.addEventListener("pointermove", (e) => {
@@ -1423,8 +1525,12 @@ void main(){
       if (lift) lift(nr, obj._kb);
       obj._sizeLabels?.();
       rearHolo = nr.querySelector?.(".sl-cgc-holo");
+      pRx = pRy = pRl = "";
+      pFace = null;
     };
-    return { el: hold, spin, setRear, enableGyro, recenter, gyroOn: () => gyroActive, destroy: cleanupGyro, showing: () => (Math.cos((ty * Math.PI) / 180) >= 0 ? "front" : "rear") };
+    const api = { el: hold, spin, setRear, enableGyro, recenter, gyroOn: () => gyroActive, destroy: cleanupGyro, seen: () => seen, showing: () => (Math.cos((ty * Math.PI) / 180) >= 0 ? "front" : "rear") };
+    holders.add(api);
+    return api;
   }
 
   // 档案（卡页「⋯」→「档案」打开的一页；不是卡的背面）
@@ -1446,7 +1552,7 @@ void main(){
     const head = el("div", `pf-head ${rclass(card.rarity)}`);
     const av = el("div", "pf-av");
     av.append(el("b", null, (card.name || "?").slice(0, 1)));
-    if (card.id && CF.art?.url) CF.art.url(card.id).then((u) => u && av.append(Object.assign(el("img"), { alt: "", src: u })));
+    if (card.id && CF.art?.url) CF.art.url(card.id).then((u) => u && av.append(Object.assign(el("img"), { alt: "", src: u, decoding: "async" })));
     const info = el("div", "pf-info");
     if (card.rarity) info.append(rk(card.rarity));
     info.append(el("b", "pf-name", fullName(card) || "（没有名字）"));
@@ -1604,8 +1710,11 @@ void main(){
     if (pills.size < 3) nav.remove();
     else if ("IntersectionObserver" in window) {
       const seen = new Set();
+      let lastTop = null;
       const light = () => {
         const top = [...pills.keys()].find((s) => seen.has(s));
+        if (top === lastTop) return; // 亮的那颗没换就不去捲，免得和手指横滑那一排打架
+        lastTop = top;
         for (const [s, pb] of pills) pb.classList.toggle("on", s === top);
         const pb = pills.get(top);
         if (pb) nav.scrollTo({ left: pb.offsetLeft - (nav.clientWidth - pb.offsetWidth) / 2, behavior: "smooth" }); // 只捲这一排，不动页面
@@ -1626,5 +1735,5 @@ void main(){
   if (typeof document !== "undefined" && document.body) faceFlags();
   else if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", faceFlags);
 
-  return { FOILS, BORDERS, POP_MODES, SP_FX, foilName, craftSummary, cgcLinesOf, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
+  return { FOILS, BORDERS, POP_MODES, SP_FX, foilName, craftSummary, cgcLinesOf, secLines, caseSvg, labelSvg, planLabel, SP, setSpatial: applySpatial, gyroNeedPerm, SIGN, SIGN0, setSignFit, fitOf, artRect, bareOn, skillsOn, faceFlags, BG, setBgFit, warm, front, back, reverse, slab, artKind, GRADES, gradeWord, BACK_KEY, BACKS, holder, sweep, setFit, rclass, tierOf, rk, bars, subline, tagsOf, workOf, fullName, abbr, faceList, serial: (c) => serial(c.id || c.name) };
 })();

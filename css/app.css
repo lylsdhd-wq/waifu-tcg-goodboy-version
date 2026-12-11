@@ -382,6 +382,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv.r-sec .cv-foil i::before { background-image: var(--holo-sec); }
 .cv.mini .cv-foil { mix-blend-mode: normal; opacity: calc(var(--foil, 0.22) * 0.45); }
 .cv.mini .cv-foil i, .cv.mini .cv-foil i::before { animation: none; transform: none; }
+.cv.mini .cv-foil i { will-change: auto; } /* 小卡的彩箔不动，不用为它单独开一层（每张都是卡的 2.3 倍大） */
 
 /* 镭射镀膜选择面板（2 列实时图案色块） */
 .foil-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -526,6 +527,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .cv.mini .cv-sp-fx.fx-emboss { display: none; }
 .cv.mini .cv-sp-base { filter: none; }
 .cv.mini .cv-sp-spark i, .cv.mini .cv-sp-spark b { transform: none; will-change: auto; }
+.cv.mini.is-spatial .cv-bg, .cv.mini.is-spatial .cv-sp, .cv.mini.is-spatial .cv-img { will-change: auto; } /* 小卡不跟陀螺仪动，每层不用各开一层 GPU */
 .sp-fx-row { display: grid; gap: 6px; }
 .sp-fx-row span { font-size: 13px; color: var(--muted); }
 .sp-fx-row .seg { margin-bottom: 0; }
@@ -898,7 +900,7 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 @keyframes reveal { 0% { opacity: 0; transform: translate3d(0, 40%, 0) scale(0.6); } 55% { opacity: 1; } 100% { transform: none; } }
 .flip.fresh::before { content: ""; position: absolute; left: 50%; top: 50%; z-index: -1; width: 190%; aspect-ratio: 1; margin: -95% 0 0 -95%; border-radius: 50%; pointer-events: none;
   background: conic-gradient(from 0deg, transparent, var(--accent), transparent 30%, var(--accent2), transparent 60%, var(--accent), transparent);
-  -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent); mask-image: radial-gradient(closest-side, #000 45%, transparent); opacity: 0; animation: halo 3.2s var(--ease) forwards, spinHalo 9s linear infinite; }
+  -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent); mask-image: radial-gradient(closest-side, #000 45%, transparent); opacity: 0; animation: halo 3.2s var(--ease) forwards, spinHalo 9s linear 0s 0.36 forwards; } /* 光环 3.2 秒就淡没了，转也跟着停（以前一直转到离开卡页） */
 @keyframes halo { 0% { opacity: 0; transform: scale(0.3); } 30% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { opacity: 0; transform: scale(1); } }
 @keyframes spinHalo { to { rotate: 360deg; } }
 /* 分享：预览图（直式 9:16）、市场价一行（数字 + 币别） */

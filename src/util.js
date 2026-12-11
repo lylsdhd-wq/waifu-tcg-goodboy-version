@@ -3,6 +3,7 @@ window.CF = window.CF || {};
 CF.rev = CF.rev || 0; // 收藏、立绘改过几次（app 换页时判断留着的旧页还能不能用）
 
 CF.util = (() => {
+  const memo = new Map(); // 键 → { 存的字串, 解析好的值 }（store.peek 用）
   const store = {
     get(k, fallback = null) {
       try {
@@ -12,7 +13,23 @@ CF.util = (() => {
         return fallback;
       }
     },
+    // 只读的快取：同一个值只解析一次（收藏页每张卡都要查小图表、封包名单、整份收藏，以前一次刷新解析几十上百次）。
+    //   拿到的东西不能改（要改用 get 拿一份新的再 set）；存的字串变了（自己 set、别的分页改了）就重新解析
+    peek(k, fallback = null) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw == null) return fallback;
+        const m = memo.get(k);
+        if (m && m.raw === raw) return m.val;
+        const val = JSON.parse(raw);
+        memo.set(k, { raw, val });
+        return val;
+      } catch (e) {
+        return fallback;
+      }
+    },
     set(k, v) {
+      memo.delete(k);
       try {
         localStorage.setItem(k, JSON.stringify(v));
         return true;
@@ -21,6 +38,7 @@ CF.util = (() => {
       }
     },
     del(k) {
+      memo.delete(k);
       try {
         localStorage.removeItem(k);
       } catch (e) {}
