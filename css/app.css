@@ -1557,40 +1557,44 @@ body.sheet-open { overflow: hidden; }
 /* 爽一爽（十连）：十包一起撕 → 一摞一张张看（最上面是完整大卡）→ 十张总览。背景照主题（页面 .solo 透出背景的光） */
 .pull-pg .pack-stage { position: relative; inset: auto; z-index: auto; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 4px 0 20px; min-height: calc(100svh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .pull-pg .pack-backdrop { display: none; }
-.pull-pg .pack-hint { position: static; }
 .pull-ser { flex: none; max-width: 80%; gap: 4px; }
 .pull-ser span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-ser .ic { width: 14px; height: 14px; }
 .pack-stage.ripping .pull-ser { opacity: 0; pointer-events: none; transition: opacity 0.2s; }
 /* 十包：两排五包；包上一直在动的光都停掉（十包同时在画面上，Safari 吃不消） */
-.pk-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 30px 10px; width: min(100%, 470px); margin: auto 0; padding-top: 18px; touch-action: none; cursor: pointer; outline: none; }
-.pack-multi .pack-anchor { width: 100%; }
-.pack-multi .pack-float { animation-delay: calc(var(--i) * -0.6s); }
+/* 十包叠成一摞：后面的包每包高出 9cqw（正好露出封口条），整摞一起浮动 */
+.pk-pile { --pw: min(60vw, 240px, calc((100svh - 340px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2.35)); position: relative; width: var(--pw); height: calc(var(--pw) * 2.35); margin: auto 0; touch-action: none; cursor: pointer; outline: none; }
+.pack-multi .pack-anchor { position: absolute; left: 0; bottom: calc(var(--i) * var(--pw) * 0.09); width: 100%; transform: scale(calc(1 - var(--i) * 0.008)); transform-origin: 50% 100%; }
+.pack-multi .pack-float { animation-delay: 0s; }
 .pack-multi .pk-holo b, .pack-multi .pk-sheen, .pack-multi .pk-ticks, .pack-multi .pk-crest::before { animation: none; }
-.pack-stage.pack-multi.ripping .pack-top { transition: transform 0.85s var(--out) calc(var(--i) * 40ms), opacity 0.55s var(--ease) calc(0.15s + var(--i) * 40ms); }
+/* 封口条：一包接一包（前面的先）撕下来，带一点回弹，翻着往右上飞出画面 */
+.pack-stage.pack-multi.ripping .pack-top { transition: none; animation: pkLidFly 1s cubic-bezier(0.25, 0.8, 0.3, 1) calc(var(--i) * 45ms) both; }
+@keyframes pkLidFly {
+  0% { transform: translate3d(10%, -16%, 0) rotate(7deg) rotateX(0deg); opacity: 1; }
+  28% { transform: translate3d(16%, -90%, 0) rotate(-9deg) rotateX(70deg); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate3d(85%, -560%, 0) rotate(36deg) rotateX(230deg); opacity: 0; }
+}
 .pack-multi .pack-anchor.charging .pack-tilt { animation: pkShake 0.34s linear infinite; }
 .pack-multi .pack-anchor.charging .pk-beam { animation: pkCharge 0.34s ease-in-out infinite alternate; }
 /* 包里那张卡：藏在包身后面，顶端贴着撕口 */
 .pk-card { position: absolute; left: 9%; right: 9%; top: 21.33cqw; aspect-ratio: 5 / 7; z-index: -1; pointer-events: none; }
 .pk-card .cv { box-shadow: none; }
 /* 一摞 */
-.pstk { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12px; }
-.pstk-deck { position: relative; width: min(74vw, 320px, calc((100svh - 300px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.714)); aspect-ratio: 5 / 7; margin-bottom: 18px; touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; outline: none; }
+.pstk { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100svh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: 20px; }
+.pstk-deck { position: relative; width: min(80vw, 340px, calc((100svh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.714)); aspect-ratio: 5 / 7; margin-bottom: 22px; touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; outline: none; }
 .pstk-deck.from-pack { animation: pstk-in 0.4s var(--out) backwards; }
 @keyframes pstk-in { from { opacity: 0; transform: scale(0.85); } }
 .pstk-card, .pstk-face { position: absolute; inset: 0; }
 .pstk-card.under { transform: translate3d(0, calc(var(--k) * 11px), 0) scale(calc(1 - var(--k) * 0.05)); opacity: calc(1 - var(--k) * 0.3); }
 .pstk-card.top { isolation: isolate; will-change: transform; }
+.pstk-card.under.slim { left: 8.6%; right: 8.6%; top: auto; } /* 评级盒的宽（82.8%），贴底 */
 .pstk-live { position: absolute; left: 0; right: 0; bottom: 0; }
 .pstk-card.is-slab .pstk-live { left: 50%; width: 82.8%; transform: translateX(-50%); } /* 评级盒比卡窄：盒高 = 摞的高 */
 .pstk-live .tilt { pointer-events: none; }
 .pstk-card.hit.warm .pstk-live, .pstk-card.hit.warm .pstk-face { filter: drop-shadow(0 0 9px var(--rc)); }
 .pstk-card.hit.big .pstk-live, .pstk-card.hit.big .pstk-face { filter: drop-shadow(0 0 5px var(--rc)) drop-shadow(0 0 22px var(--rc)); }
 .pstk .eco-img, .pull .eco-img { inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
-.pstk-n { font: 600 13px/1 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
-.pstk-acts { display: flex; gap: 10px; }
-.pstk-fast { -webkit-touch-callout: none; touch-action: none; }
-.pstk-fast.on { color: var(--accent); border-color: var(--accent); }
 /* 总览：3、4、3 三排，格子一律评级盒比例，宽度照一排四张算，也不超过一屏 */
 .pull { --cw: min(calc((100% - 24px) / 4), calc((100svh - 330px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 3 * 0.591)); display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; margin: 8px auto 0; }
 .pull-row { display: flex; justify-content: center; gap: 8px; width: 100%; }

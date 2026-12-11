@@ -729,18 +729,20 @@
 
     // ── 卡包 ──
     const packPhase = () => {
-      // 十包排成两行，每包装一张；横着一划（或点一下）十包一起撕开，撕口从左往右一包接一包裂开，
+      // 十包叠成一摞（照 PTCG 手游十连）：最前面那包整个露出来，后面的一包比一包高一点、只露出包顶；
+      //   横着一划（或点一下）十包的封口条一起撕掉、翻着飞走，卡再从各包的撕口抽出来。
       //   每包撕口的光按它自己那张卡的稀有度；有 SSR 起的那几包先抖一下蓄力。十包同时在画面上，卡包上一直在动的光都停掉省电
       const cards = st.hand.map((id) => CF.forge.get(id));
       const tierOfCard = (c) => (c ? Math.max(2, hitOf(c)) : 2);
       const best = Math.max(2, ...cards.map(tierOfCard));
       const stage = el("div", "pack-stage pack-multi");
-      const grid = el("div", "pk-grid");
+      const grid = el("div", "pk-pile");
       const packs = cards.map((c, i) => {
         const tier = tierOfCard(c);
         const anchor = el("div", "pack-anchor " + CF.view.rclass(c ? fxR(c) : "SR"));
         anchor.style.setProperty("--tier", tier);
-        anchor.style.setProperty("--i", (i % 5) + Math.floor(i / 5) * 0.5);
+        anchor.style.setProperty("--i", i); // 0 = 最前面；越往后越高
+        anchor.style.zIndex = 10 - i;
         const float = el("div", "pack-float"), tilt = el("div", "pack-tilt"), foil = el("div", "pack-foil");
         const lid = el("div", "pack-top");
         lid.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
@@ -762,7 +764,7 @@
       grid.setAttribute("role", "button");
       grid.setAttribute("aria-label", "十包一起撕开");
       grid.tabIndex = 0;
-      stage.append(pick, grid, el("div", "pack-hint", "横着划过去，十包一起撕 · 或点一下"));
+      stage.append(pick, grid);
       warm(0), warm(1);
       let ripped = false, drag = null;
       const rip = () => {
@@ -852,12 +854,7 @@
     const stackPhase = () => {
       const box = el("div", "pstk");
       const deck = el("div", "pstk-deck");
-      const count = el("div", "pstk-n");
-      const skip = btn("跳过", null, "sm ghost", () => ((st.phase = "done"), (st.fresh = true), paint()));
-      const fast = btn("按住快进", null, "sm ghost pstk-fast");
-      const row = el("div", "pstk-acts");
-      row.append(skip, fast);
-      box.append(deck, count, row);
+      box.append(deck);
       let top = null, busy = false, live = null;
       // 稀有的放光（光晕、冲击环、光芒、粒子，SP 起白闪），和卡页出卡同一套
       const unveil = (wrap, c) => {
@@ -890,15 +887,16 @@
       };
       const lay = () => {
         const left = st.hand.length - st.at;
-        count.textContent = `${st.at + 1} / ${st.hand.length}`;
         deck.replaceChildren();
         CF.view.sweep(); // 前一张的大卡（3D、立绘形变画布）这时已经不在画面上，收掉
-        // 底下露出的卡背：最多两张，一张比一张往下偏一点
+        // 底下露出的背面：最多两张，一张比一张往下偏一点。评级盒卡露评级盒背面；
+        // 前面那张或这张是评级盒时宽度收成评级盒的宽（slim），不会比前面那张大
+        const topSlab = !!cardAt(st.at)?.slab;
         for (let k = Math.min(2, left - 1); k >= 1; k--) {
           const c = cardAt(st.at + k);
-          const u = el("div", "pstk-card under");
+          const u = el("div", "pstk-card under" + (c?.slab || topSlab ? " slim" : ""));
           u.style.setProperty("--k", k);
-          if (c) u.append(CF.view.reverse({ mini: true, card: c }));
+          if (c) u.append(c.slab ? CF.view.slab(c, { mini: true, back: true }) : CF.view.reverse({ mini: true, card: c }));
           deck.append(u);
         }
         const c = cardAt(st.at);
@@ -933,7 +931,8 @@
         }, st.fresh ? 380 : 60);
         st.fresh = false;
       };
-      const next = (dir, v = 0.5) => {
+      // up：往上甩，这张往上飞走、直接看总览
+      const next = (dir, v = 0.5, up = false) => {
         if (busy) return;
         busy = true;
         const gone = top;
@@ -948,63 +947,64 @@
         const end = () => {
           busy = false;
           st.at++;
-          if (st.at >= st.hand.length) return (st.phase = "done"), (st.fresh = true), paint();
+          if (up || st.at >= st.hand.length) return (st.phase = "done"), (st.fresh = true), paint();
           lay();
         };
         CF.sfx?.swipe?.(dir, v);
         if (calm) return end();
         gone.style.transition = "none";
         const from = gone.style.transform || "none";
-        gone.animate([{ transform: from, opacity: 1 }, { transform: `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: Math.round(270 - v * 100), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(end, end);
+        gone.animate([{ transform: from, opacity: 1 }, { transform: up ? "translate3d(0, -140%, 0)" : `translate3d(${dir * 130}%, -6%, 0) rotate(${dir * 16}deg)`, opacity: 0 }], { duration: Math.round(270 - v * 100), easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(end, end);
       };
-      // 手指拖着走，放开时拖得够远（或甩得够快）就飞走，不够就弹回；没怎么动就当点一下。
-      //   在捕获阶段先接住，不让大卡自己的拖转、点一下翻面收到
-      let drag = null;
+      // 手势（页面上不写字）：点一下或左右划走看下一张；按住卡不动就一张接一张自动过，松手停；往上甩直接看总览。
+      //   拖着走，放开时拖得够远（或甩得够快）就飞走，不够就弹回。在捕获阶段先接住，不让大卡自己的拖转、点一下翻面收到
+      let drag = null, hold = 0, auto = 0;
       const own = (e) => e.stopPropagation();
+      const stopAuto = () => (clearTimeout(hold), clearInterval(auto), (hold = auto = 0));
       deck.addEventListener("pointerdown", (e) => {
         own(e);
         if (busy || !top) return;
-        drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, moved: false };
+        drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0, moved: false, long: false };
         deck.setPointerCapture?.(e.pointerId);
+        hold = setTimeout(() => {
+          if (!drag || drag.moved) return;
+          drag.long = true;
+          next(-1, 0.6);
+          auto = setInterval(() => (box.isConnected && st.phase === "stack" ? next(-1, 0.6) : stopAuto()), 420);
+        }, 380);
       }, true);
       deck.addEventListener("pointermove", (e) => {
         own(e);
-        if (!drag || busy) return;
+        if (!drag || drag.long || busy) return;
         drag.dx = e.clientX - drag.x;
-        if (Math.abs(drag.dx) > 8 || Math.abs(e.clientY - drag.y) > 8) drag.moved = true;
+        drag.dy = e.clientY - drag.y;
+        if (Math.abs(drag.dx) > 8 || Math.abs(drag.dy) > 8) drag.moved = true, clearTimeout(hold);
+        if (!drag.moved) return;
+        const upward = drag.dy < 0 && -drag.dy > Math.abs(drag.dx);
         top.style.transition = "none";
-        top.style.transform = `translate3d(${drag.dx.toFixed(1)}px, 0, 0) rotate(${(drag.dx * 0.05).toFixed(2)}deg)`;
+        top.style.transform = upward ? `translate3d(0, ${drag.dy.toFixed(1)}px, 0)` : `translate3d(${drag.dx.toFixed(1)}px, 0, 0) rotate(${(drag.dx * 0.05).toFixed(2)}deg)`;
       }, true);
       const release = (cancel) => {
         if (!drag) return;
-        const { dx, moved, t } = drag;
+        const { dx, dy, moved, t, long } = drag;
         drag = null;
-        const sp = Math.abs(dx) / Math.max(1, performance.now() - t);
-        const fling = sp > 0.5;
-        if (!cancel && (!moved || Math.abs(dx) > 70 || (fling && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1, moved ? Math.min(1, sp / 2) : 0.4);
+        stopAuto();
+        if (long) return;
+        const dt = Math.max(1, performance.now() - t);
+        const sp = Math.abs(dx) / dt, upSp = -dy / dt;
+        if (!cancel && moved && -dy > Math.abs(dx) && (-dy > 90 || (upSp > 0.5 && -dy > 30))) return next(1, Math.min(1, upSp / 2), true);
+        if (!cancel && (!moved || Math.abs(dx) > 70 || (sp > 0.5 && Math.abs(dx) > 24))) return next(dx < 0 ? -1 : 1, moved ? Math.min(1, sp / 2) : 0.4);
         top.style.transition = "transform 0.3s cubic-bezier(0.2, 1.3, 0.4, 1)";
         top.style.transform = "";
       };
       deck.addEventListener("pointerup", (e) => (own(e), release(false)), true);
       deck.addEventListener("pointercancel", (e) => (own(e), release(true)), true);
-      deck.addEventListener("lostpointercapture", own, true);
+      deck.addEventListener("lostpointercapture", (e) => (own(e), drag?.long && release(true)), true);
+      deck.addEventListener("contextmenu", (e) => e.preventDefault());
       deck.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") e.preventDefault(), next(1); });
       deck.tabIndex = 0;
       deck.setAttribute("role", "button");
-      deck.setAttribute("aria-label", "下一张");
-      // 按住快进：按着每 0.45 秒自动划走一张；读屏 / 键盘点一下就划走一张
-      let timer = 0, held = false;
-      const stop = () => (clearInterval(timer), (timer = 0), fast.classList.remove("on"));
-      fast.addEventListener("pointerdown", (e) => {
-        held = true;
-        fast.setPointerCapture?.(e.pointerId);
-        fast.classList.add("on");
-        next(-1);
-        timer = setInterval(() => (box.isConnected ? next(-1) : stop()), 450);
-      });
-      ["pointerup", "pointercancel", "lostpointercapture"].forEach((k) => fast.addEventListener(k, stop));
-      fast.addEventListener("click", () => (held ? (held = false) : next(-1)));
-      fast.addEventListener("contextmenu", (e) => e.preventDefault());
+      deck.setAttribute("aria-label", "下一张，往上划看全部");
       if (st.fresh && !calm) deck.classList.add("from-pack");
       lay();
       return box;
