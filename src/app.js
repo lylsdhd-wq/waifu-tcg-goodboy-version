@@ -1144,7 +1144,7 @@
   //   不画整张卡（挑卡清单一排几百张，画真卡会卡）
   function shThumb(c) {
     const r = shownRarity(c).toLowerCase();
-    const t = el("i", "sh-th" + (r ? " r-" + r : ""));
+    const t = el("i", "sh-th" + (r ? " r-" + r : "") + (c.slab ? " slab" : "")); // 装评级盒的小图是盒子的比例（比卡高），格子跟着变高才不会把盒顶裁掉
     if (isSealed(c)) return (t.classList.add("sealed"), t);
     t.append(el("span", null, shownRarity(c)));
     if (thumbs()[c.id]) {
