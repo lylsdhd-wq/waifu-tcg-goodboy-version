@@ -1878,7 +1878,9 @@
         c.append(el("span", "k", label), i);
         return c;
       };
-      cells.append(textCell("她是你的", "role"), textCell("她对你", "feel"));
+      // 代称跟着抽卡页选的角色类型走：女性她、男性他、人外它
+      const ta = !store.get("cf.anyKind") ? "她" : draft.cast === "male" ? "他" : draft.cast === "monster" ? "它" : "她";
+      cells.append(textCell(`${ta}是你的`, "role"), textCell(`${ta}对你`, "feel"));
       sec("和你", cells);
       const addChip = (box, onAdd) => {
         const a = btn("自己写", "plus", "chip add", () => {

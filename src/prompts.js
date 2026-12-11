@@ -261,8 +261,8 @@ ${STYLE}`,
     const out = [];
     if (x.prof === "off") out.push("档案的组都不给稀有度，r 不填。");
     if (x.prof === "up") out.push("档案稀有度拔高：档案每一组、每个技能、每个特征都给稀有度，都不低于整张卡的 rarity，最出众的可以更高。只改标在组上的档位，句子不用为了拔高改写，也不写比较、评价。");
-    if (x.role) out.push(`她是${u}的${x.role}。写进来历、人设说明的【对玩家】和【关系】、callYou。原作角色：这是新的设定，原作里的关系照写成背景，因为这个身份写出来的句子、技能 canon 填 false。`);
-    if (x.feel) out.push(`她对${u}的感情：${x.feel}。写进人设说明的【对玩家】、callYou 和台词样本；有原因就写明，推不出原因就只写感情本身${x.role ? "（和上面的身份连得上）" : ""}。`);
+    if (x.role) out.push(`这个角色是${u}的${x.role}。写进来历、人设说明的【对玩家】和【关系】、callYou。原作角色：这是新的设定，原作里的关系照写成背景，因为这个身份写出来的句子、技能 canon 填 false。`);
+    if (x.feel) out.push(`这个角色对${u}的感情：${x.feel}。写进人设说明的【对玩家】、callYou 和台词样本；有原因就写明，推不出原因就只写感情本身${x.role ? "（和上面的身份连得上）" : ""}。`);
     if (x.parts.length) out.push(`外貌里这些部分一定要各有一组：${x.parts.join("、")}。`);
     return out;
   }
