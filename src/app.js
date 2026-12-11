@@ -491,7 +491,7 @@
         CF.forge.put(card);
         sh.close();
         toast("已创建新卡");
-        setTimeout(() => show(() => cardPage(card.id)), 220);
+        setTimeout(() => show(() => cardPage(card.id, { fresh: clean })), 220); // 纯净自绘卡建好后翻面亮相（配 SEC 音效）
       });
       f.append(modeSeg, cleanHint, fNm, fPr, fTt, fWk, fRs, fBio, go);
       paintMode();
@@ -1708,7 +1708,7 @@
     const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh || sealed ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
-    if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(card.rarity), held.spin(-180)); }, 520);
+    if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(card.cleanFace ? "SEC" : card.rarity), held.spin(-180)); }, 520);
     if (sealed) {
       // ── 撕卡包开包仪式 ──
       //   卡包：深紫黑压纹铝箔 + 上下锯齿热封 + 斜向镭射带 + 鎏金徽记，平时轻轻浮着、跟着手指微微倾斜、扫光掠过。
@@ -1808,7 +1808,7 @@
         flip.classList.remove("is-sealed");
         flip.style.transform = flip.style.transformOrigin = flip.style.clipPath = flip.style.webkitClipPath = "";
         if (!w.isConnected) return;
-        CF.sfx?.reveal(card.rarity);
+        CF.sfx?.reveal(card.cleanFace ? "SEC" : card.rarity); // 纯净自绘卡不显示稀有度，翻面音效按 SEC 配
         held.spin(-180);
         setTimeout(unveil, 140);
         // 小图等整段演出放完再画（canvas 画图很吃主线程，放在翻面时画会掉帧）
