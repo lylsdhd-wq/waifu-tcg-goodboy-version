@@ -115,7 +115,8 @@ CF.share = (() => {
   }
 
   // 一张卡：照卡面画（和 card_view 的卡面同一套比例，u 是卡宽的 1%）——边框、立绘、上排两颗、内框、底下的名字、标签、属性、技能、特征、卡号线
-  function drawCard(g, card, art, x, y, w, { glow = true, inSlab = false } = {}) {
+  //   glow 可以是数字（光晕糊开几 px，长图里卡小，光要跟着小）；side: false 时「全向」出框也只从顶上冒出来（长图里左右是别的卡）
+  function drawCard(g, card, art, x, y, w, { glow = true, inSlab = false, side = true } = {}) {
     const h = (w * 7) / 5, u = w / 100, t = tier(card.rarity);
     const clean = !!card.cleanFace;
     const rad = 5.1 * u, bw = clean ? 0 : [0.6, 0.6, 0.6, 0.86, 0.86, 0.86, 1.15, 1.15, 1.43][t] * u;
@@ -123,7 +124,7 @@ CF.share = (() => {
     const plain = CF.util.store.get("cf.face") === "name";
     g.save();
     g.shadowColor = clean ? "rgba(0,0,0,0.45)" : rgba(rc, 0.55);
-    g.shadowBlur = glow ? (clean ? 50 : 80) : 0; // 静态小图不画外面那圈光（图的大小就是卡的大小，光只会剩上面一截）
+    g.shadowBlur = glow ? (typeof glow === "number" ? glow : clean ? 50 : 80) : 0; // 静态小图不画外面那圈光（图的大小就是卡的大小，光只会剩上面一截）
     g.beginPath();
     g.roundRect(x, y, w, h, rad);
     g.fillStyle = clean ? "#0e0b14" : frameFill(g, card.rarity, x, y, w, h);
@@ -298,7 +299,7 @@ CF.share = (() => {
       if (at && art.clear && pm !== "inner" && pm !== "none") {
         g.save();
         g.beginPath();
-        if (pm === "all" && !inSlab) g.rect(fx - 0.26 * fw, fy - 0.3 * fh, fw * 1.52, fh * 1.3);
+        if (pm === "all" && !inSlab && side) g.rect(fx - 0.26 * fw, fy - 0.3 * fh, fw * 1.52, fh * 1.3);
         else g.rect(fx - 0.03 * fw, fy - 0.3 * fh, fw * 1.06, 0.3 * fh + 5 * u);
         g.clip();
         g.drawImage(art.im, at.x, at.y, at.w, at.h);
@@ -495,7 +496,7 @@ CF.share = (() => {
     if (at && art.clear && pm !== "inner" && pm !== "none") {
       g.save();
       g.beginPath();
-      if (pm === "all" && !inSlab) g.rect(fx - 0.26 * fw, fy - 0.3 * fh, fw * 1.52, fh * 1.3);
+      if (pm === "all" && !inSlab && side) g.rect(fx - 0.26 * fw, fy - 0.3 * fh, fw * 1.52, fh * 1.3);
       else g.rect(fx - 0.03 * fw, fy - 0.3 * fh, fw * 1.06, 0.3 * fh + 5 * u);
       g.clip();
       g.drawImage(art.im, at.x, at.y, at.w, at.h);
@@ -943,6 +944,100 @@ CF.share = (() => {
     return { blob: b, w, h };
   }
 
+  // ── 系列长图：一个系列的卡排成瀑布流，炫耀整套收藏（作者要的：只有卡面，或卡面 + 评级盒，一个字都不写） ──
+  //   宽 1080；每张卡照单卡分享图同一套画法（drawCard / drawSlab），画完一张就放掉它的立绘。
+  //   哪一列最短就往哪一列放：评级盒比裸卡高，出框的卡上面多留伸出去的头，自然错开。
+  //   iPhone 的 Safari 一张画布最多约 1677 万像素（4096 × 4096），这里每张最高 14000px，卡多了就平均切成几张。
+  //   slab：true 是「卡面 + 评级盒」（装盒的画成盒子），false 是「只有卡面」（装盒的也只画卡）。存 JPEG（底是不透明的深色）
+  const WALL = { W: 1080, MAXH: 14000 };
+  const wallGeo = (cols) => {
+    const M = cols === 2 ? 64 : 48, G = cols === 2 ? 40 : 28;
+    return { M, G, cw: (WALL.W - 2 * M - (cols - 1) * G) / cols };
+  };
+  // 出框的卡：人物最上面冒出卡多少 px（卡宽 cw）。和 prep 同一份量法（fitOf 量过的有快取），不用解整张立绘
+  async function popTop(card, cw) {
+    const pm = card.popMode || "top";
+    if (!card.id || pm === "inner" || pm === "none") return 0;
+    const u = await within(CF.art.url(card.id), 8000, null);
+    if (!u) return 0;
+    const f = await within(CF.view.fitOf(card.id + "|" + u, u), 8000, null);
+    if (!f?.pop || !f.box) return 0;
+    const at = CF.view.artRect(card, f), h = cw * 1.4;
+    const bw = card.cleanFace ? 0 : [0.6, 0.6, 0.6, 0.86, 0.86, 0.86, 1.15, 1.15, 1.43][tier(card.rarity)] * (cw / 100);
+    const top = Math.max(-0.3, at.t + f.box[1] * at.h); // 卡面画法把出框裁在卡上缘往上 0.3 张卡高
+    return top < -0.005 ? Math.ceil(-top * (h - 2 * bw) - bw + 2) : 0;
+  }
+  // 排版：先量每张多高，再算要切几张、每张怎么排。回传 [{ h, items: [{ card, x, y, w, pad, boxed }] }]
+  async function wallPlan(cards, { slab = true, cols = 3 } = {}) {
+    const { M, G, cw } = wallGeo(cols);
+    const sized = [];
+    for (const card of cards) {
+      const boxed = slab && !!card.slab;
+      const pad = boxed ? 0 : Math.max(0, await popTop(card, cw).catch(() => 0));
+      sized.push({ card, boxed, pad, h: boxed ? (cw * 135.8) / 80.3 : cw * 1.4 + pad });
+    }
+    const lay = (list) => {
+      const colY = Array(cols).fill(M), items = [];
+      for (const it of list) {
+        let k = 0;
+        for (let i = 1; i < cols; i++) if (colY[i] < colY[k] - 0.5) k = i;
+        items.push({ ...it, x: M + k * (cw + G), y: colY[k], w: cw });
+        colY[k] += it.h + G;
+      }
+      return { h: Math.ceil(Math.max(...colY) - G + M), items };
+    };
+    const total = sized.reduce((a, x) => a + x.h + G, 0) / cols + 2 * M;
+    for (let n = Math.max(1, Math.ceil(total / (WALL.MAXH * 0.92))); n <= sized.length; n++) {
+      const per = Math.ceil(sized.length / n), pages = [];
+      for (let i = 0; i < sized.length; i += per) pages.push(lay(sized.slice(i, i + per)));
+      if (pages.every((p) => p.h <= WALL.MAXH)) return pages;
+    }
+    return sized.map((x) => lay([x]));
+  }
+  // 画长图：回传 [{ blob, w, h }]（每张一张图）；onStep(画好几张, 一共几张)；alive() 变 false（面板收了）就停手、放掉画布，回传 null
+  async function wall(cards, { slab = true, cols = 3, onStep, alive = () => true } = {}) {
+    if (!cards.length) return [];
+    const pages = await wallPlan(cards, { slab, cols });
+    if (!alive()) return null;
+    const n = pages.reduce((a, p) => a + p.items.length, 0);
+    let done = 0;
+    onStep?.(0, n);
+    const out = [];
+    for (const p of pages) {
+      const c = Object.assign(document.createElement("canvas"), { width: WALL.W, height: p.h });
+      const g = c.getContext("2d");
+      if (!g) throw new Error("内存不够，关掉别的页面再试，或改成 2 列");
+      const face2 = css("--face2") || "#140a22";
+      g.fillStyle = face2;
+      g.fillRect(0, 0, WALL.W, p.h);
+      const dark = g.createLinearGradient(0, 0, 0, p.h);
+      dark.addColorStop(0, "rgba(255,255,255,0.03)");
+      dark.addColorStop(1, "rgba(8,5,14,0.5)");
+      g.fillStyle = dark;
+      g.fillRect(0, 0, WALL.W, p.h);
+      for (const it of p.items) {
+        if (!alive()) {
+          c.width = c.height = 0;
+          return null;
+        }
+        const art = await prep(it.card).catch(() => null);
+        const deco = it.boxed ? await slabDeco(it.card).catch(() => null) : null;
+        g.save();
+        if (it.boxed) drawSlab(g, it.card, art, it.x + (it.w * 8.4) / 80.3, it.y, (it.w * 63.5) / 80.3, deco);
+        else drawCard(g, it.card, art, it.x, it.y + it.pad, it.w, { glow: Math.round(it.w * 0.12), side: false });
+        g.restore();
+        onStep?.(++done, n);
+        await new Promise((r) => setTimeout(r, 0)); // 让进度条动一下、让浏览器把刚才的立绘收掉
+      }
+      const b = await within(new Promise((res) => c.toBlob(res, "image/jpeg", 0.9)), 15000, null);
+      const w = c.width, h = c.height;
+      c.width = c.height = 0;
+      if (!b) throw new Error("画太久了，再试一次，或改成 2 列");
+      out.push({ blob: b, w, h });
+    }
+    return out;
+  }
+
   // 转成图片档，转完把画布清成 0 × 0：iPhone 的 Safari 给画布的内存有上限，不放掉，改几次市场价就用完了
   const blob = (c) => within(new Promise((res) => c.toBlob(res, "image/png")), 12000, null).then((b) => {
     if (!b) try {
@@ -954,5 +1049,5 @@ CF.share = (() => {
     c.width = c.height = 0;
     return b;
   });
-  return { render, thumb, hd, blob, money, CUR, W, H };
+  return { render, thumb, hd, wall, blob, money, CUR, W, H };
 })();

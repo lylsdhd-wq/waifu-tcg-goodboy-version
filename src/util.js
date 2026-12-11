@@ -390,6 +390,49 @@ CF.backs = (() => {
 })();
 
 // 线条图示（路径取自 Lucide，ISC 授权）
+// 展示柜：玩家自己挑卡组成的卡单（作者：混搭不同系列的卡去炫耀），可以有好几个，各自截成瀑布流长图。
+//   存 cf.shelves = [{ id, n（名字）, ids（卡的 id，照放进来的顺序，可以挪）, at }]。
+//   删掉的卡不从名单里拿掉（删卡有 6 秒撤销）：读的时候只留还在的卡
+CF.shelves = (() => {
+  const U = CF.util, LIST = "cf.shelves";
+  const all = () => (U.store.peek(LIST) || []).filter((x) => x && x.id);
+  const save = (l) => (U.store.set(LIST, l), (CF.rev = (CF.rev || 0) + 1));
+  const get = (id) => all().find((x) => x.id === id) || null;
+  const edit = (id, fn) => save(all().map((x) => (x.id === id ? fn({ ...x, ids: [...(x.ids || [])] }) : x)));
+  const cards = (id) => (get(id)?.ids || []).map((k) => CF.forge?.get(k)).filter(Boolean);
+  const make = (n, ids = []) => {
+    const id = "sh" + U.uid();
+    save([...all(), { id, n: String(n || "").trim().slice(0, 40) || "展示柜", ids: [...new Set(ids)], at: Date.now() }]);
+    return id;
+  };
+  const rename = (id, n) => (n = String(n || "").trim().slice(0, 40)) && edit(id, (x) => ((x.n = n), x));
+  const remove = (id) => {
+    const l = all(), i = l.findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const was = l[i];
+    save(l.filter((x) => x.id !== id));
+    return { undo: () => (get(id) ? false : (save([...all().slice(0, i), was, ...all().slice(i)]), true)) };
+  };
+  const has = (id, cid) => !!get(id)?.ids?.includes(cid);
+  const toggle = (id, cid, on = !has(id, cid)) => (edit(id, (x) => ((x.ids = on ? (x.ids.includes(cid) ? x.ids : [...x.ids, cid]) : x.ids.filter((k) => k !== cid)), x)), on);
+  const order = (id, ids) => edit(id, (x) => ((x.ids = [...ids, ...x.ids.filter((k) => !ids.includes(k))]), x));
+  const of = (cid) => all().filter((x) => x.ids?.includes(cid));
+  // 整份备份带上；还原时卡的 id 可能换过（idMap：旧 id → 新 id），同一个柜子（id 一样）已经有了就不重复加
+  const dump = () => all().map(({ id, n, ids, at }) => ({ id, n, ids, at }));
+  const load = (list, idMap) => {
+    if (!Array.isArray(list)) return 0;
+    const have = all(), add = [];
+    for (const x of list) {
+      if (!x || typeof x.id !== "string" || have.some((h) => h.id === x.id)) continue;
+      const ids = (Array.isArray(x.ids) ? x.ids : []).map((k) => idMap.get(k)).filter(Boolean);
+      add.push({ id: x.id, n: String(x.n || "展示柜").slice(0, 40), ids, at: +x.at || Date.now() });
+    }
+    if (add.length) save([...have, ...add]);
+    return add.length;
+  };
+  return { all, get, cards, make, rename, remove, has, toggle, order, of, dump, load };
+})();
+
 CF.icon = (() => {
   const P = {
     move: '<path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>',

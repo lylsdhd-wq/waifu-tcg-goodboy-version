@@ -1476,3 +1476,27 @@ body.sheet-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .pack-float, .pk-holo b, .pk-sheen, .pk-ticks, .pk-crest::before, .pack-hint, .pack-stage.charging .pack-tilt, .pack-stage.charging .pk-beam { animation: none; }
 }
+
+/* ── 系列长图（瀑布流）：两排选项、进度条、预览 ── */
+.wall-opts { display: grid; gap: 0; transition: opacity 0.2s; }
+.wall-opts.dim { opacity: 0.45; pointer-events: none; }
+.wall-bar { height: 4px; margin: 6px 0 0; border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); opacity: 0; transition: opacity 0.2s; }
+.wall-bar.on { opacity: 1; }
+.wall-bar > i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.25s var(--out); }
+.wall-pv { display: grid; gap: 10px; margin: 14px 0 calc(env(safe-area-inset-bottom) + 12px); }
+.wall-pv img { display: block; width: 100%; height: auto; border-radius: 12px; }
+
+/* ── 展示柜：柜子列表、挑卡清单 ── */
+.shelf-list { margin-top: 4px; }
+.pick-top { position: sticky; top: -1px; z-index: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 0 0 10px; background: color-mix(in srgb, var(--bg2) 96%, transparent); }
+.pick-top input { width: 100%; min-width: 0; }
+.pick-n { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pick-list { display: grid; border-radius: 14px; overflow: hidden; background: var(--card); border: 1px solid var(--line); margin-bottom: calc(env(safe-area-inset-bottom) + 12px); }
+.pick-list .empty { padding: 24px 0; }
+.pick-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; cursor: pointer; }
+.pick-row + .pick-row { border-top: 1px solid var(--line); }
+.pick-row input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.pick-tx { display: grid; gap: 2px; min-width: 0; }
+.pick-tx b { font: 600 15px/1.25 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-tx small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-body .fld + .btn.wide { margin-top: 14px; }

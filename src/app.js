@@ -779,7 +779,8 @@
     return items.map((x, i) => [x, i]).sort((a, b) => by(a[0], b[0]) || a[1] - b[1]).map(([x]) => x);
   }
   // 挪位置：按住一张拖到别的位置，其他的让开（FLIP），放开就记下顺序、改成「自己排」；拖到画面上下缘会自己捲
-  function arrangeGrid(grid) {
+  //   onOrder：不是收藏的排法（展示柜自己的顺序），挪好的顺序交给它存
+  function arrangeGrid(grid, onOrder) {
     grid.classList.add("arrange");
     let d = null, raf = 0;
     const cells = () => [...grid.querySelectorAll(":scope > .mini")];
@@ -841,6 +842,7 @@
       d = null;
       const keys = cells().map((c) => c.dataset.key);
       if (keys.join("\n") === from) return; // 没挪动就不改排法
+      if (onOrder) return void onOrder(keys);
       const old = store.get("cf.order") || [];
       store.set("cf.order", [...keys, ...old.filter((k) => !keys.includes(k))]);
       store.set("cf.sort", "own");
@@ -879,7 +881,7 @@
     b.setAttribute("aria-label", "排列");
     return b;
   };
-  function miniGrid(items) {
+  function miniGrid(items, { onOrder } = {}) {
     const grid = el("div", "grid");
     items.forEach((x, i) => {
       const c = x.card;
@@ -905,7 +907,7 @@
       const w = grid.querySelector(".mini")?.clientWidth;
       if (w) grid.style.setProperty("--k", (w / MINI_W).toFixed(4));
     }).observe(grid);
-    if (arranging) arrangeGrid(grid);
+    if (arranging) arrangeGrid(grid, onOrder);
     else holdToArrange(grid);
     return grid;
   }
@@ -1096,6 +1098,232 @@
     paint();
     return wrap;
   }
+  const after = (s, fn) => (s.close(), setTimeout(fn, 320)); // 先收面板再开下一个（同时开会叠在一起）
+  // ── 展示柜（CF.shelves）：自己挑卡组成的卡单，混搭不同系列，各自截成长图 ──
+  //   收藏页顶上的星星进来：一排一个柜子；柜子页照自己的顺序排（长按挪位置只改这个柜子），右上角截长图、挑卡、改名、删除
+  function shelvesPage() {
+    const w = el("div");
+    const add = btn(null, "plus", "icon", () => nameSheet("新建展示柜", "", (n) => {
+      const id = CF.shelves.make(n);
+      show(() => shelfPage(id));
+      setTimeout(() => pickCards(id), 420);
+    }));
+    add.setAttribute("aria-label", "新建展示柜");
+    w.append(header("展示柜", { right: [add] }));
+    const list = CF.shelves.all();
+    if (!list.length) {
+      w.append(el("p", "empty", "还没有展示柜。点右上角的 + 建一个，或在卡的选单里点「展示柜」把这张放进去"));
+      return w;
+    }
+    const box = el("div", "hd-opts shelf-list");
+    for (const x of list) {
+      const n = CF.shelves.cards(x.id).length;
+      const b = el("button", "hd-opt");
+      b.type = "button";
+      const tx = el("div", "hd-tx");
+      tx.append(el("b", null, x.n), el("span", null, n ? `${n} 张` : "空的"));
+      b.append(icon("star"), tx, icon("right", "chev"));
+      b.onclick = () => show(() => shelfPage(x.id));
+      box.append(b);
+    }
+    w.append(box);
+    return w;
+  }
+  function shelfPage(id) {
+    const w = el("div");
+    const sh = CF.shelves.get(id);
+    if (!sh) return (w.append(header("展示柜不见了")), w);
+    const cards = CF.shelves.cards(id);
+    const wallBtn = btn(null, "image", "icon", () => wallSheet(sh.n, CF.shelves.cards(id)));
+    wallBtn.setAttribute("aria-label", "截成长图");
+    const more = btn(null, "more", "icon", () => shelfMenu(id));
+    more.setAttribute("aria-label", "挑卡、改名、删除");
+    const right = arranging ? [sortBtn()] : [el("small", "hd-n", String(cards.length)), ...(cards.length ? [wallBtn] : []), more];
+    w.append(header(sh.n, { right }));
+    if (!cards.length) {
+      w.append(el("p", "empty", "柜子还是空的"), btn("挑卡", "plus", "primary wide", () => pickCards(id)));
+      return w;
+    }
+    w.append(miniGrid(cards.map((card) => ({ card })), { onOrder: (keys) => CF.shelves.order(id, keys) }));
+    return w;
+  }
+  function shelfMenu(id) {
+    const sh = CF.shelves.get(id);
+    if (!sh) return;
+    openSheet((body, s) => {
+      body.append(el("h2", "sheet-h", sh.n));
+      const list = el("div", "menu-list");
+      list.append(
+        btn("挑卡", "plus", "mrow", () => after(s, () => pickCards(id))),
+        btn("改名", "pencil", "mrow", () => after(s, () => nameSheet("改名", sh.n, (n) => (CF.shelves.rename(id, n), render(0))))),
+        btn("删除展示柜", "trash", "mrow danger", () => {
+          const del = CF.shelves.remove(id);
+          s.close();
+          setTimeout(back, 320);
+          toast(`删掉了「${sh.n}」（卡还在收藏里）`, { ms: 6000, act: del && { label: "撤销", on: () => del.undo() && (toast("放回去了"), render(0)) } });
+        })
+      );
+      body.append(list);
+    });
+  }
+  // 打名字的小面板（新建、改名）
+  function nameSheet(title, val, done) {
+    openSheet((body, s) => {
+      const inp = Object.assign(input(val, "比如「本命」「SEC 全家福」"), { maxLength: 40 });
+      const ok = () => {
+        const n = inp.value.trim();
+        if (!n) return inp.focus();
+        s.close();
+        setTimeout(() => done(n), 320);
+      };
+      inp.onkeydown = (e) => e.key === "Enter" && ok();
+      body.append(el("h2", "sheet-h", title), field("名字", inp), btn("好了", "check", "primary wide", ok));
+      setTimeout(() => inp.focus(), 380);
+    });
+  }
+  // 挑卡：全收藏一排一张，打勾就放进柜子（马上存）；可以搜。收起时柜子页重画
+  function pickCards(id) {
+    if (!CF.shelves.get(id)) return;
+    openSheet((body) => {
+      const all = sortItems(CF.forge.all().map((card) => ({ card }))).map((x) => x.card);
+      const q = Object.assign(el("input"), { type: "search", placeholder: "搜卡名、系列、原作或稀有度…" });
+      const n = el("small", "pick-n");
+      const list = el("div", "pick-list");
+      const count = () => (n.textContent = `已放 ${CF.shelves.cards(id).length} 张`);
+      const paint = () => {
+        const k = q.value.trim().toLowerCase();
+        list.replaceChildren();
+        for (const c of all) {
+          const sealed = isSealed(c);
+          const name = sealed ? "还没拆的卡" : CF.view.fullName(c);
+          const sub = [c.rarity && !sealed ? c.rarity : "", CF.forge.seriesOf(c), c.slab && !sealed ? slabTag(c.slab) : ""].filter(Boolean).join(" · ");
+          if (k && !`${name} ${sub} ${c.title || ""}`.toLowerCase().includes(k)) continue;
+          const row = el("label", "pick-row tap");
+          const box = Object.assign(el("input"), { type: "checkbox", checked: CF.shelves.has(id, c.id) });
+          box.onchange = () => (CF.shelves.toggle(id, c.id, box.checked), count());
+          const tx = el("span", "pick-tx");
+          tx.append(el("b", null, name), el("small", null, sub));
+          row.append(box, tx);
+          list.append(row);
+        }
+        if (!list.firstChild) list.append(el("p", "empty", "没有这样的卡"));
+      };
+      let t = 0;
+      q.oninput = () => (clearTimeout(t), (t = setTimeout(paint, 160)));
+      const top = el("div", "pick-top");
+      top.append(q, n);
+      body.append(el("h2", "sheet-h", "挑卡"), top, list);
+      count();
+      paint();
+    }, { onClose: () => setTimeout(() => render(0), 60) });
+  }
+  // 卡页选单「展示柜」：这张放在哪几个柜子，点一下放进 / 拿出；也可以当场建一个新的
+  function shelfPick(cid) {
+    openSheet((body, s) => {
+      body.append(el("h2", "sheet-h", "放进展示柜"));
+      const list = el("div", "menu-list");
+      const paint = () => {
+        list.replaceChildren();
+        for (const x of CF.shelves.all()) {
+          const on = CF.shelves.has(x.id, cid);
+          const b = btn(x.n, null, "mrow" + (on ? " on" : ""), () => {
+            const now = CF.shelves.toggle(x.id, cid);
+            toast(now ? `放进「${x.n}」了` : `从「${x.n}」拿出来了`);
+            paint();
+          });
+          if (on) b.append(icon("check", "chev"));
+          list.append(b);
+        }
+      };
+      paint();
+      body.append(list, btn("新建展示柜", "plus", "wide ghost", () => after(s, () => nameSheet("新建展示柜", "", (n) => {
+        CF.shelves.make(n, [cid]);
+        toast(`放进「${n}」了`);
+      }))));
+    });
+  }
+  // 系列长图（CF.share.wall）：选「卡面 + 评级盒」或「只有卡面」、2 列或 3 列，画好先看，再存相册 / 分享。
+  //   还没拆的卡不放进去（不先剧透）；iPhone 的分享要在按的那一下叫，画完给一颗按钮
+  const wallPref = () => ({ slab: true, cols: 3, ...(store.peek("cf.wall") || {}) });
+  function wallSheet(name, all) {
+    const cards = all.filter((c) => !isSealed(c));
+    const hid = all.length - cards.length;
+    if (!cards.length) return toast(hid ? "这些卡都还没拆，先拆开再来截" : "这个系列没有卡");
+    openSheet((body, sh) => {
+      const pref = wallPref();
+      let seq = 0, shots = [], urls = [];
+      const drop = () => (urls.forEach((u) => URL.revokeObjectURL(u)), (urls = []), (shots = []));
+      sh.onClose = () => (seq++, drop());
+      const seg = (items, cur, onPick) => {
+        const sg = el("div", "seg");
+        let val = cur;
+        const paint = () => sg.querySelectorAll("button").forEach((b, i) => {
+          const on = b.dataset.v === String(val);
+          b.classList.toggle("on", on);
+          if (on) sg.style.setProperty("--i", i);
+        });
+        for (const [v, label] of items) {
+          const b = btn(label, null, "", () => { if (val === v) return; val = v; paint(); onPick(v); });
+          b.dataset.v = String(v);
+          sg.append(b);
+        }
+        paint();
+        return sg;
+      };
+      const opts = el("div", "wall-opts");
+      const bar = el("div", "wall-bar");
+      const fill = el("i");
+      bar.append(fill);
+      const status = el("div", "hd-stat");
+      const pv = el("div", "wall-pv");
+      const ready = el("div", "hd-ready");
+      const fname = (i, n) => `${(name || "series").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40)}${n > 1 ? `-${i + 1}` : ""}.jpg`;
+      const deliver = async () => {
+        const files = shots.map((x, i) => new File([x.blob], fname(i, shots.length), { type: "image/jpeg" }));
+        if (navigator.canShare?.({ files })) return void (await navigator.share({ files, title: `${name}（${cards.length} 张）` }));
+        files.forEach((f, i) => setTimeout(() => Object.assign(el("a"), { href: urls[i], download: f.name }).click(), i * 400));
+        toast(files.length > 1 ? `存了 ${files.length} 张` : "存好了");
+      };
+      const run = async () => {
+        const n0 = ++seq;
+        drop();
+        pv.replaceChildren();
+        ready.replaceChildren();
+        opts.classList.add("dim");
+        bar.classList.add("on");
+        fill.style.width = "0%";
+        status.textContent = "正在画…";
+        try {
+          const out = await CF.share.wall(cards, {
+            slab: pref.slab, cols: pref.cols, alive: () => n0 === seq,
+            onStep: (d, n) => n0 === seq && ((fill.style.width = `${Math.round((d / n) * 100)}%`), (status.textContent = `正在画 ${d} / ${n}`)),
+          });
+          if (n0 !== seq || !out) return;
+          shots = out;
+          urls = out.map((x) => URL.createObjectURL(x.blob));
+          pv.replaceChildren(...urls.map((u) => Object.assign(el("img"), { src: u, alt: "" })));
+          const size = out.reduce((a, x) => a + x.blob.size, 0);
+          status.textContent = `${out.length > 1 ? `切成 ${out.length} 张 · ` : ""}${cards.length} 张卡 · ${kb(size)}${hid ? ` · 还没拆的 ${hid} 张没放` : ""}`;
+          ready.replaceChildren(btn(out.length > 1 ? `存入相册 / 分享（${out.length} 张）` : "存入相册 / 分享", "share", "primary wide", async () => {
+            try { await deliver(); } catch (e) { if (e?.name !== "AbortError") toast("没存下来：" + (e?.message || e)); }
+          }));
+        } catch (e) {
+          if (n0 !== seq) return;
+          status.textContent = "";
+          toast("没画出来：" + (e?.message || e));
+        } finally {
+          if (n0 === seq) opts.classList.remove("dim"), bar.classList.remove("on");
+        }
+      };
+      const pick = (k) => (v) => ((pref[k] = v), store.set("cf.wall", { slab: pref.slab, cols: pref.cols }), run());
+      opts.append(
+        seg([[true, "卡面 + 评级盒"], [false, "只有卡面"]], pref.slab, pick("slab")),
+        seg([[3, "3 列"], [2, "2 列"]], pref.cols, pick("cols"))
+      );
+      body.append(el("h2", "sheet-h", "系列长图"), opts, bar, status, ready, pv);
+      run();
+    });
+  }
   async function exportSeriesPack(name, cards, bEl) {
     if (!cards.length) return toast("这个系列没有卡");
     if (bEl) (bEl.disabled = true), bEl.classList.add("is-busy");
@@ -1143,8 +1371,10 @@
       paintList();
     });
     vBtn.setAttribute("aria-label", "切换网格与九宫格卡册");
+    const shelfBtn = btn(null, "star", "icon", () => show(shelvesPage));
+    shelfBtn.setAttribute("aria-label", "展示柜");
     const acts = el("div", "hd-acts");
-    acts.append(fBtn, vBtn, sortBtn());
+    acts.append(shelfBtn, fBtn, vBtn, sortBtn());
     hd.append(tt, el("small", null, cards.length ? String(cards.length) : ""), acts);
     w.append(hd, fltWrap, body);
     const paintList = () => {
@@ -1203,6 +1433,9 @@
     const fltActive = () => !!(flt.q.trim() || flt.tag);
     const expBtn = btn(null, "download", "icon", () => exportSeriesPack(name, cards, expBtn));
     expBtn.setAttribute("aria-label", "打包导出本系列");
+    let shown = cards; // 现在画面上的卡（照筛选、排序）：长图照这个排
+    const wallBtn = btn(null, "image", "icon", () => wallSheet(name, shown));
+    wallBtn.setAttribute("aria-label", "整个系列截成长图");
     const fBtn = btn(null, "search", "icon" + (flt.open || fltActive() ? " on" : ""), () => {
       flt.open = !flt.open;
       if (!flt.open && !fltActive()) fltWrap.replaceChildren();
@@ -1217,7 +1450,7 @@
       paintList();
     });
     vBtn.setAttribute("aria-label", "切换网格与九宫格卡册");
-    w.append(header(name, { right: [el("small", "hd-n", String(cards.length)), expBtn, fBtn, vBtn, sortBtn()] }), fltWrap, body);
+    w.append(header(name, { right: [el("small", "hd-n", String(cards.length)), wallBtn, expBtn, fBtn, vBtn, sortBtn()] }), fltWrap, body);
     const paintList = () => {
       fBtn.classList.toggle("on", flt.open || fltActive());
       if (flt.open || fltActive()) {
@@ -1231,8 +1464,9 @@
       } else fltWrap.replaceChildren();
       body.replaceChildren();
       const filtered = applyFilter(cards);
-      if (!filtered.length) { body.append(el("p", "empty", "没有这样的卡")); return; }
+      if (!filtered.length) { shown = []; body.append(el("p", "empty", "没有这样的卡")); return; }
       const ordered = sortItems(filtered.map((card) => ({ card })));
+      shown = ordered.map((x) => x.card);
       if (isBinder()) body.append(binderView(ordered.map((x) => x.card), { key: "s:" + name }));
       else body.append(miniGrid(ordered));
     };
@@ -2333,6 +2567,7 @@
         tile("评级盒", "award", () => later(s, () => slabSheet(card.id)), { sub: slabTag(card.slab) }),
         tile("换卡背", "flip", () => later(s, backSheet)),
         tile("制作海报", "share", () => later(s, () => show(() => sharePage(card.id)))),
+        tile("展示柜", "star", () => later(s, () => shelfPick(card.id)), { sub: CF.shelves.of(card.id).map((x) => x.n).join("、") }),
         tile("高清保存", "image", () => later(s, () => hdSheet(card.id)), { cls: "accent" }),
         tile("导出卡牌", "download", () => later(s, () => exportSheet(card.id))),
         tile("复制一张", "copy", async () => {

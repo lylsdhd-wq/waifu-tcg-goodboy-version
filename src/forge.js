@@ -887,7 +887,8 @@ CF.forge = (() => {
       }
     }
     const backNames = !ids && U.store.get("cf.backNames"); // 整份备份：预设卡背改过的名字也带上
-    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets, ...(backNames && Object.keys(backNames).length ? { backNames } : {}) };
+    const shelves = !ids && CF.shelves ? CF.shelves.dump() : []; // 整份备份：展示柜也带上
+    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets, ...(backNames && Object.keys(backNames).length ? { backNames } : {}), ...(shelves.length ? { shelves } : {}) };
     entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) });
     return new Blob(makeZip(entries), { type: "application/zip" });
   }
@@ -909,6 +910,7 @@ CF.forge = (() => {
       put(card);
       imported.push(card);
     }
+    if (mf.shelves && CF.shelves) CF.shelves.load(mf.shelves, idMap);
     if (mf.backNames && typeof mf.backNames === "object" && CF.backs) {
       const have = U.store.get("cf.backNames") || {};
       for (const [k, n] of Object.entries(mf.backNames)) if (typeof n === "string" && !have[k]) CF.backs.rename(k, n);
