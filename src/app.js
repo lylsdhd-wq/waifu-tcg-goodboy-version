@@ -610,10 +610,118 @@
       box.append(
         opt("抽一张新卡", "让模型写一张", "sparkle", () => (sh.close(), setTimeout(() => show(draw), 220))),
         opt("手动建卡", "自己填，不用模型", "pencil", () => (sh.close(), setTimeout(manualCardSheet, 260))),
-        opt("导入卡牌", ".wtcg.zip 或 JSON", "upload", () => { importInput.click(); sh.close(); })
+        opt("导入卡牌", ".wtcg.zip 或 JSON", "upload", () => { importInput.click(); sh.close(); }),
+        opt("爽一爽", "从收藏里十连，不会多出卡", "bolt", () => (sh.close(), setTimeout(tenPull, 220)))
       );
       body.append(box);
     });
+  }
+  // ── 爽一爽（作者要的）：从自己的收藏里随便抽十张翻开过过瘾，不会多出卡、不改收藏 ──
+  //   不够十张就重复抽；装评级盒的照样带着盒子；还没拆的卡不抽（不剧透）。
+  //   卡面一律用静态小图（CF.share.thumb，和节能模式同一套），十张活的卡面同时在画面上 Safari 会卡死。
+  //   翻牌只用 scaleX 收起再展开，不用 3D 正反两面（Safari 会抢排序闪）。点翻开的卡进卡页，回来还是这一轮
+  function dealTen() {
+    const pool = CF.forge.all().filter((c) => !isSealed(c));
+    if (!pool.length) return null;
+    const bag = [], out = [];
+    while (out.length < 10) {
+      if (!bag.length) bag.push(...pool);
+      out.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0].id);
+    }
+    return out;
+  }
+  function tenPull() {
+    const hand = dealTen();
+    if (!hand) return toast("收藏里还没有拆开的卡");
+    const st = { hand, open: new Set(), fresh: true };
+    show(() => pullPage(st));
+  }
+  // 小图：有存好的就用（节能模式开着时顺便存起来）；没有就现画一张放在记忆体，一次画一张
+  const pullUrls = new Map();
+  let pulling = Promise.resolve();
+  const pullThumb = (c) => {
+    if (thumbs()[c.id]) return CF.art.url(THUMB(c.id));
+    if (eco()) return ensureThumb(c).then(() => (thumbs()[c.id] ? CF.art.url(THUMB(c.id)) : null));
+    if (pullUrls.has(c.id)) return pullUrls.get(c.id);
+    const p = (pulling = pulling.then(async () => {
+      const r = await CF.share?.thumb?.(c).catch(() => null);
+      return r ? URL.createObjectURL(r.blob) : null;
+    }));
+    pullUrls.set(c.id, p);
+    if (pullUrls.size > 40) {
+      const [k, old] = pullUrls.entries().next().value;
+      pullUrls.delete(k);
+      old.then((u) => u && URL.revokeObjectURL(u));
+    }
+    return p;
+  };
+  function pullPage(st) {
+    const w = el("div", "pull-pg");
+    w.append(header("爽一爽"));
+    const grid = el("div", "pull");
+    const go = btn("全部翻开", null, "primary wide", () => {
+      if (st.open.size >= st.hand.length) {
+        const hand = dealTen();
+        if (!hand) return toast("收藏里还没有拆开的卡");
+        st.hand = hand;
+        st.open = new Set();
+        st.fresh = true;
+        return deal();
+      }
+      let k = 0;
+      [...grid.children].forEach((slot, i) => { if (!st.open.has(i)) setTimeout(() => flip(i, slot), 150 * k++); });
+    });
+    const paintGo = () => (go.lastChild.textContent = st.open.size >= st.hand.length ? "再来十连" : "全部翻开");
+    const faceOf = (c) => {
+      const t = ecoTile(c);
+      const im = Object.assign(el("img", "eco-img" + (c.slab ? " slab" : "")), { alt: "", decoding: "async" });
+      im.onload = () => t.classList.add("has-img");
+      t.append(im);
+      pullThumb(c).then((u) => u && (im.src = u), () => {});
+      return t;
+    };
+    const flip = (i, slot) => {
+      if (st.open.has(i)) return;
+      st.open.add(i);
+      paintGo();
+      const c = CF.forge.get(st.hand[i]);
+      const inner = slot.firstChild;
+      CF.sfx?.flip();
+      const shut = inner.animate([{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], { duration: 110, easing: "ease-in" });
+      shut.finished.then(() => {
+        slot.classList.add("open");
+        inner.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 220, easing: "cubic-bezier(0.2, 1.4, 0.4, 1)" });
+        if (!c) return;
+        const t = hitOf(c);
+        if (t >= 3) slot.classList.add("hit", t >= 6 ? "big" : "warm", "pop");
+        if (c.cleanFace || t >= 6) CF.sfx?.reveal(c.cleanFace ? "SEC" : c.rarity); // 纯净自绘卡不显示稀有度，音效按 SEC 配
+      });
+    };
+    // SSR 起翻开时一圈稀有度色的光，SP 起更亮；纯净卡不显示稀有度，不发光
+    const hitOf = (c) => (shownRarity(c) ? CF.view.tierOf(shownRarity(c)) : 0);
+    const slotOf = (id, i) => {
+      const c = CF.forge.get(id);
+      const t = c && st.open.has(i) ? hitOf(c) : 0;
+      const slot = el("div", "pull-slot" + (c ? " r-" + shownRarity(c).toLowerCase() : "") + (st.fresh ? " rise" : "") + (st.open.has(i) ? " open" : "") + (t >= 3 ? (t >= 6 ? " hit big" : " hit warm") : ""));
+      slot.style.setProperty("--d", i);
+      const inner = el("div", "pull-in");
+      slot.append(inner);
+      if (!c) return slot; // 抽到以后被删掉的卡：留个空位
+      const back = el("div", "pull-back"), face = el("div", "pull-face");
+      back.append(CF.view.reverse({ mini: true, card: c }));
+      face.append(faceOf(c));
+      inner.append(back, face);
+      slot.addEventListener("click", () => (st.open.has(i) ? show(() => cardPage(c.id, { sealed: false }), { from: slot }) : flip(i, slot)));
+      return slot;
+    };
+    const deal = () => {
+      grid.replaceChildren(...st.hand.map(slotOf));
+      st.fresh = false;
+      paintGo();
+    };
+    deal();
+    w.append(grid, go);
+    return w;
   }
   // 底栏只放图示：只有两个去处，九宫格和齿轮一看就懂；读屏照样念「收藏」「设置」
   const dockBtns = [btn(null, "grid", "tab", () => tab(home)), btn(null, "plus", "draw", addCardSheet), btn(null, "settings", "tab", () => tab(settings))];
