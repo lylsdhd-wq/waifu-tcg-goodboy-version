@@ -3457,6 +3457,7 @@
     for (const [v, label] of [["0", "关"], ["1", "开"]]) {
       const b = btn(label, null, "", () => {
         store.set("cf.anyKind", v === "1");
+        CF.rev = (CF.rev || 0) + 1; // 让返回时的设置首页重新搭，显示新值
         if (v === "0" && draft.cast) (draft.cast = ""), saveDraft();
         paintAny();
       });
