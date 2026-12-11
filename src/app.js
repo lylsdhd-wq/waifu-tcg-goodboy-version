@@ -30,20 +30,37 @@
   // ── 小工具 ──
   // 收藏存不进去：晚一拍再说（盖过紧接着那条「存好了」）
   addEventListener("cf-store-full", () => setTimeout(() => toast("没存进去：手机给网页的空间满了，删几张卡或先导出备份"), 0));
-  // 同一时间只留一条：新的一来，旧的先淡掉，不叠在同一个位置
-  let lastToast = null, copying = false;
+  // 同一时间只留一条：新的一来，旧的先淡掉，不叠在同一个位置。
+  //   带「撤销」的那条例外：倒数还没完就不让普通提示把它挤掉（普通的那条浮在它上面一格）
+  //   出错的提示（「没…：」「…失败：」开头）带红边、多停一会儿，一眼分得出来
+  let lastToast = null, actToast = null, copying = false;
+  const fadeToast = (x) => x && (clearTimeout(x._t), x.classList.remove("on"), setTimeout(() => x.remove(), 300));
   function toast(msg, { hold = false, act = null, ms = 2400 } = {}) {
-    const t = el("div", "toast" + (act ? " has-act" : ""), msg);
+    const bad = typeof msg === "string" && /^(没|[^：]{0,8}失败)[^：]{0,10}：/.test(msg);
+    const t = el("div", "toast" + (act ? " has-act" : "") + (bad ? " bad" : ""), msg);
     // act：后面带一颗按钮（「撤销」），按了就收起
-    if (act) t.append(btn(act.label, null, "toast-act", () => (clearTimeout(t._t), t.classList.remove("on"), setTimeout(() => t.remove(), 300), act.on())));
-    const fade = (x) => (x.classList.remove("on"), setTimeout(() => x.remove(), 300));
-    if (lastToast?.isConnected) (clearTimeout(lastToast._t), fade(lastToast));
-    lastToast = t;
+    if (act) t.append(btn(act.label, null, "toast-act", () => (fadeToast(t), act.on())));
+    if (lastToast?.isConnected) fadeToast(lastToast);
+    if (act && actToast?.isConnected) fadeToast(actToast);
+    if (act) (actToast = t), (lastToast = null);
+    else {
+      lastToast = t;
+      if (actToast?.isConnected && actToast.classList.contains("on")) t.classList.add("lift");
+    }
     document.body.append(t);
     requestAnimationFrame(() => t.classList.add("on"));
-    if (!hold) t._t = setTimeout(() => fade(t), ms); // hold：一直留着，等下一条来换掉
+    if (!hold) t._t = setTimeout(() => fadeToast(t), bad ? Math.max(ms, 3600) : ms); // hold：一直留着，等下一条来换掉
     return t;
   }
+  // 「正在…」那种一直留着的提示：做完了收掉（已经被别的提示换掉就不管）
+  const settleToast = (t) => t && t === lastToast && fadeToast(t);
+  // 选好的图先缩成合适的大小（大图要一两秒）：这段时间提示「正在处理图片…」；
+  //   出错（读不了的格式、手机空间满了）要说出来，不能按了没反应
+  let picking = null;
+  const slimPick = async (f, max) => ((picking = toast("正在处理图片…", { hold: true })), CF.art.slim ? CF.art.slim(f, { max }) : f);
+  const artPick = (fn) => async (...a) => {
+    try { await fn(...a); } catch (e) { toast("没放进去：" + (e?.message || e)); } finally { settleToast(picking); picking = null; }
+  };
   const btn = (label, ic, cls, on) => {
     const b = el("button", "btn" + (cls ? " " + cls : ""));
     b.type = "button";
@@ -152,7 +169,15 @@
     const keepBtn = onKeep ? btn("就用这版", "check", "primary", keepNow) : null;
     if (keepBtn) keepBtn.hidden = true;
     const acts = el("div", "busy-acts");
-    acts.append(look, ...(keepBtn ? [keepBtn] : []), btn("取消", null, "ghost", () => ctl.abort()));
+    // 取消要按两下：第一下变成「再按一次停止」，2.5 秒没按就变回来（写到一半误碰就全没了）
+    let armed = 0;
+    const cancelBtn = btn("取消", null, "ghost", () => {
+      if (armed) return ctl.abort();
+      cancelBtn.querySelector("span").textContent = "再按一次停止";
+      cancelBtn.classList.add("danger");
+      armed = setTimeout(() => ((armed = 0), (cancelBtn.querySelector("span").textContent = "取消"), cancelBtn.classList.remove("danger")), 2500);
+    });
+    acts.append(look, ...(keepBtn ? [keepBtn] : []), cancelBtn);
     box.append(el("span", "spin"), step, n, what, tail, acts);
     o.append(box);
     document.body.append(o);
@@ -241,7 +266,8 @@
     grab.type = "button";
     grab.setAttribute("aria-label", "收起");
     grab.onclick = () => history.back();
-    head.append(grab, btn("完成", null, "sm done", () => history.back()));
+    // 「完成」：面板自己有「存」的（评级盒），按「完成」就是存好再收；其他面板改了就算数，直接收
+    head.append(grab, btn("完成", null, "sm done", () => (s.onDone ? s.onDone() : history.back())));
     const body = el("div", "sheet-body");
     panel.append(head, body);
     // 往下拖就收起：拖顶上那一条，或里面已经捲到最上面时往下拖；拖超过 90px（或甩得快）就收，不然弹回去
@@ -1069,7 +1095,7 @@
   }
   async function exportSeriesPack(name, cards, bEl) {
     if (!cards.length) return toast("这个系列没有卡");
-    if (bEl) bEl.disabled = true;
+    if (bEl) (bEl.disabled = true), bEl.classList.add("is-busy");
     try {
       const blob = await CF.forge.exportZip(cards.map((c) => c.id));
       const safe = (name || "series").replace(/[\\/:*?"<>|]/g, "_").slice(0, 40);
@@ -1077,6 +1103,7 @@
       const fObj = new File([blob], fname, { type: "application/zip" });
       if (navigator.canShare?.({ files: [fObj] })) {
         await navigator.share({ files: [fObj], title: `${name} 系列卡包（${cards.length} 张）` });
+        toast(`已打包导出 ${cards.length} 张（${kb(blob.size)}）`); // 走分享和走下载一样都说一声
       } else {
         const u = URL.createObjectURL(blob);
         const a = Object.assign(el("a"), { href: u, download: fname });
@@ -1087,7 +1114,7 @@
     } catch (e) {
       if (e?.name !== "AbortError") toast("打包失败：" + (e?.message || e));
     } finally {
-      if (bEl) bEl.disabled = false;
+      if (bEl) (bEl.disabled = false), bEl.classList.remove("is-busy");
     }
   }
   function home() {
@@ -1698,12 +1725,22 @@
     } else if (n.searched) w.append(el("p", "meta", "搜过了，这个模型没有回报是哪些网页。"));
     else if (CF.gemini.live("notes")) w.append(el("p", "meta", CF.gemini.canSearch(CF.gemini.use("notes").p, CF.gemini.use("notes").m) ? "这次没有搜索，内容是凭记忆写的。" : "这个模型不能联网搜索，内容是凭记忆写的。"));
     if (n.queries?.length) w.append(el("p", "meta", `搜的关键词：${n.queries.join("、")}`));
-    w.append(btn("照这份资料生成", "sparkle", "primary wide sticky", () => {
+    const cleaned = () => {
       const clean = clone(n);
       for (const s of clean.sections || []) s.items = s.items.filter((x) => x.text.trim());
       clean.lines = (clean.lines || []).filter((x) => x.text.trim());
       clean.terms = (clean.terms || []).filter((x) => x.n.trim());
       clean.player = String(clean.player || "").trim();
+      return clean;
+    };
+    // 在这页改的东西随手存进「存的原作资料」：按返回离开也不会白改（以前只有按「照这份资料生成」才存）
+    let saveT = 0;
+    const saveSoon = () => (clearTimeout(saveT), (saveT = setTimeout(() => lib.put(cleaned(), draft.work, draft.name, draft.focus), 500)));
+    w.addEventListener("input", saveSoon);
+    w.addEventListener("click", (e) => e.target.closest?.("button") && saveSoon());
+    w.append(btn("照这份资料生成", "sparkle", "primary wide sticky", () => {
+      clearTimeout(saveT);
+      const clean = cleaned();
       lib.put(clean, draft.work, draft.name, draft.focus); // 改过的也存
       goMake({ mode: "canon", work: draft.work, name: draft.name, focus: draft.focus, theme: draft.theme, pre: draft.pre, notes: clean });
     }));
@@ -1872,7 +1909,7 @@
       lkCell.append(el("span", "k", "壳"), lkV, icon("down"), lkSel);
       cells.append(serCell, newRow, lkCell, grCell, lbCell, ...cgcRows, ceCell);
       body.append(cells);
-      body.append(btn(had ? "存好" : "装进去", "award", "primary wide", () => {
+      const save = () => {
         const now = CF.forge.get(id);
         const keepFrom = sl.series || now.from || "";
         const nextMeta = { ...now, ...(keepFrom ? { from: keepFrom } : {}) };
@@ -1880,7 +1917,10 @@
         sh.close();
         toast(had ? "存好了" : "装进去了");
         setTimeout(() => render(0), 300);
-      }));
+      };
+      body.append(btn(had ? "存好" : "装进去", "award", "primary wide", save));
+      // 已经装着的：顶上「完成」等于存好（以前按「完成」改的东西全丢）；还没装的「完成」照旧是不装、收起
+      if (had) sh.onDone = save;
       if (had) body.append(btn("拿出来", "x", "ghost slab-out", () => {
         const now = CF.forge.get(id);
         const keepFrom = now.slab?.series || now.from || "";
@@ -2143,43 +2183,68 @@
     const acts = el("div", "acts");
     const file = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
     // 换了图：超大图先自动瘦身再存，位置大小回到预设，直接进「调整立绘」（无叠页动画省内存）
-    file.onchange = async () => {
+    file.onchange = artPick(async () => {
       const f = file.files[0];
       file.value = "";
       if (!f) return;
-      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      const b = await slimPick(f, 2048);
       await CF.art.put(card.id, b);
       const c = CF.forge.get(card.id);
       delete c.artFit;
       CF.forge.put(c);
       show(() => artPage(card.id), { still: true });
-    };
+    });
     // 立绘：还没有就直接选图；有了就问要换一张、调位置还是拿掉
     // 出框卡的背景（作者要的：人物自己抠好，背景另外上传）：铺满卡里面，人物照样出框
     const bgFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
-    bgFile.onchange = async () => {
+    bgFile.onchange = artPick(async () => {
       const f = bgFile.files[0];
       bgFile.value = "";
       if (!f) return;
-      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      const b = await slimPick(f, 2048);
       await CF.art.put(CF.view.BG(card.id), b);
       const c = CF.forge.get(card.id);
       delete c.bgFit; // 换了背景：位置、大小回到预设
       CF.forge.put(c); // 收藏记一笔改过（留着的旧页重新搭）
       show(() => artPage(card.id, { mode: "bg" }), { still: true }); // 直接进调整，切在「背景」
-    };
+    });
     // 烫金签名（作者要的：自己做好的签名图盖在卡面上）：另外上传，规则和背景一样，换了直接进调整、切在「签名」
     const signFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
-    signFile.onchange = async () => {
+    signFile.onchange = artPick(async () => {
       const f = signFile.files[0];
       signFile.value = "";
       if (!f) return;
-      const b = CF.art.slim ? await CF.art.slim(f, { max: 1200 }) : f;
+      const b = await slimPick(f, 1200);
       await CF.art.put(CF.view.SIGN(card.id), b);
       const c = CF.forge.get(card.id);
       delete c.signFit; // 换了签名：位置、大小回到预设
       CF.forge.put(c);
       show(() => artPage(card.id, { mode: "sign" }), { still: true });
+    });
+    // 拿掉立绘、背景、签名：跟删卡一样直接拿掉、底下给 6 秒「撤销」（原图先留在手上，撤销就原样放回去，位置也回来）
+    const takeOff = async (s, keys, fitKeys) => {
+      const blobs = await Promise.all(keys.map((k) => (CF.art.get ? CF.art.get(k) : null)));
+      const before = CF.forge.get(card.id) || {};
+      const oldFits = Object.fromEntries(fitKeys.filter((k) => k in before).map((k) => [k, before[k]]));
+      for (const k of keys) await CF.art.del(k);
+      const c = CF.forge.get(card.id);
+      if (c) (fitKeys.forEach((k) => delete c[k]), CF.forge.put(c));
+      s.close();
+      const onCard = () => cur?.querySelector(".flip") && stack.length && render();
+      toast("拿掉了", {
+        ms: 6000,
+        act: blobs.some(Boolean) && {
+          label: "撤销",
+          on: async () => {
+            for (let i = 0; i < keys.length; i++) if (blobs[i]) await CF.art.put(keys[i], blobs[i]);
+            const now = CF.forge.get(card.id);
+            if (now) (Object.assign(now, oldFits), CF.forge.put(now));
+            toast("放回去了");
+            onCard();
+          },
+        },
+      });
+      setTimeout(onCard, 300);
     };
     const artBtn = () => Promise.all([CF.art.url(card.id), CF.view.artKind(card), CF.art.url(CF.view.BG(card.id)), CF.art.url(CF.view.SIGN(card.id))]).then(([u, kind, bg, sign]) => {
       if (!u) return file.click();
@@ -2190,35 +2255,10 @@
           btn("调位置和大小", "move", "", () => (s.close(), setTimeout(() => show(() => artPage(card.id), { still: true }), 260))),
           btn(card.spatial?.on ? "空间场景（已开启）" : "空间场景", "layers", "", () => (s.close(), setTimeout(() => show(() => spatialPage(card.id), { still: true }), 260))),
           ...(kind === "pop" || bg || card.cleanFace ? [btn(bg ? "换背景" : "加背景", "image", "", () => (bgFile.click(), s.close()))] : []),
-          ...(bg ? [btn("拿掉背景", "trash", "ghost", async () => {
-            await CF.art.del(CF.view.BG(card.id));
-            const c = CF.forge.get(card.id);
-            delete c.bgFit;
-            CF.forge.put(c);
-            s.close();
-            toast("拿掉了");
-            setTimeout(() => render(), 300);
-          })] : []),
+          ...(bg ? [btn("拿掉背景", "trash", "ghost", () => takeOff(s, [CF.view.BG(card.id)], ["bgFit"]))] : []),
           btn(sign ? "换签名" : "加签名", "pencil", "", () => (signFile.click(), s.close())),
-          ...(sign ? [btn("拿掉签名", "trash", "ghost", async () => {
-            await CF.art.del(CF.view.SIGN(card.id));
-            const c = CF.forge.get(card.id);
-            delete c.signFit;
-            CF.forge.put(c);
-            s.close();
-            toast("拿掉了");
-            setTimeout(() => render(), 300);
-          })] : []),
-          btn("拿掉立绘", "trash", "ghost", async () => {
-            await CF.art.del(card.id);
-            await CF.art.del(CF.view.BG(card.id)); // 背景是跟着出框人物用的，一起拿掉
-            const c = CF.forge.get(card.id);
-            delete c.artFit;
-            CF.forge.put(c);
-            s.close();
-            toast("拿掉了");
-            setTimeout(() => render(), 300);
-          })
+          ...(sign ? [btn("拿掉签名", "trash", "ghost", () => takeOff(s, [CF.view.SIGN(card.id)], ["signFit"]))] : []),
+          btn("拿掉立绘", "trash", "ghost", () => takeOff(s, [card.id, CF.view.BG(card.id)], ["artFit", "bgFit"])) // 背景是跟着出框人物用的，一起拿掉
         );
         body.append(row);
       });
@@ -2239,16 +2279,16 @@
       rearEl = nr;
       if (held.showing() === "front") held.spin(180);
     };
-    backFile.onchange = async () => {
+    backFile.onchange = artPick(async () => {
       const f = backFile.files[0];
       backFile.value = "";
       if (!f) return;
-      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
-      await CF.art.put(CF.view.BACK_KEY, b);
+      const b = await slimPick(f, 2048);
+      await CF.art.put(card.id + "#back", b); // 卡页里上传的只给这一张用（全部卡的卡背在设置里换）
       useBack("own");
-    };
+    });
     const backSheet = async () => {
-      const own = await CF.art.url(CF.view.BACK_KEY);
+      const own = (await CF.art.url(card.id + "#back")) || (await CF.art.url(CF.view.BACK_KEY));
       openSheet((body, sh) => {
         body.append(el("h2", "sheet-h", "卡背"));
         const now = card.back || (own ? "own" : "def");
@@ -2261,7 +2301,7 @@
           grid.append(b);
         };
         for (const b of CF.view.BACKS) opt(b.k, b.n, CF.view.reverse({ mini: true, k: b.k }), () => (sh.close(), setTimeout(() => useBack(b.k), 200)));
-        if (own) opt("own", "自己的", CF.view.reverse({ mini: true, k: "own" }), () => (sh.close(), setTimeout(() => useBack("own"), 200)));
+        if (own) opt("own", "自己的", CF.view.reverse({ mini: true, card: { id: card.id, back: "own" } }), () => (sh.close(), setTimeout(() => useBack("own"), 200)));
         const up = el("div", "back-up");
         up.append(icon("plus"));
         opt("", own ? "换一张" : "上传", up, () => (sh.close(), backFile.click()));
@@ -2299,9 +2339,13 @@
         }),
         ...(nt ? [tile("同资料抽卡", "wand", () => later(s, () => {
           lib.put(clone(nt.data), nt.work, nt.name, nt.focus || "");
+          // 抽卡页上原本写到一半的会被换掉：给 6 秒撤销，换回原来的
+          const was = clone(draft);
+          const lost = (was.pre || was.theme || "").trim() || (was.mode === "canon" && was.work && (was.work !== nt.work || was.name !== nt.name));
           Object.assign(draft, { mode: "canon", work: nt.work, name: nt.name, focus: nt.focus || "", pre: "", theme: "" });
           saveDraft();
           show(draw);
+          if (lost) toast("抽卡页换成这张的资料了", { ms: 6000, act: { label: "换回来", on: () => (Object.assign(draft, was), saveDraft(), stack.at(-1) === draw && render(0), toast("换回原来的了")) } });
         }))] : []),
         // 删除不再先问：直接删，底下出现「撤销」，6 秒内按了就原样放回去（立绘也还在）
         tile("删除", "trash", () => {
@@ -3112,13 +3156,13 @@
     const pickRep = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
     let repTarget = "";
 
-    pickAdd.onchange = async () => {
+    pickAdd.onchange = artPick(async () => {
       const f = pickAdd.files[0];
       pickAdd.value = "";
       if (!f) return;
       if (sp.layers.length >= 12) return toast("最多添加 12 个独立图层");
       const lid = "l" + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
-      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      const b = await slimPick(f, 2048);
       await CF.art.put(CF.view.SP(id, lid), b);
       addedBlobs.add(lid);
       sp.on = true;
@@ -3130,13 +3174,13 @@
       rebuildCard();
       paintChips();
       paintControls();
-    };
+    });
 
-    pickRep.onchange = async () => {
+    pickRep.onchange = artPick(async () => {
       const f = pickRep.files[0];
       pickRep.value = "";
       if (!f) return;
-      const b = CF.art.slim ? await CF.art.slim(f, { max: 2048 }) : f;
+      const b = await slimPick(f, 2048);
       const key = repTarget === "art" ? id : repTarget === "bg" ? CF.view.BG(id) : repTarget && CF.view.SP(id, repTarget);
       if (key && !origBlobs.has(key) && !addedBlobs.has(repTarget) && CF.art.get) origBlobs.set(key, await CF.art.get(key));
       if (repTarget === "art") {
@@ -3151,7 +3195,7 @@
       rebuildCard();
       paintChips();
       paintControls();
-    };
+    });
 
     const zTag = (z) => (z > 0.05 ? `+${Math.round(z * 100)}` : `${Math.round(z * 100)}`);
     const paintChips = () => {
@@ -3424,7 +3468,7 @@
     f.append(el("h3", null, "卡面"), face);
     const ecoSeg = el("div", "seg");
     const paintEco = () => ecoSeg.querySelectorAll("button").forEach((b, i) => { const on = (b.dataset.v === "1") === eco(); b.classList.toggle("on", on); if (on) ecoSeg.style.setProperty("--i", i); });
-    for (const [v, label] of [["1", "开"], ["0", "关"]]) {
+    for (const [v, label] of [["0", "关"], ["1", "开"]]) { // 开关一律「关｜开」：开在右边，跟系统开关一样
       const b = btn(label, null, "", () => { store.set("cf.eco", v === "1"); CF.rev = (CF.rev || 0) + 1; paintEco(); });
       b.dataset.v = v;
       ecoSeg.append(b);
@@ -3445,20 +3489,22 @@
     const paintBack = () => backPv.replaceChildren(CF.view.reverse({ mini: true }));
     paintBack();
     const backFile = Object.assign(el("input"), { type: "file", accept: "image/*", hidden: true });
-    backFile.onchange = async () => {
+    backFile.onchange = artPick(async () => {
       const fl = backFile.files[0];
       backFile.value = "";
       if (!fl) return;
-      const b = CF.art.slim ? await CF.art.slim(fl, { max: 2048 }) : fl;
+      const b = await slimPick(fl, 2048);
       await CF.art.put(CF.view.BACK_KEY, b);
       paintBack();
       toast("卡背换好了");
-    };
+    });
     const backBtns = el("div", "back-btns");
     backBtns.append(btn("上传卡背", "image", "", () => backFile.click()), btn("用预设", "undo", "ghost", async () => {
+      // 自己上传的那张拿掉以后就没了：给 6 秒撤销
+      const old = CF.art.get ? await CF.art.get(CF.view.BACK_KEY) : null;
       await CF.art.del(CF.view.BACK_KEY);
       paintBack();
-      toast("换回预设了");
+      toast("换回预设了", old ? { ms: 6000, act: { label: "撤销", on: async () => (await CF.art.put(CF.view.BACK_KEY, old), backPv.isConnected && paintBack(), toast("放回去了")) } } : {});
     }), backFile);
     backRow.append(backPv, backBtns);
     f.append(el("h3", null, "默认卡背"), backRow);
@@ -3497,6 +3543,7 @@
     paintOff();
     const dl = btn("下载离线字体", "download", "", async () => {
       dl.disabled = true;
+      dl.classList.add("is-busy");
       try {
         const n = await CF.fonts.download((d, all) => (offState.textContent = `下载中 ${d} / ${all}`));
         toast(`存好了 ${n} 个字体档`);
@@ -3504,6 +3551,7 @@
         toast("没下载好：" + err.message);
       }
       dl.disabled = false;
+      dl.classList.remove("is-busy");
       paintOff();
     });
     const offRow = el("div", "off-row");
@@ -3554,6 +3602,7 @@
         const x = cur(), k = CF.gemini.settings().keys[x.p];
         if (!k) return toast(`先填 ${P[x.p].name} 的 Key`);
         pull.disabled = true;
+        pull.classList.add("is-busy");
         try {
           const list = await CF.gemini.models(x.p, k);
           if (!list.length) throw new Error("这把 Key 没有能用的模型");
@@ -3565,9 +3614,11 @@
           toast("没拉到：" + err.message);
         }
         pull.disabled = false;
+        pull.classList.remove("is-busy");
       });
       const testBtn = btn("测试", "check", "sm", async () => {
         testBtn.disabled = true;
+        testBtn.classList.add("is-busy");
         try {
           await CF.gemini.test(slot);
           toast("接上了");
@@ -3575,6 +3626,7 @@
           toast("没接上：" + err.message);
         }
         testBtn.disabled = false;
+        testBtn.classList.remove("is-busy");
       });
       const mrow = el("div", "model-row");
       mrow.append(model, pull, testBtn);
@@ -3628,12 +3680,14 @@
     };
     const backupZip = btn("无损备份全部（.wtcg.zip）", "layers", "", async () => {
       backupZip.disabled = true;
+      backupZip.classList.add("is-busy");
       try {
         const b = await CF.forge.exportZip();
         const fname = "WaifuTCG-完整备份.wtcg.zip";
         const fObj = new File([b], fname, { type: "application/zip" });
         if (navigator.canShare?.({ files: [fObj] })) {
           await navigator.share({ files: [fObj], title: "Waifu TCG 完整备份" });
+          toast(`已备份（${kb(b.size)}）`);
         } else {
           const u = URL.createObjectURL(b);
           const a = Object.assign(el("a"), { href: u, download: fname });
@@ -3645,6 +3699,7 @@
         if (e?.name !== "AbortError") toast("备份失败：" + (e?.message || e));
       } finally {
         backupZip.disabled = false;
+        backupZip.classList.remove("is-busy");
       }
     });
     f.append(
@@ -3662,7 +3717,14 @@
         list.replaceChildren();
         for (const x of lib.all()) {
           const r = el("div", "saved-row");
-          r.append(el("span", null, `${x.work} · ${x.name}${x.focus ? ` · ${x.focus}` : ""}`), el("small", null, day(x.t)), btn(null, "trash", "icon sm", () => (lib.del(x.key), (CF.rev = (CF.rev || 0) + 1), paintSaved(), toast("删掉了"))));
+          r.append(el("span", null, `${x.work} · ${x.name}${x.focus ? ` · ${x.focus}` : ""}`), el("small", null, day(x.t)), btn(null, "trash", "icon sm", () => {
+            // 直接删、给 6 秒撤销（整理一份资料要联网搜好一阵，误删很可惜）
+            const before = lib.all();
+            lib.del(x.key);
+            CF.rev = (CF.rev || 0) + 1;
+            paintSaved();
+            toast("删掉了", { ms: 6000, act: { label: "撤销", on: () => (store.set("cf.notes", before), (CF.rev = (CF.rev || 0) + 1), list.isConnected && paintSaved(), toast("放回去了")) } });
+          }));
           list.append(r);
         }
       };
@@ -3715,7 +3777,7 @@
       b.classList.toggle("on", on);
       if (on) sfxSeg.style.setProperty("--i", i);
     });
-    for (const [v, label] of [["1", "开"], ["0", "关"]]) {
+    for (const [v, label] of [["0", "关"], ["1", "开"]]) { // 开关一律「关｜开」：开在右边，跟系统开关一样
       const b = btn(label, null, "", () => {
         store.set("cf.sfx", v === "1");
         paintSfx();
