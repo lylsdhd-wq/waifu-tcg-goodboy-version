@@ -826,9 +826,9 @@
       };
       requestAnimationFrame(syncK);
       nav.replaceChildren();
-      const prev = btn("上一页", "left", "ghost sm", () => { if (pg > 0) { pg--; CF.sfx?.page(); paint(); } });
+      const prev = btn("上一页", "left", "ghost sm", () => { if (pg > 0) { pg--; CF.sfx?.page(-1); paint(); } });
       prev.disabled = pg <= 0;
-      const next = btn("下一页", "right", "ghost sm", () => { if (pg < total - 1) { pg++; CF.sfx?.page(); paint(); } });
+      const next = btn("下一页", "right", "ghost sm", () => { if (pg < total - 1) { pg++; CF.sfx?.page(1); paint(); } });
       next.disabled = pg >= total - 1;
       const dots = el("div", "binder-dots");
       if (total <= 7) {
@@ -843,8 +843,8 @@
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
         swiped = true;
-        if (dx < 0 && pg < total - 1) { pg++; CF.sfx?.page(); paint(); }
-        else if (dx > 0 && pg > 0) { pg--; CF.sfx?.page(); paint(); }
+        if (dx < 0 && pg < total - 1) { pg++; CF.sfx?.page(1); paint(); }
+        else if (dx > 0 && pg > 0) { pg--; CF.sfx?.page(-1); paint(); }
       }
     });
     sheet.append(grid);

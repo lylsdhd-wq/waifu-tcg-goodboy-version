@@ -382,18 +382,66 @@ CF.sfx = (() => {
       }
     });
   }
+  // 点卡翻面：时间对齐卡页的弹簧（约 65ms 侧立、120ms 翻平、200ms 冲过头再回弹）
+  //   指尖一弹的「嗒」→ 卡片划过空气的「呼」（侧立时最响，声音从左甩到右）→ 翻平那一下卡纸的轻「啪」
   function flip() {
-    play((t) => swish(t, 0.1, rnd(2300, 2900), 800, 0.075));
-  }
-  function page() {
     play((t) => {
-      const hi = rnd(1250, 1650);
-      const bp = filt("bandpass", hi, 0.75);
-      bp.frequency.setValueAtTime(hi, t);
-      bp.frequency.exponentialRampToValueAtTime(hi * 0.45, t + 0.11);
-      noise(t, 0.12).connect(bp).connect(env(t, 0.075, 0.02, 0.12)).connect(out(ctx.createGain(), rnd(-0.2, 0.2), 0.05));
-      const hp = filt("highpass", 4500);
-      noise(t, 0.06).connect(hp).connect(env(t + 0.01, 0.018, 0.01, 0.06)).connect(out(ctx.createGain()));
+      const v = rnd(0.92, 1.08); // 每次略有不同，连着翻不会像机关枪
+      const fk = filt("bandpass", 4600 * v, 2.2);
+      noise(t, 0.012).connect(fk).connect(env(t, 0.07, 0.001, 0.012)).connect(out(ctx.createGain(), -0.1));
+      const air = filt("bandpass", 1200 * v, 1.1);
+      air.frequency.setValueAtTime(1200 * v, t);
+      air.frequency.exponentialRampToValueAtTime(3200 * v, t + 0.065);
+      air.frequency.exponentialRampToValueAtTime(900 * v, t + 0.16);
+      const ag = ctx.createGain();
+      ag.gain.setValueAtTime(0.0001, t);
+      ag.gain.exponentialRampToValueAtTime(0.1, t + 0.065);
+      ag.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+      noise(t, 0.18).connect(air).connect(ag);
+      if (ctx.createStereoPanner) {
+        const pn = ctx.createStereoPanner();
+        pn.pan.setValueAtTime(-0.3, t);
+        pn.pan.linearRampToValueAtTime(0.3, t + 0.16);
+        ag.connect(pn).connect(bus.master);
+      } else ag.connect(bus.master);
+      const st = t + 0.12;
+      const sn = filt("bandpass", 1900 * v, 1.5);
+      noise(st, 0.02).connect(sn).connect(env(st, 0.06, 0.002, 0.018)).connect(out(ctx.createGain(), 0.1, 0.06));
+      const o = osc(st, "sine", 330 * v, 0.04);
+      o.frequency.exponentialRampToValueAtTime(170, st + 0.03);
+      o.connect(env(st, 0.05, 0.002, 0.035)).connect(out(ctx.createGain()));
+    });
+  }
+  // 卡册翻页：纸页被掀起 → 翻过去时纸面抖动的沙沙 → 落下贴平的一声闷「噗」；dir 1 下一页（声音从右扫到左），-1 上一页反过来
+  function page(dir = 1) {
+    play((t) => {
+      const v = rnd(0.9, 1.1), d = dir < 0 ? -1 : 1;
+      const lift = filt("lowpass", 2000, 0.6);
+      noise(t, 0.1).connect(lift).connect(env(t, 0.04, 0.05, 0.1)).connect(out(ctx.createGain(), 0.35 * d));
+      const bp = filt("bandpass", 1100 * v, 0.9);
+      bp.frequency.setValueAtTime(1100 * v, t + 0.03);
+      bp.frequency.exponentialRampToValueAtTime(2400 * v, t + 0.11);
+      bp.frequency.exponentialRampToValueAtTime(800 * v, t + 0.23);
+      const flutter = ctx.createGain();
+      flutter.gain.value = 0.65;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.35;
+      osc(t, "sine", rnd(18, 26), 0.26).connect(depth).connect(flutter.gain);
+      const g = env(t + 0.03, 0.085, 0.06, 0.22);
+      noise(t + 0.03, 0.22).connect(bp).connect(flutter).connect(g);
+      if (ctx.createStereoPanner) {
+        const pn = ctx.createStereoPanner();
+        pn.pan.setValueAtTime(0.4 * d, t);
+        pn.pan.linearRampToValueAtTime(-0.4 * d, t + 0.24);
+        g.connect(pn);
+        out(pn, 0, 0.06);
+      } else out(g, 0, 0.06);
+      const st = t + 0.22;
+      const o = osc(st, "sine", 150 * v, 0.05);
+      o.frequency.exponentialRampToValueAtTime(85, st + 0.04);
+      o.connect(env(st, 0.07, 0.003, 0.05)).connect(out(ctx.createGain(), -0.3 * d));
+      const lp = filt("lowpass", 650, 0.7);
+      noise(st, 0.04).connect(lp).connect(env(st, 0.04, 0.003, 0.035)).connect(out(ctx.createGain(), -0.3 * d));
     });
   }
   return { on, unlock, crinkle, tear, charge, pull, reveal, flip, page };
