@@ -750,10 +750,8 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .obj-kf > .cv, .obj-kb > .cv { width: 100%; }
 .obj-kf { transform: translateZ(calc(var(--t, 2px) / 2)); }
 .obj-kb { transform: rotateY(180deg) translateZ(calc(var(--t, 2px) / 2)); }
-/* 评级标签的内侧：白纸（--d 是盒厚；前壳的朝后、后壳的朝前，各往里 1px） */
-.obj-lb { position: absolute; pointer-events: none; background: linear-gradient(180deg, #f7f6f2, #ecebe6); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
-.obj-lb.f { transform: translateZ(calc(var(--d, 0px) / 2 - 1px)) rotateY(180deg); }
-.obj-lb.r { transform: translateZ(calc(var(--d, 0px) / -2 + 1px)); }
+/* 评级标签的内侧：白纸，放在外壳自己里面压住标签，背对你的那层外壳才打开（holder 切 visibility） */
+.sl-paper { position: absolute; z-index: 6; pointer-events: none; visibility: hidden; background: linear-gradient(180deg, #f7f6f2, #ecebe6); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
 .obj-ke { background: linear-gradient(90deg, #d9d6cf, #f6f4ef 50%, #d9d6cf); }
 .obj-ke.l, .obj-ke.r { top: var(--kr, 0px); bottom: var(--kr, 0px); width: var(--t); }
 .obj-ke.t, .obj-ke.b, .obj-ke.obj-kc { background: linear-gradient(180deg, #d9d6cf, #f6f4ef 50%, #d9d6cf); }

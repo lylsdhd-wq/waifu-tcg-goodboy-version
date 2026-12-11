@@ -1247,33 +1247,37 @@ void main(){
             Object.assign(c.style, { width: chord.toFixed(1) + "px", height: t.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - t / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
           });
         };
-        // 评级标签的内侧是白纸（作者）：两层外壳一直显示，隔着透明壳从里面看过去，标签背面贴一张白纸挡住反过来的字。
-        //   前壳标签的白纸在 +d/2 往里 1px、朝后；后壳标签的白纸在 -d/2 往里 1px、朝前（后壳转了 180°，左右要镜像）。
+        // 评级标签的内侧是白纸（作者）：两层外壳一直显示，隔着透明壳从里面看过去，标签背面要是白纸、不是反过来的字。
+        //   白纸 .sl-paper 直接放在外壳自己里面、压在标签上（和外壳同一层，不另开 3D 平面——
+        //   以前单独一片离外壳只有 1px，Safari 排前后会和标签抢，把玩时标签频闪）；
+        //   哪层外壳背对着你，就把那层的白纸打开（只在翻过正反面那一下切一次）。
         //   PSA、CGC 的标签画在壳图里，照壳图不透明的标签块（百分比）；PSAC、白壳照 .sl-label 量
         const IMG_LABEL = { psa: [[8.17, 3.9, 92.01, 18.94], [7.08, 3.9, 92.92, 19.37]], cgc: [[10.78, 5.74, 89.05, 24.53], [11.13, 6.05, 88.87, 24.32]] };
-        const lbf = el("i", "obj-lb f"), lbr = el("i", "obj-lb r");
-        obj.append(lbf, lbr);
-        const labelRect = (shell, rear) => {
+        const paperOf = (shell) => {
           const sl = shell.matches?.(".slab") ? shell : shell.querySelector?.(".slab");
-          if (!sl?.offsetWidth) return null;
-          const W = sl.offsetWidth, H = sl.offsetHeight, look = sl.classList.contains("psa") ? "psa" : sl.classList.contains("cgc") ? "cgc" : "";
-          if (look) {
-            const [x0, y0, x1, y1] = IMG_LABEL[look][rear ? 1 : 0];
-            return [(W * x0) / 100, (H * y0) / 100, (W * (x1 - x0)) / 100, (H * (y1 - y0)) / 100, W];
-          }
-          const lb = sl.querySelector(":scope > .sl-label");
-          return lb?.offsetWidth ? [lb.offsetLeft, lb.offsetTop, lb.offsetWidth, lb.offsetHeight, W] : null;
+          if (!sl) return el("i", "sl-paper");
+          return sl.querySelector(":scope > .sl-paper") || sl.appendChild(el("i", "sl-paper"));
         };
+        const lb = [paperOf(frontEl), paperOf(rearEl)];
         const sizeLabels = () => {
-          for (const [pane, rear] of [[lbf, false], [lbr, true]]) {
-            const rc = labelRect(rear ? rearEl : frontEl, rear);
-            if (!rc) { pane.style.display = "none"; continue; }
-            const [x, y, w, h, W] = rc;
-            Object.assign(pane.style, { display: "", left: (rear ? W - x - w : x).toFixed(1) + "px", top: y.toFixed(1) + "px", width: w.toFixed(1) + "px", height: h.toFixed(1) + "px" });
-          }
+          [frontEl, rearEl].forEach((shell, i) => {
+            const pane = (lb[i] = paperOf(shell));
+            const sl = pane.parentElement;
+            if (!sl?.offsetWidth) return;
+            const look = sl.classList.contains("psa") ? "psa" : sl.classList.contains("cgc") ? "cgc" : "";
+            if (look) {
+              const [x0, y0, x1, y1] = IMG_LABEL[look][i];
+              Object.assign(pane.style, { left: x0 + "%", top: y0 + "%", width: x1 - x0 + "%", height: y1 - y0 + "%" });
+              return;
+            }
+            const lab = sl.querySelector(":scope > .sl-label");
+            if (!lab?.offsetWidth) return void (pane.style.display = "none");
+            Object.assign(pane.style, { display: "", left: lab.offsetLeft + "px", top: lab.offsetTop + "px", width: lab.offsetWidth + "px", height: lab.offsetHeight + "px" });
+          });
+          if (kFront != null) (lb[0].style.visibility = kFront ? "hidden" : "visible"), (lb[1].style.visibility = kFront ? "visible" : "hidden");
         };
         obj._sizeLabels = sizeLabels;
-        obj._lb = [lbf, lbr];
+        obj._lb = lb;
         ro = new ResizeObserver(() => (size(), sizeCore(obj.offsetWidth), sizeLabels()));
         ro.observe(obj);
         obj._kf = kf;
