@@ -1086,6 +1086,8 @@ void main(){
     obj.append(f, r);
     // depth、radius 是占宽度的几成（评级盒厚 6.3 mm、圆角 3.5 mm，盒宽 80.3 mm），照实际宽度换成 px
     let ro = null, lift = null;
+    const isSlab = !!frontEl.matches?.(".slab");
+    if (depth && !isSlab) obj.classList.add("bare");
     if (depth) {
       for (const k of ["l", "r", "t", "b"]) obj.append(el("i", "obj-e " + k));
       // 四个圆角也有侧面（作者：卡砖的四个角是空的）：每个角用几片小侧面沿着圆弧排一圈
@@ -1094,7 +1096,7 @@ void main(){
       const size = () => {
         const w = obj.offsetWidth, h = obj.offsetHeight;
         if (!w) return;
-        const d = w * depth, r = w * radius;
+        const d = Math.max(isSlab ? 0 : 2, w * depth), r = w * radius;
         obj.style.setProperty("--d", d.toFixed(1) + "px");
         obj.style.setProperty("--er", r.toFixed(1) + "px");
         const cs = [[r, r, 180], [w - r, r, 270], [w - r, h - r, 0], [r, h - r, 90]];
@@ -1105,72 +1107,78 @@ void main(){
           Object.assign(c.style, { width: chord.toFixed(1) + "px", height: d.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - d / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
         });
       };
-      // 卡芯（作者：评级盒转到侧面，里面是空的，看不到卡的厚度；卡面卡背贴在外壳上和中间的卡芯对不上）：
-      //   卡不再画在盒子的外壳上——正面、背面盒子卡槽里的卡被拿出来，夹在盒子正中间 z=0：卡面在 +厚度/2、卡背转 180° 在 -厚度/2，
-      //   四周一圈白色卡纸边，合成一张有厚度的卡；外壳只剩亚克力、标签，卡槽里留一个同尺寸的空位（.sl-ph）量位置。
-      //   厚度照实卡夸张一点到 0.6 mm，至少 2px。卡边都是静态小平面，转动时只是合成，iPhone 的 Safari 负担很小
-      const core = el("div", "obj-k"), kf = el("div", "obj-kf"), kb = el("div", "obj-kb"), KN = 2, kc = [];
-      core.append(kf, kb);
-      for (const k of ["l", "r", "t", "b"]) core.append(el("i", "obj-ke " + k));
-      for (let q = 0; q < 4; q++) for (let k = 0; k < KN; k++) kc.push(core.appendChild(el("i", "obj-ke obj-kc")));
-      obj.append(core);
-      lift = (shell, face) => {
-        const cv = shell.querySelector?.(".sl-well > .cv");
-        if (!cv) return;
-        cv.replaceWith(el("i", "sl-ph"));
-        face.replaceChildren(cv);
-      };
-      lift(frontEl, kf);
-      lift(rearEl, kb);
-      const sizeCore = (w) => {
-        const cv = frontEl.querySelector?.(".sl-well > .sl-ph");
-        let x = 0, y = 0, n = cv;
-        for (; n && n !== obj; n = n.offsetParent) (x += n.offsetLeft), (y += n.offsetTop);
-        const cw = cv?.offsetWidth, ch = cv?.offsetHeight;
-        if (!cw || n !== obj) return (core.style.display = "none");
-        const t = Math.max(2, (w * 0.6) / 80.3), r = cw * 0.051;
-        Object.assign(core.style, { display: "", left: x.toFixed(1) + "px", top: y.toFixed(1) + "px", width: cw.toFixed(1) + "px", height: ch.toFixed(1) + "px" });
-        core.style.setProperty("--t", t.toFixed(1) + "px");
-        core.style.setProperty("--kr", r.toFixed(1) + "px");
-        const cs = [[r, r, 180], [cw - r, r, 270], [cw - r, ch - r, 0], [r, ch - r, 90]];
-        const chord = 2 * r * Math.sin(Math.PI / 4 / KN) + 1;
-        kc.forEach((c, i) => {
-          const [cx, cy, a0] = cs[Math.floor(i / KN)];
-          const m = a0 + (90 / KN) * ((i % KN) + 0.5), rad = (m * Math.PI) / 180;
-          Object.assign(c.style, { width: chord.toFixed(1) + "px", height: t.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - t / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
-        });
-      };
-      // 评级标签的内侧是白纸（作者）：两层外壳一直显示，隔着透明壳从里面看过去，标签背面贴一张白纸挡住反过来的字。
-      //   前壳标签的白纸在 +d/2 往里 1px、朝后；后壳标签的白纸在 -d/2 往里 1px、朝前（后壳转了 180°，左右要镜像）。
-      //   PSA、CGC 的标签画在壳图里，照壳图不透明的标签块（百分比）；PSAC、白壳照 .sl-label 量
-      const IMG_LABEL = { psa: [[8.17, 3.9, 92.01, 18.94], [7.08, 3.9, 92.92, 19.37]], cgc: [[10.78, 5.74, 89.05, 24.53], [11.13, 6.05, 88.87, 24.32]] };
-      const lbf = el("i", "obj-lb f"), lbr = el("i", "obj-lb r");
-      obj.append(lbf, lbr);
-      const labelRect = (shell, rear) => {
-        const sl = shell.matches?.(".slab") ? shell : shell.querySelector?.(".slab");
-        if (!sl?.offsetWidth) return null;
-        const W = sl.offsetWidth, H = sl.offsetHeight, look = sl.classList.contains("psa") ? "psa" : sl.classList.contains("cgc") ? "cgc" : "";
-        if (look) {
-          const [x0, y0, x1, y1] = IMG_LABEL[look][rear ? 1 : 0];
-          return [(W * x0) / 100, (H * y0) / 100, (W * (x1 - x0)) / 100, (H * (y1 - y0)) / 100, W];
-        }
-        const lb = sl.querySelector(":scope > .sl-label");
-        return lb?.offsetWidth ? [lb.offsetLeft, lb.offsetTop, lb.offsetWidth, lb.offsetHeight, W] : null;
-      };
-      const sizeLabels = () => {
-        for (const [pane, rear] of [[lbf, false], [lbr, true]]) {
-          const rc = labelRect(rear ? rearEl : frontEl, rear);
-          if (!rc) { pane.style.display = "none"; continue; }
-          const [x, y, w, h, W] = rc;
-          Object.assign(pane.style, { display: "", left: (rear ? W - x - w : x).toFixed(1) + "px", top: y.toFixed(1) + "px", width: w.toFixed(1) + "px", height: h.toFixed(1) + "px" });
-        }
-      };
-      obj._sizeLabels = sizeLabels;
-      obj._lb = [lbf, lbr];
-      ro = new ResizeObserver(() => (size(), sizeCore(obj.offsetWidth), sizeLabels()));
-      ro.observe(obj);
-      obj._kf = kf;
-      obj._kb = kb;
+      if (isSlab) {
+        // 卡芯（作者：评级盒转到侧面，里面是空的，看不到卡的厚度；卡面卡背贴在外壳上和中间的卡芯对不上）：
+        //   卡不再画在盒子的外壳上——正面、背面盒子卡槽里的卡被拿出来，夹在盒子正中间 z=0：卡面在 +厚度/2、卡背转 180° 在 -厚度/2，
+        //   四周一圈白色卡纸边，合成一张有厚度的卡；外壳只剩亚克力、标签，卡槽里留一个同尺寸的空位（.sl-ph）量位置。
+        //   厚度照实卡夸张一点到 0.6 mm，至少 2px。卡边都是静态小平面，转动时只是合成，iPhone 的 Safari 负担很小
+        const core = el("div", "obj-k"), kf = el("div", "obj-kf"), kb = el("div", "obj-kb"), KN = 2, kc = [];
+        core.append(kf, kb);
+        for (const k of ["l", "r", "t", "b"]) core.append(el("i", "obj-ke " + k));
+        for (let q = 0; q < 4; q++) for (let k = 0; k < KN; k++) kc.push(core.appendChild(el("i", "obj-ke obj-kc")));
+        obj.append(core);
+        lift = (shell, face) => {
+          const cv = shell.querySelector?.(".sl-well > .cv");
+          if (!cv) return;
+          cv.replaceWith(el("i", "sl-ph"));
+          face.replaceChildren(cv);
+        };
+        lift(frontEl, kf);
+        lift(rearEl, kb);
+        const sizeCore = (w) => {
+          const cv = frontEl.querySelector?.(".sl-well > .sl-ph");
+          let x = 0, y = 0, n = cv;
+          for (; n && n !== obj; n = n.offsetParent) (x += n.offsetLeft), (y += n.offsetTop);
+          const cw = cv?.offsetWidth, ch = cv?.offsetHeight;
+          if (!cw || n !== obj) return (core.style.display = "none");
+          const t = Math.max(2, (w * 0.6) / 80.3), r = cw * 0.051;
+          Object.assign(core.style, { display: "", left: x.toFixed(1) + "px", top: y.toFixed(1) + "px", width: cw.toFixed(1) + "px", height: ch.toFixed(1) + "px" });
+          core.style.setProperty("--t", t.toFixed(1) + "px");
+          core.style.setProperty("--kr", r.toFixed(1) + "px");
+          const cs = [[r, r, 180], [cw - r, r, 270], [cw - r, ch - r, 0], [r, ch - r, 90]];
+          const chord = 2 * r * Math.sin(Math.PI / 4 / KN) + 1;
+          kc.forEach((c, i) => {
+            const [cx, cy, a0] = cs[Math.floor(i / KN)];
+            const m = a0 + (90 / KN) * ((i % KN) + 0.5), rad = (m * Math.PI) / 180;
+            Object.assign(c.style, { width: chord.toFixed(1) + "px", height: t.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - t / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
+          });
+        };
+        // 评级标签的内侧是白纸（作者）：两层外壳一直显示，隔着透明壳从里面看过去，标签背面贴一张白纸挡住反过来的字。
+        //   前壳标签的白纸在 +d/2 往里 1px、朝后；后壳标签的白纸在 -d/2 往里 1px、朝前（后壳转了 180°，左右要镜像）。
+        //   PSA、CGC 的标签画在壳图里，照壳图不透明的标签块（百分比）；PSAC、白壳照 .sl-label 量
+        const IMG_LABEL = { psa: [[8.17, 3.9, 92.01, 18.94], [7.08, 3.9, 92.92, 19.37]], cgc: [[10.78, 5.74, 89.05, 24.53], [11.13, 6.05, 88.87, 24.32]] };
+        const lbf = el("i", "obj-lb f"), lbr = el("i", "obj-lb r");
+        obj.append(lbf, lbr);
+        const labelRect = (shell, rear) => {
+          const sl = shell.matches?.(".slab") ? shell : shell.querySelector?.(".slab");
+          if (!sl?.offsetWidth) return null;
+          const W = sl.offsetWidth, H = sl.offsetHeight, look = sl.classList.contains("psa") ? "psa" : sl.classList.contains("cgc") ? "cgc" : "";
+          if (look) {
+            const [x0, y0, x1, y1] = IMG_LABEL[look][rear ? 1 : 0];
+            return [(W * x0) / 100, (H * y0) / 100, (W * (x1 - x0)) / 100, (H * (y1 - y0)) / 100, W];
+          }
+          const lb = sl.querySelector(":scope > .sl-label");
+          return lb?.offsetWidth ? [lb.offsetLeft, lb.offsetTop, lb.offsetWidth, lb.offsetHeight, W] : null;
+        };
+        const sizeLabels = () => {
+          for (const [pane, rear] of [[lbf, false], [lbr, true]]) {
+            const rc = labelRect(rear ? rearEl : frontEl, rear);
+            if (!rc) { pane.style.display = "none"; continue; }
+            const [x, y, w, h, W] = rc;
+            Object.assign(pane.style, { display: "", left: (rear ? W - x - w : x).toFixed(1) + "px", top: y.toFixed(1) + "px", width: w.toFixed(1) + "px", height: h.toFixed(1) + "px" });
+          }
+        };
+        obj._sizeLabels = sizeLabels;
+        obj._lb = [lbf, lbr];
+        ro = new ResizeObserver(() => (size(), sizeCore(obj.offsetWidth), sizeLabels()));
+        ro.observe(obj);
+        obj._kf = kf;
+        obj._kb = kb;
+      } else {
+        // 裸卡（作者：裸卡也需要厚度）：卡面、卡背各推出半个厚度（0.6 mm，至少 2px），四边和圆角是白色卡纸边（.obj.bare），不加别的平面
+        ro = new ResizeObserver(size);
+        ro.observe(obj);
+      }
     }
     hold.append(obj);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;

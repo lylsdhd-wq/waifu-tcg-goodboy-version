@@ -726,6 +726,9 @@ body.sheet-open .cv-ring, body.sheet-open .cv-glow, body.sheet-open .cv-sheen, b
 .obj:has(.slab.white) .obj-e { background: linear-gradient(90deg, #f7f8fa, #e1e5ec 30%, #d4d9e2 50%, #e1e5ec 70%, #f7f8fa); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85); }
 .obj:has(.slab.white) .obj-e.t, .obj:has(.slab.white) .obj-e.b, .obj:has(.slab.white) .obj-e.obj-c { background: linear-gradient(180deg, #f7f8fa, #e1e5ec 30%, #d4d9e2 50%, #e1e5ec 70%, #f7f8fa); }
 .obj:has(.slab.white) .obj-e.obj-c { box-shadow: none; }
+/* 裸卡的厚度：四边和圆角是不透明的白色卡纸边（不用半透明的亚克力，也不加暗板） */
+.obj.bare .obj-e { background: linear-gradient(90deg, #d9d6cf, #f6f4ef 50%, #d9d6cf); box-shadow: none; }
+.obj.bare .obj-e.t, .obj.bare .obj-e.b, .obj.bare .obj-e.obj-c { background: linear-gradient(180deg, #d9d6cf, #f6f4ef 50%, #d9d6cf); }
 /* 卡芯：评级盒中间 z=0 夹着的那张有厚度的卡（--t 厚度、--kr 卡的圆角）。卡面 .obj-kf、卡背 .obj-kb 是从盒子卡槽里拿出来的卡，四边是白色卡纸边 */
 .obj-k { position: absolute; pointer-events: none; transform-style: preserve-3d; }
 .obj-k > i { position: absolute; display: block; }

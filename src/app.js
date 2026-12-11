@@ -1705,7 +1705,7 @@
     let rearEl = card.slab ? CF.view.slab(card, { back: true }) : CF.view.reverse({ card });
     const spOn = !!card.spatial?.on;
     const spMode = store.get("cf.spMode") === "gyro" ? "gyro" : "drag";
-    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0, radius: card.slab ? 3.5 / 80.3 : 0, start: fresh || sealed ? 180 : 0, spatial: spOn, spatialMode: spMode });
+    const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0.6 / 63.5, radius: card.slab ? 3.5 / 80.3 : 0.051, start: fresh || sealed ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
     if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(card.cleanFace ? "SEC" : card.rarity), held.spin(-180)); }, 520);
