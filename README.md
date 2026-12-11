@@ -27,3 +27,7 @@ npx serve .
 
 - **Cloudflare Workers**：仓库已包含 `wrangler.jsonc` 与 `worker.js`，可直接关联 Cloudflare Workers 部署。
 - **Vercel**：仓库已包含 `vercel.json` 与 `api/relay.js`，可直接导入 Vercel 部署。
+
+## 进阶文档
+
+- [实体卡复刻工作流.md](./实体卡复刻工作流.md)：使用手动无文字画布 + 空间分层 + 360° 抗锯齿精修抠图 + 弹性物理动效复刻实体 TCG 卡牌的完整 SOP。
