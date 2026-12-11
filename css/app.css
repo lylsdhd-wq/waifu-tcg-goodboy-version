@@ -1647,8 +1647,8 @@ body.sheet-open { overflow: hidden; }
 .pk-burst.prism .pkb-haze { opacity: 1; background: radial-gradient(closest-side, rgba(215, 205, 255, 0.34), rgba(175, 205, 255, 0.15) 50%, transparent); }
 @keyframes pkbIn { from { opacity: 0; } }
 /* 光束：底在包口下面一点，往上越来越淡、两边羽化（一个贴底的细长椭圆渐层），按位置往外斜；进场从包口往上长，之后各自慢慢明暗 */
-.pkb-ray { bottom: 47%; width: calc(10cqw * var(--w)); height: calc(46cqh * var(--h)); margin-left: calc(-5cqw * var(--w)); transform-origin: 50% 100%; rotate: var(--r);
-  animation: pkbRay 0.7s var(--out) backwards; }
+.pkb-ray { bottom: calc(47% - var(--sk, 0) * 1cqh); width: calc(10cqw * var(--w)); height: calc(46cqh * var(--h)); margin-left: calc(-5cqw * var(--w)); transform-origin: 50% 100%; rotate: var(--r);
+  animation: pkbRay 0.7s var(--out) var(--dl, 0s) backwards; }
 .pkb-ray::before { content: ""; position: absolute; inset: 0; --c: rgba(255, 255, 255, 0.35); background: radial-gradient(50% 100% at 50% 100%, rgba(255, 255, 255, 0.75), var(--c) 38%, transparent);
   animation: pkbFlick var(--t) ease-in-out calc(0.6s + var(--d)) infinite alternate; }
 .pk-burst.low .pkb-ray::before { background: radial-gradient(50% 100% at 50% 100%, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.12) 38%, transparent); }
@@ -1661,6 +1661,10 @@ body.sheet-open { overflow: hidden; }
 .pkb-core { left: 50%; top: 50%; width: 44cqw; height: 16cqh; translate: -50% -50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.8), rgba(225, 240, 255, 0.28) 45%, transparent);
   animation: pkbIn 0.4s var(--out) backwards, pkbPulse 1.1s ease-in-out 0.4s infinite alternate; }
 .pk-burst.low .pkb-core { opacity: 0.45; animation: pkbIn 0.4s var(--out) backwards; }
+/* 十包时每包自己那一份（.lite）：光束淡一点、不再一亮一亮（十份叠在一起已经够亮，也省动画），跟着自己的封条亮起来 */
+.pk-burst.lite .pkb-ray { opacity: 0.7; }
+.pk-burst.lite .pkb-ray::before { animation: none; }
+.pk-burst.lite .pkb-core { opacity: 0.6; animation: pkbIn 0.4s var(--out) var(--dl, 0s) backwards; }
 @keyframes pkbPulse { from { opacity: 0.7; } to { opacity: 1; } }
 /* 四角星闪：外面一圈小光晕，里面细长的四角星，一闪一转 */
 .pkb-star { width: calc(5cqw * var(--s)); aspect-ratio: 1; margin: calc(-2.5cqw * var(--s)) 0 0 calc(-2.5cqw * var(--s)); border-radius: 50%; opacity: 0;

@@ -636,26 +636,33 @@
   }
   // 撕开时包口的光（照ポケポケ的出货演出）：包口后面几道柔边的宽光束往上微微散开，底下一片淡淡的柔雾，几颗四角星闪、往上飘的小光点。
   //   整团光放在卡包后面、以包口为中心，每一层的渐层在自己盒子边上都淡到 0（没有硬边），光束的底在包口以下、被包身挡住，所以不会盖到包。
-  //   SR 以下两道淡光；SSR–LR 五道，带一点稀有度色；SP 起七道，淡彩虹色、星闪最多。只用渐层 + transform / opacity，不用 filter
-  function packBurst(tier, rc) {
+  //   SR 以下三道淡光；SSR–LR 八道，带一点稀有度色；SP 起十一道，淡彩虹色、星闪最多。只用渐层 + transform / opacity，不用 filter
+  // lite：十包时每包自己那一份，只有光束和包口一团白光（柔雾、星闪、光点由整摞后面那一份放），delay 对上那包封条飞走的时间
+  function packBurst(tier, rc, { lite = false, delay = 0 } = {}) {
     const kind = tier >= 6 ? "prism" : tier >= 3 ? "hot" : "low";
-    const b = el("div", `pk-burst ${rc} ${kind}`);
-    b.append(el("i", "pkb-haze"));
-    const beams = { prism: 7, hot: 5, low: 2 }[kind];
+    const b = el("div", `pk-burst ${rc} ${kind}` + (lite ? " lite" : ""));
+    if (delay) b.style.setProperty("--dl", delay + "ms");
+    if (!lite) b.append(el("i", "pkb-haze"));
+    // 光束从中间排到两边：越靠两边越往外斜（最外面约 40°）、越短越细，中间那几道最长最亮。
+    //   底一律在包口下面、横向在包身宽度以内；斜的那几道底再往下沉一点，免得斜过来的底角冒出包口
+    const beams = lite ? { prism: 5, hot: 4, low: 2 }[kind] : { prism: 11, hot: 8, low: 3 }[kind];
     for (let i = 0; i < beams; i++) {
-      const f = beams > 1 ? i / (beams - 1) - 0.5 : 0; // -0.5 … 0.5：从左到右排在包口上
-      const x = 50 + f * (kind === "low" ? 14 : 26) + (Math.random() - 0.5) * 3;
-      const r = el("i", "pkb-ray" + (kind === "prism" ? " h" + (i % 5) : ""));
-      // 越靠两边越往外斜、越短越细，中间那几道最长最亮
-      r.style.cssText = `left:${x.toFixed(1)}%;--r:${((x - 50) * 1.3).toFixed(1)}deg;--w:${(0.75 + Math.random() * 0.5 - Math.abs(f) * 0.3).toFixed(2)};--h:${(1 - Math.abs(f) * 0.55 + Math.random() * 0.12).toFixed(2)};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(1.8 + Math.random() * 1.2).toFixed(2)}s`;
-      b.append(r);
+      const f = beams > 1 ? i / (beams - 1) - 0.5 : 0; // -0.5 … 0.5
+      const x = 50 + f * (kind === "low" ? 16 : 26) + (Math.random() - 0.5) * 3;
+      const r = f * 2 * (kind === "low" ? 24 : 40) + (Math.random() - 0.5) * 4;
+      const w = 0.8 + Math.random() * 0.4 - Math.abs(f) * 0.3;
+      const sink = Math.abs(Math.sin((r * Math.PI) / 180)) * 5 * w * (2.4 / 2.2); // 斜过来的底角抬起的高度（cqh）
+      const ray = el("i", "pkb-ray" + (kind === "prism" ? " h" + (i % 5) : ""));
+      ray.style.cssText = `left:${x.toFixed(1)}%;--r:${r.toFixed(1)}deg;--w:${w.toFixed(2)};--h:${(1 - Math.abs(f) * 0.6 + Math.random() * 0.1).toFixed(2)};--sk:${sink.toFixed(2)};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(1.8 + Math.random() * 1.2).toFixed(2)}s`;
+      b.append(ray);
     }
     b.append(el("i", "pkb-core"));
+    if (lite) return b;
     const stars = { prism: 8, hot: 2 + Math.min(3, tier - 3), low: 0 }[kind];
     for (let i = 0; i < stars; i++) {
       const s = el("i", "pkb-star");
       s.append(el("b"));
-      s.style.cssText = `left:${(28 + Math.random() * 44).toFixed(1)}%;top:${(14 + Math.random() * 30).toFixed(1)}%;--s:${(0.5 + Math.random() * 0.7).toFixed(2)};--d:${(0.2 + Math.random() * 1.1).toFixed(2)}s;--t:${(1.1 + Math.random() * 0.9).toFixed(2)}s`;
+      s.style.cssText = `left:${(24 + Math.random() * 52).toFixed(1)}%;top:${(14 + Math.random() * 30).toFixed(1)}%;--s:${(0.5 + Math.random() * 0.7).toFixed(2)};--d:${(0.2 + Math.random() * 1.1).toFixed(2)}s;--t:${(1.1 + Math.random() * 0.9).toFixed(2)}s`;
       b.append(s);
     }
     const dots = { prism: 12, hot: 8, low: 4 }[kind];
@@ -839,6 +846,8 @@
         if (!calm) {
           const top = cards.reduce((a, c) => (c && tierOfCard(c) > (a ? tierOfCard(a) : -1) ? c : a), null);
           grid.prepend(packBurst(best, CF.view.rclass(top ? fxR(top) : "SR")));
+          // 每包自己也冒光（按自己那张卡），放在自己包身后面、后面那几包的前面，所以前排的光看得见；跟着封条一包接一包亮起来
+          packs.forEach((p, i) => p.anchor.prepend(packBurst(p.tier, CF.view.rclass(cards[i] ? fxR(cards[i]) : "SR"), { lite: true, delay: i * 45 })));
         }
         CF.sfx?.tear(best, packs.length);
         const go = () => {
