@@ -278,30 +278,37 @@ CF.view = (() => {
     if (!mini && cv && card.spatial?.on && card.spatial?.zones?.length) mountWarp(cv, layer, img, base, card);
     if (cv && card.spatial) applySpatial(cv, card.spatial, card.bgFit);
   }
-  // 局部软体微形变（WebGL 单次绘制 < 0.15ms；仅在大卡且配置了 spatial.zones 时激活，静止 0 开销、原画 100% 无损）
+  // 局部软体微形变（WebGL 单次绘制；680x952 视网膜上限 + 包围盒早退 + 无除法无 exp 多项式钟形 + 释放重复 img 合成层）
   const WARP_VS = "attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}";
   const WARP_FS = `precision mediump float;
 uniform sampler2D u_tex;
 uniform vec2 u_j;
+uniform vec4 u_bb;
 uniform vec4 u_z[4];
 uniform float u_s[4];
 varying vec2 v;
 void main(){
+  if(v.x<u_bb.x||v.x>u_bb.z||v.y<u_bb.y||v.y>u_bb.w){gl_FragColor=texture2D(u_tex,v);return;}
   float w=0.,dwdx=0.,dwdy=0.,pin=0.;
   vec2 ds=vec2(0.);
   for(int i=0;i<4;i++){
-    if(abs(u_s[i])>0.001){
+    float s=u_s[i];
+    if(abs(s)>0.001){
       vec2 d=v-u_z[i].xy;
-      vec2 n=d/u_z[i].zw;
+      vec2 n=d*u_z[i].zw;
       float d2=dot(n,n);
-      if(d2<4.5){
-        if(u_s[i]<0.0){
-          pin+=(-u_s[i])*exp(-1.8*d2);
+      if(d2<4.0){
+        float t=1.0-d2*0.25;
+        float t2=t*t;
+        float t4=t2*t2;
+        if(s<0.0){
+          pin+=(-s)*t4;
         }else{
-          float e=u_s[i]*exp(-1.5*d2);
+          float e=s*t4;
+          float g=-2.0*s*t*t2;
           w+=e;
-          dwdx+=-3.0*n.x*e;
-          dwdy+=-3.0*n.y*e;
+          dwdx+=g*n.x;
+          dwdy+=g*n.y;
           ds+=vec2(d.x*e*(u_j.y*0.095),d.y*e*(-u_j.y*0.085));
         }
       }
@@ -322,27 +329,41 @@ void main(){
     const cvs = el("canvas", "cv-img cv-warp now");
     cvs._base = base;
     cvs.style.aspectRatio = String(base.ar);
+    cvs.style.pointerEvents = "none";
     applyFit(cvs, base, card.artFit);
     cvs.style.zIndex = img.style.zIndex;
     layer.append(cvs);
-    let gl = null, dead = false, ready = false, uJ = null, uZ = null, uS = null;
-    let curZones = card.spatial.zones || [];
+    let gl = null, dead = false, ready = false, uJ = null, uBB = null, uZ = null, uS = null;
+    let curZones = card.spatial.zones || [], lastJx = 99, lastJy = 99;
     const uploadZones = (zs) => {
       curZones = zs || [];
       if (!gl || !ready || dead) return;
       const zv = new Float32Array(16), sv = new Float32Array(4);
+      let bx0 = 1, by0 = 1, bx1 = 0, by1 = 0;
       for (let i = 0; i < 4; i++) {
         const z = curZones[i];
-        if (z) { zv[i*4] = z.x; zv[i*4+1] = z.y; zv[i*4+2] = z.rx; zv[i*4+3] = z.ry; sv[i] = z.s; }
-        else { zv[i*4+2] = 1; zv[i*4+3] = 1; sv[i] = 0; }
+        if (z && Math.abs(z.s) > 0.001) {
+          zv[i*4] = z.x; zv[i*4+1] = z.y; zv[i*4+2] = 1 / z.rx; zv[i*4+3] = 1 / z.ry; sv[i] = z.s;
+          if (z.s > 0) {
+            bx0 = Math.min(bx0, z.x - z.rx * 2.02); by0 = Math.min(by0, z.y - z.ry * 2.02);
+            bx1 = Math.max(bx1, z.x + z.rx * 2.02); by1 = Math.max(by1, z.y + z.ry * 2.02);
+          }
+        } else {
+          zv[i*4+2] = 1; zv[i*4+3] = 1; sv[i] = 0;
+        }
       }
+      gl.uniform4f(uBB, bx0, by0, bx1, by1);
       gl.uniform4fv(uZ, zv);
       gl.uniform1fv(uS, sv);
+      lastJx = 99; lastJy = 99;
     };
-    const draw = (jx, jy) => {
+    const draw = (jx, jy, force = false) => {
       if (!gl || !ready || dead) return;
-      gl.uniform2f(uJ, jx || 0, jy || 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      const x = jx || 0, y = jy || 0;
+      if (!force && (x || y) && Math.abs(x - lastJx) + Math.abs(y - lastJy) < 0.0025) return;
+      if (!force && !x && !y && !lastJx && !lastJy) return;
+      lastJx = x; lastJy = y;
+      gl.uniform2f(uJ, x, y);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
     const cleanup = () => {
@@ -352,17 +373,18 @@ void main(){
         gl = null;
       }
       cvs.remove();
-      img.style.visibility = "";
+      img.hidden = false;
       if (cv._warp?.cvs === cvs) cv._warp = null;
     };
-    const api = { cvs, draw, setZones: (zs) => (uploadZones(zs), draw(0, 0)), cleanup };
+    const api = { cvs, draw, setZones: (zs) => (uploadZones(zs), draw(0, 0, true)), cleanup };
     cv._warp = api;
     const init = () => {
       if (dead || !img.naturalWidth) return;
-      const sc = Math.min(1, 1000 / img.naturalWidth, 1400 / img.naturalHeight);
+      // 控制 WebGL 纹理缓冲上限 680x952（手机 350px 卡面仍达 ~2x 视网膜清晰度，像素量减半、合成带宽降 55%）
+      const sc = Math.min(1, 680 / img.naturalWidth, 952 / img.naturalHeight);
       cvs.width = Math.max(2, Math.round(img.naturalWidth * sc));
       cvs.height = Math.max(2, Math.round(img.naturalHeight * sc));
-      gl = cvs.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
+      gl = cvs.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: "high-performance" });
       if (!gl) { cvs.remove(); return; }
       const comp = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
       const vs = comp(gl.VERTEX_SHADER, WARP_VS), fs = comp(gl.FRAGMENT_SHADER, WARP_FS);
@@ -386,14 +408,15 @@ void main(){
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.viewport(0, 0, cvs.width, cvs.height);
-      gl.clearColor(0, 0, 0, 0);
+      gl.disable(gl.BLEND);
       uJ = gl.getUniformLocation(prog, "u_j");
+      uBB = gl.getUniformLocation(prog, "u_bb");
       uZ = gl.getUniformLocation(prog, "u_z[0]");
       uS = gl.getUniformLocation(prog, "u_s[0]");
       ready = true;
       uploadZones(curZones);
-      draw(0, 0);
-      img.style.visibility = "hidden";
+      draw(0, 0, true);
+      img.hidden = true;
     };
     if (img.complete && img.naturalWidth) init();
     else img.addEventListener("load", init, { once: true });
@@ -481,6 +504,7 @@ void main(){
       }
     }
     if (cv._warp && sp?.zones) cv._warp.setZones(sp.zones);
+    cv.classList.toggle("has-css-spring", on && anySpring);
     cv.classList.toggle("has-spring", on && (anySpring || !!(sp?.zones?.length)));
   }
   const SP_FX = [
@@ -1118,14 +1142,12 @@ void main(){
           const sx = spx.toFixed(4), sy = spy.toFixed(4);
           if (sx !== pSpx) (cvEl.style.setProperty("--spx", sx), (pSpx = sx));
           if (sy !== pSpy) (cvEl.style.setProperty("--spy", sy), (pSpy = sy));
-          if (cvEl.classList.contains("has-spring")) {
+          if (cvEl.classList.contains("has-css-spring")) {
             const sjx = jx.toFixed(4), sjy = jy.toFixed(4);
-            if (sjx !== pJx || sjy !== pJy) {
-              if (sjx !== pJx) (cvEl.style.setProperty("--jx", sjx), (pJx = sjx));
-              if (sjy !== pJy) (cvEl.style.setProperty("--jy", sjy), (pJy = sjy));
-              cvEl._warp?.draw(jx, jy);
-            }
+            if (sjx !== pJx) (cvEl.style.setProperty("--jx", sjx), (pJx = sjx));
+            if (sjy !== pJy) (cvEl.style.setProperty("--jy", sjy), (pJy = sjy));
           }
+          if (cvEl._warp) cvEl._warp.draw(jx, jy);
         }
       } else if (rearHolo && facing < 0) {
         const mx = (0.5 - Math.max(-0.5, Math.min(0.5, Math.sin(rad(ry)) * 0.9))).toFixed(3);
