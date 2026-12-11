@@ -1557,6 +1557,9 @@ body.sheet-open { overflow: hidden; }
 /* 爽一爽（十连）：十包一起撕 → 一摞一张张看（最上面是完整大卡）→ 十张总览。背景照主题（页面 .solo 透出背景的光） */
 .pull-pg .pack-stage { position: relative; inset: auto; z-index: auto; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 4px 0 20px; min-height: calc(100svh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .pull-pg .pack-backdrop { display: none; }
+/* 十包那一摞尽量大：后面的包每包高出 6cqw（封口条露一大半），整摞 = 2.08 个包宽高，按屏幕剩下的高度放大 */
+.pull-pg .pk-pile { --pw: min(80vw, 330px, calc((100svh - 230px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2.08)); height: calc(var(--pw) * 2.08); }
+.pull-pg .pack-multi .pack-anchor { bottom: calc(var(--i) * var(--pw) * 0.06); }
 .pull-ser { flex: none; max-width: 80%; gap: 4px; }
 .pull-ser span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-ser .ic { width: 14px; height: 14px; }
