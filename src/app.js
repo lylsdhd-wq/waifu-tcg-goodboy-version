@@ -2851,11 +2851,11 @@
           return cur.param.blur.toFixed(1);
         })
       );
-      if (cur.kind === "art" && sp.zones?.length) {
-        const curZs = Math.round((sp.zones[0].s ?? 1) * 100);
+      if (cur.kind === "art" && sp.zones?.some((z) => z.s > 0)) {
+        const curZs = Math.round((sp.zones.find((z) => z.s > 0)?.s ?? 1) * 100);
         ctrl.append(
           mkRow("局部弹性强度", curZs ? curZs + "%" : "关", 0, 150, curZs, (v) => {
-            for (const z of sp.zones) z.s = v / 100;
+            for (const z of sp.zones) if (z.s >= 0) z.s = v / 100;
             return v ? v + "%" : "关";
           })
         );

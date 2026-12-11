@@ -287,23 +287,30 @@ uniform vec4 u_z[4];
 uniform float u_s[4];
 varying vec2 v;
 void main(){
-  float w=0.,dwdx=0.,dwdy=0.;
+  float w=0.,dwdx=0.,dwdy=0.,pin=0.;
   vec2 ds=vec2(0.);
   for(int i=0;i<4;i++){
-    if(u_s[i]>0.001){
+    if(abs(u_s[i])>0.001){
       vec2 d=v-u_z[i].xy;
       vec2 n=d/u_z[i].zw;
       float d2=dot(n,n);
       if(d2<4.5){
-        float e=u_s[i]*exp(-1.5*d2);
-        w+=e;
-        dwdx+=-3.0*n.x*e;
-        dwdy+=-3.0*n.y*e;
-        ds+=vec2(d.x*e*(u_j.y*0.095),d.y*e*(-u_j.y*0.085));
+        if(u_s[i]<0.0){
+          pin+=(-u_s[i])*exp(-1.8*d2);
+        }else{
+          float e=u_s[i]*exp(-1.5*d2);
+          w+=e;
+          dwdx+=-3.0*n.x*e;
+          dwdy+=-3.0*n.y*e;
+          ds+=vec2(d.x*e*(u_j.y*0.095),d.y*e*(-u_j.y*0.085));
+        }
       }
     }
   }
-  w=min(1.0,w);
+  float k=clamp(1.0-pin,0.0,1.0);
+  float lk=k*k*(3.0-2.0*k);
+  w=min(1.0,w)*lk;
+  dwdx*=lk; dwdy*=lk; ds*=lk;
   vec2 su=v-vec2(w*u_j.x*0.030,w*u_j.y*0.024)+ds;
   if(su.x<0.||su.x>1.||su.y<0.||su.y>1.){gl_FragColor=vec4(0.);return;}
   vec4 c=texture2D(u_tex,su);
