@@ -888,7 +888,7 @@ CF.share = (() => {
         const sw = 1800, mm = sw / 80.3, sh = Math.round(135.8 * mm), pad = 54;
         c = Object.assign(document.createElement("canvas"), { width: sw + pad * 2, height: sh + pad * 2 });
         const g = c.getContext("2d");
-        if (!g) throw new Error("画布内存不足，请关闭其他页面后重试");
+        if (!g) throw new Error("内存不够，关掉别的页面再试");
         drawSlab(g, card, art, pad + 8.4 * mm, pad, 63.5 * mm, deco);
       } else {
         const cw = 1800, ch = Math.round(cw * 1.4);
@@ -896,14 +896,14 @@ CF.share = (() => {
         const padTop = outerPop ? Math.round(0.28 * ch) : 64, padBot = 64;
         c = Object.assign(document.createElement("canvas"), { width: cw + padX * 2, height: ch + padTop + padBot });
         const g = c.getContext("2d");
-        if (!g) throw new Error("画布内存不足，请关闭其他页面后重试");
+        if (!g) throw new Error("内存不够，关掉别的页面再试");
         drawCard(g, card, art, padX, padTop, cw, { glow: false });
       }
     } else {
       const W2 = 1620, H2 = 2880;
       c = Object.assign(document.createElement("canvas"), { width: W2, height: H2 });
       const g = c.getContext("2d");
-      if (!g) throw new Error("画布内存不足，请关闭其他页面后重试");
+      if (!g) throw new Error("内存不够，关掉别的页面再试");
       const im = art?.im || art?.bg, rc = rcOf(card.rarity);
       g.fillStyle = css("--face2") || "#140a22";
       g.fillRect(0, 0, W2, H2);
@@ -939,7 +939,7 @@ CF.share = (() => {
     }
     const w = c.width, h = c.height;
     const b = await blob(c);
-    if (!b) throw new Error("高清图生成超时，请重试");
+    if (!b) throw new Error("画太久了，再试一次");
     return { blob: b, w, h };
   }
 

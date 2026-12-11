@@ -507,7 +507,7 @@
         const list = await CF.forge.importZip(u8);
         sealCards(list.map((c) => c.id));
         CF.rev = (CF.rev || 0) + 1;
-        toast(`无损导入了 ${list.length} 张（点击可撕开卡包）`);
+        toast(`导入了 ${list.length} 张，点开拆包`);
         if (list.length === 1) setTimeout(() => show(() => cardPage(list[0].id, { sealed: true })), 300);
         else if (onHome && stack.length === 1 && stack[0] === home) show(home, { replace: true });
       } else {
@@ -546,21 +546,20 @@
         fRs.hidden = clean;
         fBio.hidden = clean;
         cleanHint.hidden = !clean;
-        nm.placeholder = clean ? "卡名（必填，仅用于档案与收藏列表）" : "角色名（必填）";
       };
       for (const [m, label] of [["std", "标准卡面"], ["clean", "纯净自绘"]]) {
         const b = btn(label, null, "", () => ((clean = m === "clean"), paintMode()));
         b.dataset.m = m;
         modeSeg.append(b);
       }
-      const cleanHint = el("p", "hint", "隐藏内置卡名、边框与技能区，适合导入外游 UI 图层与自定义立绘；建卡后可在「卡面工艺」里搭配碎镜镭射与破内框。");
-      const nm = input("", "角色名（必填）");
-      const pr = input("", "头衔（可选）");
-      const tt = input("", "副标题 / 称号（可选）");
-      const wk = input("", "作品 / 系列（可选）");
+      const cleanHint = el("p", "hint", "不画卡名、边框和技能，整张用你自己的图。");
+      const nm = input("", "必填");
+      const pr = input("");
+      const tt = input("");
+      const wk = input("");
       const rs = el("select");
       for (const r of CF.util.RARITY) rs.append(Object.assign(el("option", null, r), { value: r, selected: r === "SR" }));
-      const bio = area("", "简介 / 来历（可选）", 3);
+      const bio = area("", "", 3);
       const fNm = field("名字", nm);
       const fPr = field("头衔", pr);
       const fTt = field("副标题 / 称号", tt);
@@ -609,9 +608,9 @@
         return b;
       };
       box.append(
-        opt("抽一张新卡", "联网生成原作角色或原创角色卡", "sparkle", () => (sh.close(), setTimeout(() => show(draw), 220))),
-        opt("手动建卡", "不消耗 token，直接填基础信息创建空白卡", "pencil", () => (sh.close(), setTimeout(manualCardSheet, 260))),
-        opt("导入卡牌（.wtcg.zip / JSON）", "无损导入完整原图立绘、空间图层、镭射镀膜与卡砖", "upload", () => { importInput.click(); sh.close(); })
+        opt("抽一张新卡", "让模型写一张", "sparkle", () => (sh.close(), setTimeout(() => show(draw), 220))),
+        opt("手动建卡", "自己填，不用模型", "pencil", () => (sh.close(), setTimeout(manualCardSheet, 260))),
+        opt("导入卡牌", ".wtcg.zip 或 JSON", "upload", () => { importInput.click(); sh.close(); })
       );
       body.append(box);
     });
@@ -1162,7 +1161,7 @@
       body.replaceChildren();
       const filtered = applyFilter(cards);
       if (!cards.length) { body.append(el("p", "empty", "还没有卡")); return; }
-      if (!filtered.length) { body.append(el("p", "empty", "没有符合筛选条件的卡")); return; }
+      if (!filtered.length) { body.append(el("p", "empty", "没有这样的卡")); return; }
       if (isBinder()) {
         const ordered = sortItems(filtered.map((card) => ({ card }))).map((x) => x.card);
         body.append(binderView(ordered, { key: "home" }));
@@ -1232,7 +1231,7 @@
       } else fltWrap.replaceChildren();
       body.replaceChildren();
       const filtered = applyFilter(cards);
-      if (!filtered.length) { body.append(el("p", "empty", "没有符合筛选条件的卡")); return; }
+      if (!filtered.length) { body.append(el("p", "empty", "没有这样的卡")); return; }
       const ordered = sortItems(filtered.map((card) => ({ card })));
       if (isBinder()) body.append(binderView(ordered.map((x) => x.card), { key: "s:" + name }));
       else body.append(miniGrid(ordered));
@@ -1263,7 +1262,7 @@
       seg.querySelectorAll("button").forEach((b, i) => (b.classList.toggle("on", b.dataset.m === draft.mode), b.dataset.m === draft.mode && seg.style.setProperty("--i", i)));
       body.replaceChildren();
       if (draft.mode === "canon") {
-        const wk = input(draft.work, "作品");
+        const wk = input(draft.work);
         const nm = input(draft.name, "角色");
         const fc = area(draft.theme, "不写就照原作", 2);
         wk.oninput = () => ((draft.work = wk.value), saveDraft());
@@ -1661,7 +1660,7 @@
     w.append(header(`${n.name || draft.name}`));
     const meta = el("p", "meta", [n.work, n.version, n.age && `年龄：${n.age}`].filter(Boolean).join(" · "));
     w.append(meta);
-    if (!n.known) w.append(el("p", "warn", "它说不认识这个角色。可以自己把资料写进下面，或者改用原创。"));
+    if (!n.known) w.append(el("p", "warn", "它不认识这个角色，资料得你自己补。"));
     // 二游里玩家扮演的主角（老师、指挥官、博士……）：填了，她对主角的感情就是对你的
     const me = input(n.player || "", "不是");
     me.oninput = () => (n.player = me.value.trim());
@@ -1726,9 +1725,7 @@
         src.append(a);
       }
       w.append(src);
-    } else if (n.searched) w.append(el("p", "meta", "搜过了，这个模型没有回报是哪些网页。"));
-    else if (CF.gemini.live("notes")) w.append(el("p", "meta", CF.gemini.canSearch(CF.gemini.use("notes").p, CF.gemini.use("notes").m) ? "这次没有搜索，内容是凭记忆写的。" : "这个模型不能联网搜索，内容是凭记忆写的。"));
-    if (n.queries?.length) w.append(el("p", "meta", `搜的关键词：${n.queries.join("、")}`));
+    } else if (!n.searched && CF.gemini.live("notes")) w.append(el("p", "meta", CF.gemini.canSearch(CF.gemini.use("notes").p, CF.gemini.use("notes").m) ? "这次没有搜索，内容是凭记忆写的。" : "这个模型不能联网搜索，内容是凭记忆写的。"));
     const cleaned = () => {
       const clean = clone(n);
       for (const s of clean.sections || []) s.items = s.items.filter((x) => x.text.trim());
@@ -1762,7 +1759,7 @@
       const saved = CF.forge.anonymizePlayer ? CF.forge.anonymizePlayer(card) : card;
       CF.forge.put(saved);
       b.done();
-      if (kept) toast("已敲定并保存当前版本");
+      if (kept) toast("就用这版了");
       // 抽卡、核对页不留在堆栈里：堆栈变成「收藏 → 这张卡」，按返回直接回收藏。
       //   浏览器的上一页记录也跟着退回去（以前多留了几格，回到收藏后再滑一次返回没反应）
       const extra = stack.length - 2;
@@ -2180,8 +2177,8 @@
     if (spOn && spMode !== "drag" && CF.view.gyroNeedPerm?.()) {
       gyroBtn = btn("开启陀螺仪", "compass", "gyro-pill", async () => {
         const res = await held.enableGyro();
-        if (res === "ok") { gyroBtn.remove(); toast("已开启空间陀螺仪"); }
-        else toast("未获得传感器权限，可拖动卡面体验");
+        if (res === "ok") gyroBtn.remove();
+        else toast("没拿到陀螺仪权限，用手指拖吧");
       });
     }
     const acts = el("div", "acts");
@@ -2316,7 +2313,7 @@
         const up = el("div", "back-up");
         up.append(icon("plus"));
         opt(null, "上传", up, () => (sh.close(), backFile.click()));
-        body.append(grid, btn("管理卡背库", "layers", "wide ghost", () => later(sh, () => show(backLibPage))));
+        body.append(grid, btn("卡背库", "layers", "wide ghost", () => later(sh, () => show(backLibPage))));
       });
     };
     const menu = () => openSheet((body, s) => {
@@ -2455,7 +2452,6 @@
         mkSeg(CF.view.POP_MODES.map((p) => [p.k, p.n]), card.popMode || "top", (v) => {
           patch((n) => (v && v !== "top" ? (n.popMode = v) : delete n.popMode));
         }, "seg4"),
-        el("p", "hint", "「破内框」让透明立绘压过碎镜边但工整裁在卡内，最适合装进评级盒与对齐外游 UI；「全向」在未装盒时允许左右及顶部破出卡外。"),
         el("h3", null, "全卡镭射镀膜")
       );
       let curFoil = card.foil || "";
@@ -2552,9 +2548,9 @@
         return b;
       };
       box.append(
-        opt("相册高清图", "1620 × 2880 · 带柔和背景，适合苹果相册直接开空间场景", "image", "photo"),
-        opt("透明底 PNG", `${card.slab ? "1800px 宽连卡砖" : "1800px 宽纯卡面"} · 无背景无损原图`, "layers", "png"),
-        ...(card.slab ? [opt("只保存卡牌本体", "1800px 宽纯卡面（不含卡砖）· 透明底无损原图", "download", "card")] : [])
+        opt("相册高清图", "带背景，存进相册", "image", "photo"),
+        opt("透明底 PNG", card.slab ? "透明底，连评级盒" : "透明底", "layers", "png"),
+        ...(card.slab ? [opt("只保存卡牌本体", "透明底，不带评级盒", "download", "card")] : [])
       );
       body.append(box, status, ready);
     });
@@ -2584,21 +2580,21 @@
       const runZip = async () => {
         box.classList.add("dim");
         ready.replaceChildren();
-        status.textContent = "正在无损打包原图与图层…";
+        status.textContent = "正在打包…";
         try {
           const b = await CF.forge.exportZip([card.id]);
           const fname = `${CF.view.fullName(card) || "card"}.wtcg.zip`;
           status.textContent = `${fname} · ${kb(b.size)}`;
           try {
             const how = await deliver(b, fname);
-            if (how === "saved") toast("已导出无损卡牌包");
+            if (how === "saved") toast("导出好了");
             sh.close();
           } catch (e) {
             if (e?.name === "AbortError") return;
             const go = btn("发送 / 保存文件", "download", "primary wide", async () => {
               try {
                 const how = await deliver(b, fname);
-                if (how === "saved") toast("已导出无损卡牌包");
+                if (how === "saved") toast("导出好了");
                 sh.close();
               } catch (err) {
                 if (err?.name !== "AbortError") toast("没导出来：" + (err?.message || err));
@@ -2623,7 +2619,7 @@
         return b;
       };
       box.append(
-        opt("无损卡牌包（.wtcg.zip）", "完整原图立绘、背景、签名、空间图层、卡砖与全部数据", "layers", runZip),
+        opt("无损卡牌包（.wtcg.zip）", "图和数据全带上", "layers", runZip),
         opt("仅导出 JSON 数据", "不含立绘与图层图片，体积最小", "download", () => { download(`${card.name}.json`, CF.forge.exportJSON([card.id])); sh.close(); })
       );
       body.append(box, status, ready);
@@ -2818,7 +2814,7 @@
         i.oninput = () => (card.tags = i.value.split(/[、,，\s]+/).filter(Boolean));
         return i;
       })()),
-      field("空间场景", btn(card.spatial?.on ? `已开启（${(card.spatial.layers?.length || 0) + 2} 个图层）` : "配置独立景深图层与陀螺仪", "layers", "ghost wide", () => show(() => spatialPage(card.id))))
+      field("空间场景", btn(card.spatial?.on ? `已开启（${(card.spatial.layers?.length || 0) + 2} 个图层）` : "没开", "layers", "ghost wide", () => show(() => spatialPage(card.id))))
     );
     // 列表型的字段：属性、技能、特征，档案另外分组
     // 原作里有（实线勾）/ 推出来的（问号）：只有原作卡才分，原创卡没有原作，不放这颗
@@ -3171,7 +3167,7 @@
       const f = pickAdd.files[0];
       pickAdd.value = "";
       if (!f) return;
-      if (sp.layers.length >= 12) return toast("最多添加 12 个独立图层");
+      if (sp.layers.length >= 12) return toast("最多 12 层");
       const lid = "l" + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
       const b = await slimPick(f, 2048);
       await CF.art.put(CF.view.SP(id, lid), b);
@@ -3294,7 +3290,7 @@
           fxSeg.append(b);
         }
         paintFx();
-        fxRow.append(el("span", null, "图层局部烫箔材质"), fxSeg);
+        fxRow.append(el("span", null, "烫箔"), fxSeg);
         ctrl.append(fxRow);
       }
 
@@ -3554,7 +3550,7 @@
 
     return subPage(
       "卡面",
-      sGroup("卡面上显示", faceRows, "卡页右上角的眼睛和闪电也是这里的开关。关掉属性时，技能也一起收进档案。"),
+      sGroup("卡面上显示", faceRows, "关掉属性，技能也收进档案。"),
       sGroup("名字的字体", [sPad(fonts)]),
       sGroup("默认卡背", [sPad(backRow)])
     );
@@ -3591,7 +3587,7 @@
       up.append(icon("plus"));
       const b = el("button", "back-opt");
       b.type = "button";
-      b.append(up, el("span", null, "上传"), el("small", "back-use", "可一次选好几张"));
+      b.append(up, el("span", null, "上传"));
       b.onclick = () => file.click();
       grid.append(b);
     };
@@ -3697,7 +3693,7 @@
       body.append(top, cards.length ? list : el("p", "hint", "收藏里还没有卡"), go);
     });
     paint();
-    f.append(el("p", "hint", "没单独换过卡背的卡都用默认那张。点一格：设为默认、套用到卡、删除。上传的图会压到长边 2048，同一张图只存一份。"), grid, file);
+    f.append(grid, file);
     w.append(f);
     CF.backs.adopt().then((n) => n && w.isConnected && paint(), () => {});
     return w;
@@ -3722,16 +3718,16 @@
     me.oninput = () => (CF.gemini.save({ user: me.value.trim() }), bump(), paintFix());
     return subPage(
       "你",
-      sGroup("名字", [sPad(me)], "卡上的台词和档案会这样叫你。没写就叫「玩家」。"),
-      sGroup("老卡里的旧名字", [sPad(oldIn, fixName)], "改名以前做的卡，台词里可能还是旧名字。写上旧名字，就会换成现在的。")
+      sGroup("名字", [sPad(me)], "卡上的台词和档案会这样叫你。"),
+      sGroup("老卡里的旧名字", [sPad(oldIn, fixName)], "改名前做的卡，台词里还是旧名字。")
     );
   }
 
   function setPlayPage() {
     return subPage(
       "把玩与音效",
-      sGroup("转动卡片", [sPad(sSeg([["drag", "手指", "move"], ["gyro", "陀螺仪", "compass"]], () => (store.get("cf.spMode") === "gyro" ? "gyro" : "drag"), (v) => store.set("cf.spMode", v)))], "手指：按住卡拖着转。陀螺仪：歪手机，卡跟着动。"),
-      sGroup(null, [sSwitch("音效", () => store.get("cf.sfx") !== false, (v) => (store.set("cf.sfx", v), v && CF.sfx?.flip()))], "开卡包、出卡、翻面和翻卡册时的声音。")
+      sGroup("转动卡片", [sPad(sSeg([["drag", "手指", "move"], ["gyro", "陀螺仪", "compass"]], () => (store.get("cf.spMode") === "gyro" ? "gyro" : "drag"), (v) => store.set("cf.spMode", v)))]),
+      sGroup(null, [sSwitch("音效", () => store.get("cf.sfx") !== false, (v) => (store.set("cf.sfx", v), v && CF.sfx?.flip()))])
     );
   }
 
@@ -3765,7 +3761,7 @@
         for (const y of list) model.append(Object.assign(el("option", null, y.label === y.id ? y.id : `${y.label}（${y.id}）`), { value: y.id, selected: y.id === m }));
         model.append(Object.assign(el("option", null, "自己写……"), { value: "__custom" }));
         custom.hidden = true;
-        note.textContent = slot === "research" && !CF.gemini.canSearch(x.p, m) ? (x.p === "deepseek" ? "这个模型不会上网查（DeepSeek 只有 v4-pro 会），资料只能凭它记得的写。" : `${P[x.p].name} 不能上网查，资料只能凭它记得的写。`) : "";
+        note.textContent = slot === "research" && !CF.gemini.canSearch(x.p, m) ? "这个模型不能联网，资料凭记忆写。" : "";
         note.hidden = !note.textContent;
       };
       const seg = sSeg(Object.keys(P).map((p) => [p, P[p].name]), () => cur().p, (p) => (put({ p, m: (store.get("cf.models." + p) || [])[0]?.id || P[p].models[0] }), fillModels()), "seg3");
@@ -3817,9 +3813,9 @@
     };
     return subPage(
       "模型与 Key",
-      sGroup("找资料", [slotBox("research")], "抽原作角色时，先用这一格上网查原作资料。"),
-      sGroup("写卡", [slotBox("write")], "把资料写成卡面、技能和档案用这一格。"),
-      sGroup("Key", keyRows, "哪一格用的那家没填 Key，那一格就只做出空白卡。Key 只存在这个浏览器里。")
+      sGroup("找资料", [slotBox("research")]),
+      sGroup("写卡", [slotBox("write")]),
+      sGroup("Key", keyRows, "没填 Key 的那格只出空白卡。Key 只存在这个浏览器里。")
     );
   }
 
@@ -3829,7 +3825,7 @@
       sGroup(null, [sSwitch("也抽男性和人外", () => !!store.get("cf.anyKind"), (v) => {
         store.set("cf.anyKind", v);
         if (!v && draft.cast) (draft.cast = ""), saveDraft();
-      })], "打开后，抽一张新卡时可以选角色类型：女性、男性、人外·怪兽。"),
+      })]),
     ];
     if (lib.all().length) {
       const list = el("div", "saved-notes");
@@ -3849,9 +3845,9 @@
         }
       };
       paintSaved();
-      secs.push(sGroup("存的原作资料", [sPad(list)], "再抽同一个角色时，可以直接用存的资料，不用重新上网查。"));
+      secs.push(sGroup("存的原作资料", [sPad(list)], "再抽同一个角色时直接用，不用重查。"));
     }
-    secs.push(sGroup(null, [sSwitch("档案里列出资料来源", () => !!store.get("cf.showRefs"), (v) => store.set("cf.showRefs", v))], "卡的档案最下面列出查资料时参考的网页。"));
+    secs.push(sGroup(null, [sSwitch("档案里列出资料来源", () => !!store.get("cf.showRefs"), (v) => store.set("cf.showRefs", v))]));
     return subPage("抽卡偏好", ...secs);
   }
 
@@ -3889,7 +3885,7 @@
     const clearAll = btn("删除全部卡", "trash", "ghost danger", () => {
       const n = CF.forge.all().length;
       if (!n) return toast("收藏里还没有卡");
-      if (!confirm(`确定删除全部 ${n} 张卡吗？立绘、背景和空间图层都会一起清掉，没办法恢复。`)) return;
+      if (!confirm(`删掉全部 ${n} 张卡？图也一起删，找不回来。`)) return;
       if (!confirm(`再确认一次：真的要永久清空这 ${n} 张卡吗？`)) return;
       CF.forge.removeAll();
       if (draft.ref) (draft.ref = ""), saveDraft();
@@ -3899,9 +3895,9 @@
     });
     return subPage(
       "收藏与备份",
-      sGroup("导入", [sPad(btn("导入卡包或 JSON", "upload", "", () => file.click()), file)], "收 .wtcg.zip 备份、别人分享的卡包，或只有文字的 JSON。"),
-      sGroup("备份", [sPad(backupZip, btn("导出文字版（不含图）", "download", "ghost", () => download("WaifuTCG-收藏.json", CF.forge.exportJSON())))], "含图的备份是一个 .wtcg.zip，换手机时导入它就能原样恢复。"),
-      sGroup(null, [sPad(clearAll)], "会先问两次。")
+      sGroup("导入", [sPad(btn("导入卡包或 JSON", "upload", "", () => file.click()), file)]),
+      sGroup("备份", [sPad(backupZip, btn("导出文字版（不含图）", "download", "ghost", () => download("WaifuTCG-收藏.json", CF.forge.exportJSON())))], "换手机时导入它就能恢复。"),
+      sGroup(null, [sPad(clearAll)])
     );
   }
 
@@ -3930,8 +3926,8 @@
     offRow.append(dl, btn("删掉", "trash", "ghost", async () => (await CF.fonts.clear(), paintOff(), toast("删掉了"))));
     return subPage(
       "存储与离线",
-      sGroup(null, [sSwitch("节能模式", () => eco(), (v) => store.set("cf.eco", v))], "打开时，收藏里的卡显示成静态小图，不解整张立绘，滑起来更顺、更省电。"),
-      sGroup("离线字体", [sPad(offRow, offState)], "存好以后，没网也能用选好的名字字体。网页本身会自己存，不用另外下载。")
+      sGroup(null, [sSwitch("节能模式", () => eco(), (v) => store.set("cf.eco", v))], "收藏里的卡用静态小图，滑起来更顺。"),
+      sGroup("离线字体", [sPad(offRow, offState)], "没网也能显示名字字体。")
     );
   }
 
