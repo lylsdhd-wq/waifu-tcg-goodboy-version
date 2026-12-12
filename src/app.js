@@ -628,14 +628,28 @@
   //   顶条（上封口，带挂孔）和包身是两层同样大小、同一张图，各自用一条撕口折线裁开：顶条往下多盖 0.6cqw，没撕时接缝看不出来；
   //   撕开后包身露出一圈白色薄边，包口里面是银色内壁（在卡后面）。顶条背面另一张小图（深蓝封口），十包撕开时封条翻过来看得到。
   //   形状单位都是 cqw（包宽 = 100，包高 204）；撕口在上封口下沿（约 33.8cqw）
-  const PK_IMG = "assets/pack-bd2.webp";
+  const PK_IMG = "assets/pack-bd2.webp", PK_BACK = "assets/pack-bd2-back.webp";
   const PK = { H: 204, T: 33.8, LH: 36.4, OV: 0.6, HX: 50.1, HY: 17.09, HR: 6.24, MOUTH: 9.5 };
-  let pkPre = null;
-  const pkWarm = () => {
-    if (pkPre) return;
-    pkPre = Object.assign(new Image(), { decoding: "async", src: PK_IMG }); // 先载好、解码好；同一个网址整个 App 只解码一次
-    pkPre.decode?.().catch(() => {});
+  // 卡包图先载好、解码好（正面 + 封条背面）。以前到打开撕包页才开始抓图，图还没到 / 还没解码好 Safari 就先画了，
+  //   第一眼只有黑底和反光（作者截图）。现在 App 一开、空下来就先抓；撕包页、爽一爽等它解码好才让卡包出现（最多等 2.5 秒）。
+  //   两个 Image 一直留着，同一个网址整个 App 只解码一次
+  const pkKeep = [];
+  let pkReadyP = null, pkIsReady = false;
+  const pkReady = () =>
+    pkReadyP ||
+    (pkReadyP = Promise.all([PK_IMG, PK_BACK].map((src) => {
+      const im = Object.assign(new Image(), { decoding: "async", src });
+      pkKeep.push(im);
+      return im.decode ? im.decode() : new Promise((ok, no) => ((im.onload = ok), (im.onerror = no)));
+    })).then(() => (pkIsReady = true), () => ((pkReadyP = null), (pkKeep.length = 0), false)));
+  const pkWarm = () => void pkReady();
+  // 卡包出现前等图：解码好了就直接出现；还没好就先藏着（.pk-wait），好了（或等太久）再淡入
+  const pkGate = (stage) => {
+    if (pkIsReady) return;
+    stage.classList.add("pk-wait");
+    Promise.race([pkReady(), new Promise((ok) => setTimeout(ok, 2500))]).then(() => requestAnimationFrame(() => stage.classList.remove("pk-wait")));
   };
+  (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(pkWarm);
   const pkGeo = (() => {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -687,11 +701,14 @@
   // 撕口在包上的高度（包宽的几分之几）：抽卡时算包口在屏幕上哪里
   const PK_MOUTH = PK.T / 100;
   const shine = () => '<i class="pk-shine"><i><b></b></i></i>';
+  const pkIm = (src = PK_IMG) => `<img class="pk-im" src="${src}" alt="" decoding="sync" draggable="false">`;
   // 一包：顶条（正面、背面）+ 内壁 + 包身。返回 { lid, inner, body }，卡和光由调用的人插在中间
   function packParts() {
     pkWarm();
     const lid = el("div", "pack-top");
-    lid.innerHTML = `<div class="pk-lf">${shine()}<i class="pk-rim"></i></div><div class="pk-lb"></div>`;
+    // 图用 <img>（decoding="sync"）不用 CSS 背景：Safari 画大背景图时会先空着、背景里解码完再补上；<img> 画的时候一定是解好的。
+    //   包身那张图自己一层（CSS will-change），划封口时撕口光、白边变化不会连带重画整张包图
+    lid.innerHTML = `<div class="pk-lf">${pkIm()}${shine()}<i class="pk-rim"></i></div><div class="pk-lb">${pkIm(PK_BACK)}</div>`;
     lid.firstChild.style.clipPath = lid.firstChild.style.webkitClipPath = pkGeo.lid;
     lid.lastChild.style.clipPath = lid.lastChild.style.webkitClipPath = pkGeo.lidBack;
     lid.querySelector(".pk-rim").style.clipPath = pkGeo.lidRim;
@@ -699,7 +716,7 @@
     inner.style.clipPath = inner.style.webkitClipPath = pkGeo.inner;
     inner.style.setProperty("--clip", pkGeo.innerSilver);
     const body = el("div", "pack-body");
-    body.innerHTML = `${shine()}<i class="pk-rim"></i><i class="pk-seam"></i>`;
+    body.innerHTML = `${pkIm()}${shine()}<i class="pk-rim"></i><i class="pk-seam"></i>`;
     body.style.clipPath = body.style.webkitClipPath = pkGeo.body;
     body.querySelector(".pk-rim").style.clipPath = pkGeo.rim;
     return { lid, inner, body };
@@ -958,6 +975,7 @@
       grid.setAttribute("aria-label", "十包一起撕开");
       grid.tabIndex = 0;
       stage.append(pick, grid);
+      pkGate(stage); // 卡包图解码好了十包才一包接一包落下来
       warm(0), warm(1), warmBig(0), warmBig(1);
       // 撕包、十张翻面、总览落下的声音趁看卡包的时候先合成好，撕开那一下只放现成的音频
       CF.sfx?.warm?.([["tear", best, packs.length], ...cards.filter(Boolean).map((c) => ["reveal", fxR(c)]), ["flip"], ...cards.map((c, i) => ["land", i, c ? fxR(c) : null])]);
@@ -971,7 +989,7 @@
         tearRaf = requestAnimationFrame(() => ((tearRaf = 0), !ripped && stage.style.setProperty("--tear", tearP.toFixed(3))));
       };
       const rip = () => {
-        if (ripped) return;
+        if (ripped || stage.classList.contains("pk-wait")) return;
         ripped = true;
         cancelAnimationFrame(tearRaf);
         stage.classList.remove("dragging");
@@ -1052,7 +1070,7 @@
         setTimeout(go, 700 + charge);
       };
       grid.addEventListener("pointerdown", (e) => {
-        if (ripped) return;
+        if (ripped || stage.classList.contains("pk-wait")) return;
         drag = { x: e.clientX, w: grid.offsetWidth || 320, moved: false };
         CF.sfx?.crinkle();
         CF.sfx?.scrubReset?.();
@@ -3305,12 +3323,17 @@
       const { lid: top, inner: wall, body } = packParts();
       const beam = el("i", "pk-beam");
       const sparks = el("div", "pk-sparks");
-      foil.append(wall, beam, body, top, sparks);
+      // 包里那张卡（卡背朝外，和爽一爽同一套）：约包宽 87%，藏在包身后面、顶端贴着撕口。抽卡时先抽这张小的（只动 transform，
+      //   包身本来就盖在它前面，不用裁切），整张出了包再换成真的大卡飞到卡页的位置
+      const inside = el("div", "pk-card" + (card.slab ? " is-slab" : ""));
+      inside.append(card.slab ? CF.view.slab(card, { mini: true, back: true }) : CF.view.reverse({ mini: true, card }));
+      foil.append(wall, inside, beam, body, top, sparks);
       tilt.append(foil);
       float.append(tilt);
       anchor.append(float);
       const hint = el("div", "pack-hint", "横着划开封口 · 或点一下");
       stage.append(backdrop, anchor, hint);
+      pkGate(stage);
 
       let ripped = false, drag = null, tiltRaf = 0, tx = 0, ty = 0, tearRaf = 0, tearP = 0;
       // 撕的进度 --tear 一帧只写一次（和倾斜一样合并到 rAF）
@@ -3382,58 +3405,70 @@
         // 小图等整段演出放完再画（canvas 画图很吃主线程，放在翻面时画会掉帧）
         setTimeout(() => ensureThumb(card), 3700); // 出卡光效 3.4 秒才收完
       };
-      // 抽卡：卡从撕口抽出（往上、放大到卡页的位置），包往下落、淡出；每帧按撕口位置裁掉卡还在包里的那截
+      // 抽卡分两段（全用 WAAPI 只动 transform / opacity，交给合成器跑，不每帧改样式、不裁切）：
+      //   ① 包里那张小卡（约包宽 87%，和实物一样比包窄）从撕口竖着整张抽出来，包同时往下沉；
+      //   ② 整张出包那一刻换成真的大卡（同样位置、同样大小），从那里放大飞到卡页的位置，包继续往下掉、淡掉。
+      //   以前是一边抽一边放大，卡还没出包就比包宽（作者截图），而且出包前每帧裁切整张 3D 大卡，很吃力
       const pull = () => {
         if (!w.isConnected) return;
         stage.classList.remove("charging");
         stage.classList.add("pulling");
         CF.sfx?.pull(tier);
         const F = flip.getBoundingClientRect();
+        const R = inner.getBoundingClientRect(); // 卡本身（出框的卡 .flip 上面多留了空，量里面那层）
+        const C = inside.getBoundingClientRect();
         const A = anchor.getBoundingClientRect();
-        if (!F.width || !A.width) return (stage.classList.add("done"), finish(), setTimeout(() => stage.remove(), 700));
-        const Fo = foil.getBoundingClientRect();
-        const open0 = Fo.top + Fo.width * PK_MOUTH + 2; // 撕口（上封口下沿）在屏幕上的高度
-        const s0 = Math.min(1, (A.width * 0.8) / F.width);
-        const left0 = A.left + A.width / 2 - (F.width * s0) / 2, top0 = open0 + 8;
-        const drop = Math.max(F.bottom - open0 + 40, A.height * 0.6);
-        const T = 1150, t0 = performance.now();
-        const outC = (x) => 1 - Math.pow(1 - x, 3.2);
-        const inQ = (x) => x * x * (1.6 - 0.6 * x);
-        flip.style.transformOrigin = "0 0";
-        flip.classList.add("pulling");
-        let faded = false, clipping = true;
-        const frame = (now) => {
-          if (!w.isConnected) return;
-          const x = Math.min(1, (now - t0) / T);
-          const e = outC(x), d = inQ(x);
-          const s = s0 + (1 - s0) * e;
-          const lx = left0 + (F.left - left0) * e, ly = top0 + (F.top - top0) * e;
-          const D = drop * d;
-          anchor.style.transform = `translate3d(0, ${D.toFixed(1)}px, 0)`;
-          anchor.style.opacity = x < 0.5 ? "1" : (1 - (x - 0.5) / 0.5).toFixed(3);
-          flip.style.transform = `translate3d(${(lx - F.left).toFixed(2)}px, ${(ly - F.top).toFixed(2)}px, 0) scale(${s.toFixed(4)})`;
-          // 撕口以上露出来的高度（卡自己的坐标）。卡一路往上、包一路往下，露出来的只会越来越多：
-          //   整张出了包就把裁切拿掉、之后不再碰（裁切期间整张 3D 卡要另画一层再裁，只留在出包那一小段）
-          if (clipping) {
-            const vis = (open0 + D - ly) / s;
-            const clip = vis >= F.height + 4 ? "" : `polygon(-60% -60%, 160% -60%, 160% ${vis.toFixed(1)}px, -60% ${vis.toFixed(1)}px)`;
-            if (!clip) clipping = false;
-            flip.style.clipPath = clip;
-            flip.style.webkitClipPath = clip;
-          }
-          if (!faded && x > 0.42) (faded = true), stage.classList.add("done");
-          if (x < 1) requestAnimationFrame(frame);
-          else {
+        const ch = inside.offsetHeight;
+        if (!F.width || !R.width || !C.width || !ch) return (stage.classList.add("done"), finish(), setTimeout(() => stage.remove(), 700));
+        const k = C.height / ch; // 包里的坐标 → 屏幕
+        const up = ch * 1.04; // 抽到卡底离开撕口一点
+        // 抽完时卡顶落在卡页的卡顶（之后只剩放大），够不着就让包往下沉来补；包不往上走
+        const drop = Math.max(0, Math.max(R.top, 8) - (C.top - up * k));
+        const TA = 560, TB = 520;
+        const pullA = inside.animate([{ transform: "translate3d(0, 0, 0)" }, { transform: `translate3d(0, ${(-up).toFixed(1)}px, 0)` }],
+          { duration: TA, easing: "cubic-bezier(0.42, 0, 0.25, 1)", fill: "forwards" });
+        const oA = TA / (TA + TB);
+        const sink = anchor.animate([
+          // 包和卡用同一条缓动：卡在屏幕上只会一路往上走到卡页的卡顶，不会半路冲出画面；卡出包时包刚好停住，再往下掉、淡掉
+          { transform: "translate3d(0, 0, 0)", opacity: 1, easing: "cubic-bezier(0.42, 0, 0.25, 1)" },
+          { transform: `translate3d(0, ${drop.toFixed(1)}px, 0)`, opacity: 1, offset: oA, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" },
+          { transform: `translate3d(0, ${(drop + A.height * 0.45).toFixed(1)}px, 0)`, opacity: 0 },
+        ], { duration: TA + TB, fill: "forwards" });
+        let handed = false;
+        const handoff = () => {
+          if (handed || !w.isConnected) return;
+          handed = true;
+          const M = inside.getBoundingClientRect();
+          const s = M.width / R.width;
+          flip.style.transformOrigin = `${(R.left - F.left).toFixed(2)}px ${(R.top - F.top).toFixed(2)}px`;
+          flip.classList.add("pulling");
+          inside.style.visibility = "hidden";
+          stage.classList.add("done");
+          const fly = flip.animate([
+            { transform: `translate3d(${(M.left - R.left).toFixed(2)}px, ${(M.top - R.top).toFixed(2)}px, 0) scale(${s.toFixed(4)})` },
+            { transform: "translate3d(0, 0, 0) scale(1)" },
+          ], { duration: TB, easing: "cubic-bezier(0.25, 0.9, 0.3, 1)" });
+          const end = () => {
+            sink.cancel();
             anchor.style.opacity = "0";
+            flip.style.transformOrigin = "";
             finish();
             setTimeout(() => (stage.remove(), flip.classList.remove("pulling")), 520);
-          }
+          };
+          fly.finished.then(end, end);
         };
-        requestAnimationFrame(frame);
+        pullA.finished.then(handoff, handoff);
       };
       const rip = () => {
-        if (ripped) return;
+        if (ripped || stage.classList.contains("pk-wait")) return;
         ripped = true;
+        // 浮动停在半路会带着一点点歪（±0.6°）：慢慢放回原位，抽出来的小卡才和大卡对得齐
+        const fm = getComputedStyle(float).transform;
+        float.style.animation = "none";
+        float.style.transform = fm === "none" ? "" : fm;
+        float.offsetWidth;
+        float.style.transition = "transform 0.3s var(--out)";
+        float.style.transform = "none";
         stage.classList.remove("dragging");
         stage.style.setProperty("--tear", "1");
         stage.classList.add("ripping");
@@ -3454,7 +3489,7 @@
         setTimeout(pull, 300 + charge);
       };
       foil.addEventListener("pointerdown", (e) => {
-        if (ripped) return;
+        if (ripped || stage.classList.contains("pk-wait")) return;
         drag = { x: e.clientX, w: foil.offsetWidth || 260, moved: false, r: anchor.getBoundingClientRect() };
         CF.sfx?.crinkle();
         CF.sfx?.scrubReset?.();

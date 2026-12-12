@@ -1358,6 +1358,9 @@ body.sheet-open { overflow: hidden; }
   background: radial-gradient(closest-side, rgba(160, 120, 255, 0.2), rgba(255, 200, 120, 0.06) 45%, transparent 72%); transition: opacity 0.5s var(--ease), transform 0.5s var(--ease); }
 .pack-stage.charging .pack-backdrop::after { background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 32%, transparent), color-mix(in srgb, var(--rc) 10%, transparent) 45%, transparent 72%); transform: scale(1.15); }
 .pack-stage.done { pointer-events: none; }
+/* 卡包图还没解码好：卡包先藏着（十包也先不落），好了再出现 */
+.pack-anchor { transition: opacity 0.22s var(--ease); }
+.pack-stage.pk-wait .pack-anchor, .pack-stage.pk-wait .pack-hint, .pack-stage.pk-wait .pull-ser { opacity: 0; animation: none; }
 .pack-stage.done .pack-backdrop { opacity: 0; }
 .pack-anchor { position: relative; width: min(72vw, 300px, calc((100svh - 190px) / 2.04)); container-type: inline-size; }
 .pack-float { perspective: 1100px; animation: pkFloat 5.6s ease-in-out infinite; }
@@ -1372,7 +1375,10 @@ body.sheet-open { overflow: hidden; }
 .pack-foil::before { content: ""; position: absolute; inset: 7% 6% 1.5%; z-index: -3; border-radius: 4cqw; pointer-events: none; box-shadow: 0 10cqw 18cqw -3cqw rgba(0, 0, 0, 0.8); transition: opacity 0.45s var(--ease); }
 .pack-stage.ripping .pack-foil::before { opacity: 0.4; }
 /* 包身：整包大小的一层，从撕口往下（JS 给的折线裁切）。撕开后撕口一圈白色薄边（.pk-rim） */
-.pack-body { position: absolute; inset: 0; cursor: pointer; background: var(--pk-img) 0 0 / 100% 100% no-repeat; }
+.pack-body { position: absolute; inset: 0; cursor: pointer; }
+/* 包图是 <img>（decoding=sync，JS 先解码好）：Safari 画大的 CSS 背景图会先空着等解码。包身那张自己一层，撕口光、白边变了不会重画整张包图 */
+.pk-im { position: absolute; left: 0; top: 0; width: 100cqw; height: 204cqw; max-width: none; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+.pack-stage:not(.pack-multi) .pack-body > .pk-im, .pack-multi .front .pack-body > .pk-im { will-change: transform; } /* 十包只给最前面那包（后面的平时整个被挡住） */
 .pack-body > i, .pk-lf > i { position: absolute; pointer-events: none; }
 .pk-rim { inset: 0; background: rgba(240, 244, 248, 0.94); }
 /* 顶条（上封口，带挂孔）：盒子就是那一截，图和包身对齐；正面往下多盖 0.6cqw。背面（.pk-lb）是深蓝封口，封条翻过来时看得到 */
@@ -1380,8 +1386,9 @@ body.sheet-open { overflow: hidden; }
   transform: translate3d(calc(var(--tear, 0) * 10%), calc(var(--tear, 0) * -10%), 0) rotate(calc(var(--tear, 0) * 7deg));
   transition: transform 0.3s var(--out), opacity 0.56s var(--ease); will-change: transform; }
 .pk-lf, .pk-lb { position: absolute; inset: 0; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-.pk-lf { background: var(--pk-img) 0 0 / 100cqw 204cqw no-repeat; }
-.pk-lb { background: var(--pk-back) 0 100% / 100cqw auto no-repeat; transform: rotateX(180deg); } /* 背面图存的时候已经上下翻好、贴底 */
+.pk-lf { overflow: hidden; }
+.pk-lb { overflow: hidden; transform: rotateX(180deg); } /* 背面图存的时候已经上下翻好、贴底 */
+.pk-lb > .pk-im { top: auto; bottom: 0; height: auto; }
 .pk-lf > .pk-rim { opacity: 0; transition: opacity 0.2s; } /* 顶条下沿的白边：没撕时压在包身上，不能露 */
 .pack-stage.dragging .pk-lf > .pk-rim, .pack-stage.ripping .pk-lf > .pk-rim { opacity: 1; }
 .pack-stage.dragging .pack-top { transition: none; }
@@ -1411,6 +1418,8 @@ body.sheet-open { overflow: hidden; }
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), color-mix(in srgb, var(--rc) 55%, #fff) 70%, transparent);
   box-shadow: 0 0 3cqw 0.6cqw color-mix(in srgb, var(--rc) 70%, transparent); transition: transform 0.3s var(--out), opacity 0.3s var(--ease); }
 .pack-stage.dragging .pk-seam { transition: none; }
+/* 撕口光、包口光束跟着手指每帧变：各自一层，只在合成器里改，不重画包身 */
+.pk-seam, .pk-beam { will-change: transform, opacity; }
 .pack-stage.ripping .pk-seam { transform: scaleX(1); opacity: 0; transition: transform 0.12s linear, opacity 0.7s var(--ease) 0.25s; }
 /* 撕口透出的光：颜色是这张卡的稀有度色，越高档越亮；撕开后冲出来，SSR 起蓄力时一闪一闪 */
 .pk-beam { position: absolute; left: 4%; right: 4%; bottom: calc(100% - var(--pk-t)); height: 120cqw; z-index: 2; pointer-events: none; transform-origin: 50% 100%; mix-blend-mode: screen;
@@ -1549,6 +1558,7 @@ body.sheet-open { overflow: hidden; }
 .pack-stage.ripping .pk-pile { animation-play-state: paused; }
 /* 十包同时在画面上：只有最前面那包的反光会飘，后面的停在原地（只露封条） */
 .pack-multi .pack-anchor:not(.front) .pk-shine b { animation: none; }
+.pack-multi .pack-anchor:not(.front) .pack-body > .pk-shine { display: none; } /* 后面九包的包身整个被前面的挡住，反光不画 */
 /* 封口条：一包接一包（前面的先）撕下来，带一点回弹，翻着往右上飞出画面，翻过去时看到背面的深蓝封口。
    淡出放在两面上，不放在顶条本身（顶条透明度 < 1 会把 3D 拍平，背面就翻不出来） */
 .pack-stage.pack-multi.ripping .pack-top { transition: none; opacity: 1; animation: pkLidFly 1s cubic-bezier(0.25, 0.8, 0.3, 1) calc(var(--i) * 45ms) both; }
@@ -1565,10 +1575,10 @@ body.sheet-open { overflow: hidden; }
 .pack-stage.pack-multi.ripping .pk-shine { opacity: 0; transition: opacity 0.3s; }
 .pack-multi .pack-anchor.charging .pack-tilt { animation: pkShake 0.34s linear infinite; }
 .pack-multi .pack-anchor.charging .pk-beam { animation: pkCharge 0.34s ease-in-out infinite alternate; }
-/* 包里那张卡：藏在包身后面，顶端贴着撕口 */
-.pk-card { position: absolute; left: 12%; right: 12%; top: calc(var(--pk-t) + 1.2cqw); aspect-ratio: 5 / 7; z-index: -1; pointer-events: none; }
+/* 包里那张卡：约包宽 87%（实物卡比包窄一点），藏在包身后面，顶端贴着撕口。撕包页和爽一爽共用 */
+.pk-card { position: absolute; left: 6.5%; right: 6.5%; top: calc(var(--pk-t) + 1.2cqw); aspect-ratio: 5 / 7; z-index: -1; pointer-events: none; }
 .pk-card .cv { box-shadow: none; }
-.pk-card.is-slab { left: 16%; right: 16%; aspect-ratio: 80.3 / 135.8; } /* 和卡一样高 */
+.pk-card.is-slab { left: 14%; right: 14%; aspect-ratio: 80.3 / 135.8; } /* 和卡一样高 */
 /* 一摞 */
 .pstk { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100svh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: 20px; }
 .pstk-deck { position: relative; width: min(80vw, 340px, calc((100svh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.714)); aspect-ratio: 5 / 7; margin-bottom: 22px; touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; outline: none; }
