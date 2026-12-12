@@ -280,4 +280,27 @@ await test("real-card rarity: built-in BD2 table, fx priority, travels with .wtc
   assert.equal(R.get("BROWN DUST II").length, 16);
 });
 
+await test("real-card rarity: old cards get filled once from the card number", async () => {
+  store.clear();
+  const R = CF.util.realRar;
+  assert.equal(R.guess("BROWN DUST II", "BRD/W139-T11SP TSP"), "TDSP"); // 写错的代号不在表里：按卡号
+  assert.equal(R.guess("BD2", "BRD/W139-P02EX PR+"), "PR+");
+  assert.equal(R.guess("BROWN DUST II", "BRD/W139-122S"), "PR");
+  assert.equal(R.guess("BROWN DUST II", "BRD/W139-999 XX"), "");
+  assert.equal(R.guess("MY SET", "BRD/W139-T11SP"), "");
+  const old = [
+    { v: 2, id: "a", name: "a", title: "BRD/W139-T11SP TSP", from: "BROWN DUST II", cleanFace: true },
+    { v: 2, id: "b", name: "b", title: "BRD/W139-077S SR", from: "BROWN DUST II", cleanFace: true, realRar: "SP" }, // 手选过：不动
+    { v: 2, id: "c", name: "c", title: "BRD/W139-999", from: "BROWN DUST II" },
+    { v: 2, id: "d", name: "d", title: "XYZ-1 SR", from: "MY SET" },
+  ];
+  store.set("cf.cards", JSON.stringify(old));
+  assert.equal(F.get("a").realRar, "TDSP");
+  const list = F.all();
+  assert.deepEqual(list.map((c) => c.realRar), ["TDSP", "SP", undefined, undefined]);
+  // 只跑一次：之后清掉的不会被补回来
+  store.set("cf.cards", JSON.stringify(list.map((c) => ({ ...c, realRar: undefined }))));
+  assert.equal(F.all()[0].realRar, undefined);
+});
+
 console.log(`\nAll ${passed} tests passed.`);

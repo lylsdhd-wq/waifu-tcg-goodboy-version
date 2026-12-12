@@ -125,6 +125,12 @@ CF.util = (() => {
     ["PR+", "SEC"], ["PR", "SSR"],
   ].map(([c, fx]) => ({ c, fx }));
   const RR_BUILTIN = { "BROWN DUST II": BD2 };
+  // 卡号 → 代号（给没标的旧卡自动补用）：官方卡表逐张核对过的号，加上预组固定的 T 号规则（无后缀 TD、S＝TDP、SP＝TDSP）
+  const RR_NUM = {
+    "BROWN DUST II": (n) =>
+      ({ "077": "RR", "077S": "SR", "077SP": "SP", "077EX": "SEC", P02S: "PR", P02EX: "PR+", "122S": "PR" })[n] ||
+      ((m) => (m ? { "": "TD", S: "TDP", SP: "TDSP" }[m[1]] : ""))(/^T\d+([A-Z]*)$/.exec(n)) || "",
+  };
   const RR_ALIAS = { "BROWN DUST 2": "BROWN DUST II", BROWNDUST2: "BROWN DUST II", BD2: "BROWN DUST II", "ブラウンダスト2": "BROWN DUST II" };
   const rrKey = (name) => ((k) => RR_ALIAS[k] || k)(str(name, 40).toUpperCase().replace(/\s+/g, " "));
   const rrCode = (v) => str(v, 12).toUpperCase().replace(/\s+/g, "");
@@ -164,6 +170,15 @@ CF.util = (() => {
       return was || null;
     },
     own: (name) => !!(store.peek("cf.realRar") || {})[rrKey(name)],
+    // 按卡名里的卡号猜代号：卡号后面写的代号在表里就用它，不在就查 RR_NUM；都没有回 ""
+    guess(name, title) {
+      const k = rrKey(name), t = realRar.get(k);
+      if (!t.length) return "";
+      const m = /[A-Z0-9]+\/[A-Z0-9]+-([A-Z0-9]+)(?:\s+(\S+))?/.exec(str(title, 80).toUpperCase());
+      if (!m) return "";
+      const has = (c) => (c && t.some((x) => x.c === c) ? c : "");
+      return has(rrCode(m[2])) || has(RR_NUM[k]?.(m[1]) || "");
+    },
     // 卡包带来的表：本机有的照本机的顺序，只把没有的代号接在后面
     merge(name, list) {
       const k = rrKey(name), add = rrList(list);
