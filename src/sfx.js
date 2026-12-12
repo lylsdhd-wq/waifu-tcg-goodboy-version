@@ -69,6 +69,7 @@ CF.sfx = (() => {
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     RIP = ripBuf(ctx);
     NB = nb;
+    setTimeout(pump, 200);
   };
   const ac = () => {
     if (!on()) return null;
@@ -92,7 +93,7 @@ CF.sfx = (() => {
   document.addEventListener("visibilitychange", () => {
     if (!ctx) return;
     if (document.hidden) ctx.suspend().catch(() => {});
-    else if (on()) ctx.resume().catch(() => {});
+    else if (on()) ctx.resume().catch(() => {}), pump();
   });
 
   // 声音 → (声像) → master，另送 send 份量进混响；回传入口节点
@@ -168,11 +169,19 @@ CF.sfx = (() => {
       try { v.g.disconnect(); } catch (e) {}
       v.sends.forEach((s) => { try { s.disconnect(); } catch (e) {} });
     };
-    if (!fade) return cut();
+    if (!fade) {
+      const rest = v.end ? v.end - performance.now() / 1000 : 0; // 预合成的那块里混响尾巴还在响：从声部名单里拿掉，放完再断开
+      return rest > 0 ? setTimeout(cut, rest * 1000 + 100) : cut();
+    }
     try { v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.025); } catch (e) {}
     setTimeout(cut, 160);
   };
-  const play = (fn, kind) => {
+  // key：这个声音的「配方」名（同 key 的参数完全一样）。有 key 的重声音第一次现场合成，空下来时在 OfflineAudioContext 里
+  //   用同一段代码预先合成成一块音频（混响尾巴一起烤进去），之后再放就只要一个 BufferSource（节点从几百个降到 2 个）。
+  //   nv：烤几份不同的随机版本轮流放（翻卡这种连着响的，每次略有不同才不像机关枪）
+  let grab = null; // warm() 收集配方用：此时不出声
+  const play = (fn, kind, key, nv = 1) => {
+    if (grab) return void (key && grab.push([fn, kind, key, nv]));
     try {
       const c = ac();
       if (!c) return;
@@ -187,10 +196,106 @@ CF.sfx = (() => {
       const v = { kind, g: c.createGain(), sends: [], gone: false };
       v.g.connect(bus.master);
       live.push(v);
-      voice = v;
-      try { fn(c.currentTime + 0.012); } finally { voice = null; }
+      const b = key && BAKED.get(key);
+      if (b) {
+        BAKED.delete(key), BAKED.set(key, b); // 最近用过的排到最后，超出上限时先丢最久没用的
+        const buf = b.bufs[b.i++ % b.bufs.length];
+        const s = c.createBufferSource();
+        s.buffer = buf;
+        s.connect(v.g);
+        s.start(c.currentTime + 0.012);
+        v.end = now + 0.012 + buf.duration;
+        if (b.bufs.length < nv) want([fn, kind, key, nv]);
+      } else {
+        voice = v;
+        try { fn(c.currentTime + 0.012); } finally { voice = null; }
+        if (key) want([fn, kind, key, nv]);
+      }
       v.timer = setTimeout(() => drop(v, false), (len + 0.3) * 1000);
+      lastPlay = now;
     } catch (e) { voice = null; }
+  };
+
+  // ── 预合成 ──
+  //   同一段乐器代码，暂时把 ctx / bus / 噪声缓冲换成离线的一套跑一遍，渲染出来的就是现场会听到的那一段（压缩器仍在现场 master 上）。
+  //   一次只烤一个；刚出过声的 0.25 秒内不开烤，不跟正在响的声音抢；总量超过 CAP 字节就丢最久没用的
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const BAKED = new Map(); // key → { bufs: [AudioBuffer], i, bytes }
+  const CAP = 24e6;
+  let bakedBytes = 0, baking = false, lastPlay = -9;
+  const queue = [], pending = new Set();
+  const want = (job) => {
+    if (!OAC || pending.has(job[2])) return;
+    pending.add(job[2]);
+    queue.push(job);
+    pump();
+  };
+  const pump = () => {
+    if (baking || !queue.length || !ctx || !NB) return;
+    baking = true;
+    setTimeout(() => {
+      const now = performance.now() / 1000;
+      if (document.hidden) return void (baking = false); // 切回前台时再接着烤
+      if (now - lastPlay < 0.25) return (baking = false), setTimeout(pump, 300);
+      const job = queue.shift();
+      bake(job).then((buf) => {
+        pending.delete(job[2]);
+        if (buf) keep(job, buf);
+      }, () => pending.delete(job[2])).then(() => ((baking = false), pump()));
+    }, 60);
+  };
+  const copyBuf = (c, src) => {
+    const b = c.createBuffer(src.numberOfChannels, src.length, src.sampleRate);
+    for (let ch = 0; ch < src.numberOfChannels; ch++) b.getChannelData(ch).set(src.getChannelData(ch));
+    return b;
+  };
+  const bake = ([fn, kind]) => new Promise((ok, no) => {
+    const sr = ctx.sampleRate, len = (KIND[kind] || [0, 0, 3])[2] + 0.3 + 2.4; // + 混响脉冲长度
+    const off = new OAC(2, Math.ceil(len * sr), sr);
+    const master = off.createGain();
+    master.connect(off.destination);
+    const verb = off.createConvolver(), wet = off.createGain();
+    verb.buffer = copyBuf(off, bus.verb.buffer);
+    wet.gain.value = 0.55;
+    verb.connect(wet).connect(master);
+    const live0 = [ctx, bus, NB, RIP];
+    ctx = off, bus = { master, verb }, NB = copyBuf(off, live0[2]), RIP = copyBuf(off, live0[3]), voice = null;
+    try { fn(0); } catch (e) { return no(e); } finally { [ctx, bus, NB, RIP] = live0; }
+    off.oncomplete = (e) => ok(e.renderedBuffer);
+    const p = off.startRendering();
+    if (p && p.then) p.then(ok, no);
+  });
+  // 尾巴上 -80dB 以下的部分剪掉再存，省内存
+  const keep = ([, , key, nv], r) => {
+    const L = r.getChannelData(0), R = r.getChannelData(1);
+    let n = r.length;
+    while (n > 0 && Math.abs(L[n - 1]) < 1e-4 && Math.abs(R[n - 1]) < 1e-4) n--;
+    if (!n || !ctx) return;
+    n = Math.min(r.length, n + 64);
+    const buf = ctx.createBuffer(2, n, r.sampleRate);
+    buf.getChannelData(0).set(L.subarray(0, n));
+    buf.getChannelData(1).set(R.subarray(0, n));
+    const b = BAKED.get(key) || { bufs: [], i: 0, bytes: 0 };
+    if (b.bufs.length >= nv) return;
+    b.bufs.push(buf);
+    b.bytes += n * 8;
+    bakedBytes += n * 8;
+    BAKED.set(key, b);
+    for (const [k, o] of BAKED) {
+      if (bakedBytes <= CAP || k === key) break;
+      BAKED.delete(k);
+      bakedBytes -= o.bytes;
+    }
+  };
+  // 先把接下来要响的声音烤好（看卡包、要翻面之前调）：list 是 [["reveal", "SSR"], ["tear", 6, 10], ...]
+  const warm = (list) => {
+    if (!on() || !OAC) return;
+    grab = [];
+    try { list.forEach(([name, ...args]) => api[name]?.(...args)); } finally {
+      const jobs = grab;
+      grab = null;
+      jobs.forEach((j) => !BAKED.has(j[2]) && want(j));
+    }
   };
 
   // ── 乐器 ──
@@ -319,9 +424,9 @@ CF.sfx = (() => {
   }
   // n：一起撕几包（爽一爽十包一起撕）。多包时撕裂声叠成几层、前后错开几十毫秒、左右散开，听起来是一排包同时裂开，不是一包变大声
   function tear(rarity, n = 1) {
+    const tier = clampT(tierFrom(rarity));
+    const layers = n >= 4 ? 3 : n >= 2 ? 2 : 1;
     play((t) => {
-      const tier = clampT(tierFrom(rarity));
-      const layers = n >= 4 ? 3 : n >= 2 ? 2 : 1;
       // 起手：铝箔被扯断那一下的脆响（高频短促的「咔」+ 一点金属回音），撕裂声跟在它后面
       const ck = filt("highpass", 2600, 0.8);
       noise(t, 0.012).connect(ck).connect(env(t, 0.22, 0.0008, 0.012)).connect(out(ctx.createGain(), -0.2, 0.15));
@@ -370,7 +475,7 @@ CF.sfx = (() => {
       // 火花：跟撕口迸出的火花一起，档位越高越多越亮
       if (tier >= 1) sparkles(t + 0.06, 2 + tier * 2, 0.4, [31, 33, 36, 38, 40, 43, 45], 0.035 + tier * 0.006);
       if (tier >= 5) crash(t + 0.04, 0.05 + (tier - 5) * 0.015, 0.9);
-    }, "tear");
+    }, "tear", `tear:${tier}:${layers}:${n >= 4 ? Math.min(5, Math.ceil(n / 2)) : 0}`);
   }
   // 手指沿封口划的时候一路响：p 是撕开了多少（0–1），每次手指移动调一次（自带限频）。
   //   一小段撕裂纹理，越往后音越高、越响，快撕开时最紧——像拉拉链，手指停了声音就停
@@ -423,15 +528,15 @@ CF.sfx = (() => {
   //   tier 高的那张多一颗亮铃。一排落完听起来是「嗒嗒嗒嗒……叮」
   const LAND = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19];
   function land(i = 0, rarity) {
+    const k = Math.max(0, Math.min(LAND.length - 1, i | 0));
+    const tier = rarity == null ? 0 : clampT(tierFrom(rarity));
     play((t) => {
-      const k = Math.max(0, Math.min(LAND.length - 1, i | 0));
-      const tier = rarity == null ? 0 : clampT(tierFrom(rarity));
       const lp = filt("bandpass", 2200, 1.3);
       noise(t, 0.02).connect(lp).connect(env(t, 0.06, 0.001, 0.018)).connect(out(ctx.createGain(), (k / 9 - 0.5) * 0.8));
       const f = hz(12 + LAND[k]);
       bell(t + 0.004, f, 0.045, 0.22, (k / 9 - 0.5) * 0.8, 0.15, true);
       if (tier >= 3) bell(t + 0.03, f * 2, 0.03 + Math.min(5, tier - 3) * 0.006, 0.5 + tier * 0.06, (k / 9 - 0.5) * 0.8, 0.5);
-    }, "land");
+    }, "land", `land:${k}:${tier >= 3 ? tier : 0}`);
   }
   // SSR 起：卡包抖着蓄力——上升的噪声 + 走音的锯齿和弦往上爬，带着跟卡包抖动一样快的颤音
   function charge(rarity, sec = 0.4) {
@@ -496,8 +601,8 @@ CF.sfx = (() => {
   ];
   const STEP = [0, 0.09, 0.075, 0.065, 0.055, 0.05, 0.045, 0.042, 0.04];
   function reveal(rarity) {
+    const tier = clampT(tierFrom(rarity));
     play((t) => {
-      const tier = clampT(tierFrom(rarity));
       swish(t, 0.09);
       const fl = t + 0.06; // 正面露出来那一下
       const hit = t + 0.15; // 光晕、冲击环、SP 起的白闪比翻面晚 0.14 秒，SP 起的主体对齐白闪
@@ -529,7 +634,7 @@ CF.sfx = (() => {
         gong(fl, hz(-17), 0.16, 3.6); // SEC：先一声沉锣，再出光
         bell(arpEnd + 0.18, hz(48), 0.07, 3.2, 0, 0.9);
       }
-    }, "reveal");
+    }, "reveal", "reveal:" + tier);
   }
   // 点卡翻面：时间对齐卡页的弹簧（约 65ms 侧立、120ms 翻平、200ms 冲过头再回弹）
   //   指尖一弹的「嗒」→ 卡片划过空气的「呼」（侧立时最响，声音从左甩到右）→ 翻平那一下卡纸的轻「啪」
@@ -559,12 +664,13 @@ CF.sfx = (() => {
       const o = osc(st, "sine", 330 * v, 0.04);
       o.frequency.exponentialRampToValueAtTime(170, st + 0.03);
       o.connect(env(st, 0.05, 0.002, 0.035)).connect(out(ctx.createGain()));
-    }, "flip");
+    }, "flip", "flip", 3);
   }
   // 卡册翻页：纸页被掀起 → 翻过去时纸面抖动的沙沙 → 落下贴平的一声闷「噗」；dir 1 下一页（声音从右扫到左），-1 上一页反过来
   function page(dir = 1) {
+    const d = dir < 0 ? -1 : 1;
     play((t) => {
-      const v = rnd(0.9, 1.1), d = dir < 0 ? -1 : 1;
+      const v = rnd(0.9, 1.1);
       const lift = filt("lowpass", 2000, 0.6);
       noise(t, 0.1).connect(lift).connect(env(t, 0.04, 0.05, 0.1)).connect(out(ctx.createGain(), 0.35 * d));
       const bp = filt("bandpass", 1100 * v, 0.9);
@@ -591,7 +697,8 @@ CF.sfx = (() => {
       o.connect(env(st, 0.07, 0.003, 0.05)).connect(out(ctx.createGain(), -0.3 * d));
       const lp = filt("lowpass", 650, 0.7);
       noise(st, 0.04).connect(lp).connect(env(st, 0.04, 0.003, 0.035)).connect(out(ctx.createGain(), -0.3 * d));
-    }, "page");
+    }, "page", "page:" + d, 2);
   }
-  return { on, unlock, crinkle, tear, scrub, scrubReset, charge, pull, reveal, flip, page, swipe, land };
+  const api = { on, unlock, warm, crinkle, tear, scrub, scrubReset, charge, pull, reveal, flip, page, swipe, land };
+  return api;
 })();

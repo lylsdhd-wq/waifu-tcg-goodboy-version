@@ -1660,6 +1660,11 @@ body.sheet-open { overflow: hidden; }
 .pk-burst.hot .pkb-ray::before { --c: color-mix(in srgb, var(--rc) 40%, rgba(255, 255, 255, 0.3)); }
 .pkb-ray.h0::before { --c: rgba(255, 190, 225, 0.45); } .pkb-ray.h1::before { --c: rgba(255, 238, 175, 0.45); } .pkb-ray.h2::before { --c: rgba(180, 250, 225, 0.45); }
 .pkb-ray.h3::before { --c: rgba(175, 212, 255, 0.45); } .pkb-ray.h4::before { --c: rgba(215, 195, 255, 0.45); }
+/* 省遮罩：JS 照上面同一条公式（锥形渐层 × 往外淡）先算好一张光束小图（每种颜色一张），贴上去就是同一道光；
+   遮罩每道都要在 GPU 上另画一遍再合成，十包几十道一起动时最吃力。小图拉伸到「锥形张到头的宽度 × 光束高度」，底边居中 */
+@supports (width: calc(1px * tan(1deg))) {
+  .pk-burst.spr .pkb-ray::before { background: var(--img) 50% 0 / calc(165.6cqh * var(--h) * tan(var(--a))) 100% no-repeat; -webkit-mask-image: none; mask-image: none; }
+}
 @keyframes pkbRay { from { opacity: 0; scale: 0.7 0.15; } }
 @keyframes pkbFlick { from { opacity: 1; } to { opacity: 0.55; } }
 /* 包口正上方一团白光（扁椭圆，下半截在包后面），轻轻一亮一亮 */

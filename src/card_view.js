@@ -1220,18 +1220,27 @@ void main(){
     r.append(rearEl);
     obj.append(f, r);
     // depth、radius 是占宽度的几成（评级盒厚 6.3 mm、圆角 3.5 mm，盒宽 80.3 mm），照实际宽度换成 px
-    let ro = null, lift = null;
+    let ro = null, lift = null, dS = 0, dK = 0;
     const isSlab = !!frontEl.matches?.(".slab");
+    const planes = []; // 侧面：{ el, n: 法线, core: 是不是卡芯的卡纸边, v: 现在显示没 }
     if (depth && !isSlab) obj.classList.add("bare");
     if (depth) {
-      for (const k of ["l", "r", "t", "b"]) obj.append(el("i", "obj-e " + k));
-      // 四个圆角也有侧面（作者：卡砖的四个角是空的）：每个角用几片小侧面沿着圆弧排一圈
-      const N = 3, corners = [];
-      for (let q = 0; q < 4; q++) for (let k = 0; k < N; k++) corners.push(obj.appendChild(el("i", "obj-e obj-c")));
+      // 侧面的朝向（法线 x、y）记下来：paint() 每帧按角度只显示看得到的那几片（见 cull）
+      const NRM = { l: [-1, 0], r: [1, 0], t: [0, -1], b: [0, 1] };
+      for (const k of ["l", "r", "t", "b"]) planes.push({ el: obj.appendChild(el("i", "obj-e " + k)), n: NRM[k], core: false });
+      // 四个圆角也有侧面（作者：卡砖的四个角是空的）：每个角用几片小侧面沿着圆弧排一圈。
+      //   裸卡的卡纸只有 0.6 mm 厚，一个角两片就够（和三片差不到半个像素）；评级盒外壳厚，照旧三片
+      const N = isSlab ? 3 : 2, corners = [];
+      for (let q = 0; q < 4; q++) for (let k = 0; k < N; k++) {
+        const c = obj.appendChild(el("i", "obj-e obj-c")), m = (q + 2) * 90 + (90 / N) * (k + 0.5); // 和 size() 里的 a0 + … 同一个角度
+        corners.push(c);
+        planes.push({ el: c, n: [Math.cos((m * Math.PI) / 180), Math.sin((m * Math.PI) / 180)], core: false });
+      }
       const size = () => {
         const w = obj.offsetWidth, h = obj.offsetHeight;
         if (!w) return;
         const d = Math.max(isSlab ? 0 : 2, w * depth), r = w * radius;
+        dS = d;
         obj.style.setProperty("--d", d.toFixed(1) + "px");
         obj.style.setProperty("--er", r.toFixed(1) + "px");
         const cs = [[r, r, 180], [w - r, r, 270], [w - r, h - r, 0], [r, h - r, 90]];
@@ -1241,6 +1250,7 @@ void main(){
           const m = a0 + (90 / N) * ((i % N) + 0.5), rad = (m * Math.PI) / 180;
           Object.assign(c.style, { width: chord.toFixed(1) + "px", height: d.toFixed(1) + "px", left: (cx + r * Math.cos(rad) - chord / 2).toFixed(1) + "px", top: (cy + r * Math.sin(rad) - d / 2).toFixed(1) + "px", transform: `rotateZ(${m + 90}deg) rotateX(90deg)` });
         });
+        obj._cull?.();
       };
       if (isSlab) {
         // 卡芯（作者：评级盒转到侧面，里面是空的，看不到卡的厚度；卡面卡背贴在外壳上和中间的卡芯对不上）：
@@ -1249,8 +1259,13 @@ void main(){
         //   厚度照实卡夸张一点到 0.6 mm，至少 2px。卡边都是静态小平面，转动时只是合成，iPhone 的 Safari 负担很小
         const core = el("div", "obj-k"), kf = el("div", "obj-kf"), kb = el("div", "obj-kb"), KN = 2, kc = [];
         core.append(kf, kb);
-        for (const k of ["l", "r", "t", "b"]) core.append(el("i", "obj-ke " + k));
-        for (let q = 0; q < 4; q++) for (let k = 0; k < KN; k++) kc.push(core.appendChild(el("i", "obj-ke obj-kc")));
+        const KNRM = { l: [-1, 0], r: [1, 0], t: [0, -1], b: [0, 1] };
+        for (const k of ["l", "r", "t", "b"]) planes.push({ el: core.appendChild(el("i", "obj-ke " + k)), n: KNRM[k], core: true });
+        for (let q = 0; q < 4; q++) for (let k = 0; k < KN; k++) {
+          const c = core.appendChild(el("i", "obj-ke obj-kc")), m = (q + 2) * 90 + (90 / KN) * (k + 0.5);
+          kc.push(c);
+          planes.push({ el: c, n: [Math.cos((m * Math.PI) / 180), Math.sin((m * Math.PI) / 180)], core: true });
+        }
         obj.append(core);
         lift = (shell, face) => {
           const cv = shell.querySelector?.(".sl-well > .cv");
@@ -1267,6 +1282,7 @@ void main(){
           const cw = cv?.offsetWidth, ch = cv?.offsetHeight;
           if (!cw || n !== obj) return (core.style.display = "none");
           const t = Math.max(2, (w * 0.6) / 80.3), r = cw * 0.051;
+          dK = t;
           Object.assign(core.style, { display: "", left: x.toFixed(1) + "px", top: y.toFixed(1) + "px", width: cw.toFixed(1) + "px", height: ch.toFixed(1) + "px" });
           core.style.setProperty("--t", t.toFixed(1) + "px");
           core.style.setProperty("--kr", r.toFixed(1) + "px");
@@ -1309,7 +1325,7 @@ void main(){
         };
         obj._sizeLabels = sizeLabels;
         obj._lb = lb;
-        ro = new ResizeObserver(() => (size(), sizeCore(obj.offsetWidth), sizeLabels()));
+        ro = new ResizeObserver(() => (size(), sizeCore(obj.offsetWidth), sizeLabels(), obj._cull?.()));
         ro.observe(obj);
         obj._kf = kf;
         obj._kb = kb;
@@ -1331,6 +1347,21 @@ void main(){
     let pMx = "", pMy = "", pLit = "", pSpx = "", pSpy = "", pJx = "", pJy = "", pTf = "", pFace = null, pRx = "", pRy = "", pRl = "";
     let kFront = null;
     const rad = (d) => (d * Math.PI) / 180;
+    // 侧面只在看得到时才显示：一片侧面转到这个角度，在螢幕上的宽度约是「厚度 × 法线朝向你的分量」
+    //   （法线 (nx, ny, 0) 经 rotateX(rx) rotateY(ry) 后的 z = ny·sin rx − nx·sin ry·cos rx）。
+    //   不到 0.3px 的就藏起来：正对着看时一片都不画；侧过来时卡纸只画朝你的那一侧（背面那侧本来就被卡面挡住）。
+    //   评级盒外壳是透明亚克力，隔着正面看得到对面那条侧边的内侧，所以外壳两侧都留着，只在几乎正对时藏
+    let cullAt = [0, 0];
+    const cull = (rx, ry) => {
+      cullAt = [rx, ry];
+      const A = Math.sin(rad(rx)), B = Math.sin(rad(ry)) * Math.cos(rad(rx));
+      for (const p of planes) {
+        const z = p.n[1] * A - p.n[0] * B;
+        const v = (isSlab && !p.core ? Math.abs(z) : z) * (p.core ? dK : dS) > 0.3;
+        if (v !== p.v) p.el.style.visibility = (p.v = v) ? "" : "hidden";
+      }
+    };
+    obj._cull = () => planes.length && cull(...cullAt); // 量好厚度（ResizeObserver）后按现在的角度重算一次
     const paint = () => {
       if (hold.isConnected) seen = true;
       // 陀螺仪模式且未拖动时，给卡身一点柔和的微倾（±4.5°），和内部图层视差合成自然纵深感；手指把玩模式不自动微倾
@@ -1341,6 +1372,7 @@ void main(){
       const tf = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
       if (tf !== pTf) obj.style.transform = pTf = tf;
       const facing = Math.cos(rad(ry)) * Math.cos(rad(rx));
+      if (planes.length) cull(rx, ry);
       // 评级盒：卡已经夹在中间（卡芯），前后两层外壳只剩亚克力和标签，两层一直都显示——
       //   转过去时隔着透明壳也看得到另一面的标签（作者：转动时标签在内侧不显示）；只有中间的卡面 / 卡背按角度二选一
       if (!obj._kf && (facing >= 0) !== pFace) {

@@ -638,6 +638,66 @@
   //   整团光放在卡包后面、以包口为中心，每一层的渐层在自己盒子边上都淡到 0（没有硬边），光束的底在包口以下、被包身挡住，所以不会盖到包。
   //   SR 以下三道淡光；SSR–LR 八道，带一点稀有度色；SP 起十一道，淡彩虹色、星闪最多。只用渐层 + transform / opacity，不用 filter
   // lite：十包时每包自己那一份，只有光束和包口一团白光（柔雾、星闪、光点由整摞后面那一份放），delay 对上那包封条飞走的时间
+  // 光束小图：照 CSS .pkb-ray::before 的锥形渐层（尖在盒子底下 0.8 个盒高处，±a 之内：中间 m → 一半处 c → 边上透明，预乘透明度插值）
+  //   再乘上原来遮罩那条往外淡（底 1 → 30% 0.5 → 62% 0.18 → 92% 0），逐像素算一张 64×320 的图。
+  //   图的宽度对应锥形张到头（盒顶）那么宽，所以横向只跟「角度 / 张角」有关，跟每道的粗细高低无关，一种颜色一张就够
+  const raySprites = new Map();
+  const RC_HEX = { n: "#8b8b99", r: "#6fb3ff", sr: "#c79cf0", ssr: "#ffb84d", ur: "#ff6fa3", lr: "#7ff0d8", sp: "#ffd36b", ssp: "#ffe9a8", sec: "#f5c542" };
+  const RAY_HUE = [[255, 190, 225, 0.45], [255, 238, 175, 0.45], [180, 250, 225, 0.45], [175, 212, 255, 0.45], [215, 195, 255, 0.45]];
+  const rayColors = (kind, rc, i) => {
+    const W = (a) => [255, 255, 255, a];
+    if (kind === "low") return [W(0.12), W(0.4)];
+    if (kind === "prism") return [RAY_HUE[i % 5], W(0.75)];
+    // color-mix(in srgb, --rc 40%, rgba(255,255,255,0.3))：预乘透明度混合
+    const name = String(rc).replace(/^r-/, "");
+    let hex = "";
+    try { hex = getComputedStyle(document.documentElement).getPropertyValue("--r-" + name).trim(); } catch (e) {}
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) hex = RC_HEX[name] || RC_HEX.sr;
+    const v = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+    const a = 0.4 + 0.6 * 0.3;
+    return [[...v.map((x) => (0.4 * x + 0.6 * 0.3 * 255) / a), a], W(0.75)];
+  };
+  const raySprite = (c, m) => {
+    const key = c.join() + "|" + m.join();
+    if (raySprites.has(key)) return raySprites.get(key);
+    let url = null;
+    try {
+      const W = 64, H = 320, cv = document.createElement("canvas");
+      cv.width = W, cv.height = H;
+      const g = cv.getContext && cv.getContext("2d");
+      if (g) {
+        const img = g.createImageData(W, H), d = img.data;
+        const P = (q) => [q[0] * q[3], q[1] * q[3], q[2] * q[3], q[3]];
+        const pc = P(c), pm = P(m);
+        const fadeAt = (b) => (b < 0.3 ? 1 - (b / 0.3) * 0.5 : b < 0.62 ? 0.5 - ((b - 0.3) / 0.32) * 0.32 : b < 0.92 ? 0.18 - ((b - 0.62) / 0.3) * 0.18 : 0);
+        for (let y = 0; y < H; y++) {
+          const v = (y + 0.5) / H, f = fadeAt(1 - v), D = 1.8 - v;
+          for (let x = 0; x < W; x++) {
+            const s = Math.abs((((x + 0.5) / W - 0.5) * 3.6) / D);
+            let q;
+            if (s >= 1 || !f) continue;
+            if (s <= 0.5) { const k = s / 0.5; q = pm.map((p, j) => p + (pc[j] - p) * k); }
+            else { const k = (s - 0.5) / 0.5; q = pc.map((p) => p * (1 - k)); }
+            const A = q[3] * f;
+            if (A <= 0) continue;
+            const o = (y * W + x) * 4;
+            d[o] = q[0] / q[3]; d[o + 1] = q[1] / q[3]; d[o + 2] = q[2] / q[3]; d[o + 3] = Math.round(A * 255);
+          }
+        }
+        g.putImageData(img, 0, 0);
+        url = cv.toDataURL("image/png");
+        // 转成短短的 blob: 网址，几十道光的行内样式里不用各塞一串十几 KB 的 data:
+        try {
+          const bin = atob(url.slice(url.indexOf(",") + 1)), u8 = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          url = URL.createObjectURL(new Blob([u8], { type: "image/png" }));
+        } catch (e) {}
+      }
+    } catch (e) { url = null; }
+    raySprites.set(key, url);
+    return url;
+  };
+  const sprOK = (() => { try { return CSS.supports("width", "calc(1px * tan(1deg))"); } catch (e) { return false; } })();
   function packBurst(tier, rc, { lite = false, delay = 0 } = {}) {
     const kind = tier >= 6 ? "prism" : tier >= 3 ? "hot" : "low";
     const b = el("div", `pk-burst ${rc} ${kind}` + (lite ? " lite" : ""));
@@ -646,7 +706,8 @@
     // 光束根部并排铺在包口那条线上，从中间排到两边：越靠两边越往外斜（最外面约 40°）、稍短一点。
     //   每道根部约宽 0.13–0.17 包宽、往外适度变宽到两倍多（CSS 锥形渐层，别太粗）；根部中心离包中线最多约 0.39 包宽（50%±16% 的盒宽，盒宽 2.4 包宽），
     //   所以根部两侧不会超出包口两端，斜过来沉下去的那一角也落在包身后面
-    const beams = lite ? { prism: 5, hot: 4, low: 2 }[kind] : { prism: 11, hot: 8, low: 3 }[kind];
+    //   十包时每包那份精简光少几道（十份加起来太多道），整摞后面那一份照旧
+    const beams = lite ? { prism: 3, hot: 3, low: 2 }[kind] : { prism: 11, hot: 8, low: 3 }[kind];
     for (let i = 0; i < beams; i++) {
       const f = beams > 1 ? i / (beams - 1) - 0.5 : 0; // -0.5 … 0.5
       const x = 50 + f * (kind === "low" ? 22 : 30) + (Math.random() - 0.5) * 2;
@@ -654,6 +715,8 @@
       const w = 0.85 + Math.random() * 0.35;
       const ray = el("i", "pkb-ray" + (kind === "prism" ? " h" + (i % 5) : ""));
       ray.style.cssText = `left:${x.toFixed(1)}%;--r:${r.toFixed(1)}deg;--w:${w.toFixed(2)};--h:${(1 - Math.abs(f) * 0.3 + Math.random() * 0.1).toFixed(2)};--d:${(Math.random() * 1.4).toFixed(2)}s;--t:${(1.8 + Math.random() * 1.2).toFixed(2)}s`;
+      const spr = sprOK && raySprite(...rayColors(kind, rc, i));
+      if (spr) ray.style.setProperty("--img", `url("${spr}")`), b.classList.add("spr");
       b.append(ray);
     }
     b.append(el("i", "pkb-core"));
@@ -827,6 +890,8 @@
       grid.tabIndex = 0;
       stage.append(pick, grid);
       warm(0), warm(1), warmBig(0), warmBig(1);
+      // 撕包、十张翻面、总览落下的声音趁看卡包的时候先合成好，撕开那一下只放现成的音频
+      CF.sfx?.warm?.([["tear", best, packs.length], ...cards.filter(Boolean).map((c) => ["reveal", fxR(c)]), ["flip"], ...cards.map((c, i) => ["land", i, c ? fxR(c) : null])]);
       // 十张的小图趁看卡包的时候先画好、解码好（画小图很吃主线程），到一摞时划起来不卡
       setTimeout(() => w.isConnected && st.phase === "pack" && st.hand.forEach((_, i) => warm(i)), 900);
       let ripped = false, drag = null, tearRaf = 0, tearP = 0;
@@ -2928,6 +2993,7 @@
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const stage = el("div", `pack-stage ${rc}`);
       stage.style.setProperty("--tier", tier);
+      CF.sfx?.warm?.([["tear", tier], ["reveal", fxRare]]);
       const backdrop = el("div", "pack-backdrop");
       const anchor = el("div", "pack-anchor");
       const float = el("div", "pack-float");
@@ -3033,7 +3099,7 @@
         const inQ = (x) => x * x * (1.6 - 0.6 * x);
         flip.style.transformOrigin = "0 0";
         flip.classList.add("pulling");
-        let faded = false;
+        let faded = false, clipping = true;
         const frame = (now) => {
           if (!w.isConnected) return;
           const x = Math.min(1, (now - t0) / T);
@@ -3044,10 +3110,15 @@
           anchor.style.transform = `translate3d(0, ${D.toFixed(1)}px, 0)`;
           anchor.style.opacity = x < 0.5 ? "1" : (1 - (x - 0.5) / 0.5).toFixed(3);
           flip.style.transform = `translate3d(${(lx - F.left).toFixed(2)}px, ${(ly - F.top).toFixed(2)}px, 0) scale(${s.toFixed(4)})`;
-          const vis = (open0 + D - ly) / s; // 撕口以上露出来的高度（卡自己的坐标）
-          const clip = vis >= F.height + 4 ? "" : `polygon(-60% -60%, 160% -60%, 160% ${vis.toFixed(1)}px, -60% ${vis.toFixed(1)}px)`;
-          flip.style.clipPath = clip;
-          flip.style.webkitClipPath = clip;
+          // 撕口以上露出来的高度（卡自己的坐标）。卡一路往上、包一路往下，露出来的只会越来越多：
+          //   整张出了包就把裁切拿掉、之后不再碰（裁切期间整张 3D 卡要另画一层再裁，只留在出包那一小段）
+          if (clipping) {
+            const vis = (open0 + D - ly) / s;
+            const clip = vis >= F.height + 4 ? "" : `polygon(-60% -60%, 160% -60%, 160% ${vis.toFixed(1)}px, -60% ${vis.toFixed(1)}px)`;
+            if (!clip) clipping = false;
+            flip.style.clipPath = clip;
+            flip.style.webkitClipPath = clip;
+          }
           if (!faded && x > 0.42) (faded = true), stage.classList.add("done");
           if (x < 1) requestAnimationFrame(frame);
           else {
