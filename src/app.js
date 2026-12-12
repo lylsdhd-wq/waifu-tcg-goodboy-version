@@ -1393,6 +1393,7 @@
   const shownRarity = (c) => (c.cleanFace ? "" : c.rarity || "");
   const ecoTile = (c) => {
     const t = el("div", "eco r-" + shownRarity(c).toLowerCase());
+    t.dataset.thumb = c.id; // 小图画好时找得到这一格，当场补上
     t.append(el("span", "eco-top", [shownRarity(c), CF.view.workOf(c)].filter(Boolean).join(" · "))); // 小眼睛关着就藏（body.bare）
     t.append(el("b", "eco-name", CF.view.fullName(c)));
     const sub = CF.view.subline(c);
@@ -1420,6 +1421,35 @@
     CF.rev = (CF.rev || 0) + 1;
     return true;
   }).catch(() => false));
+  // 撕开 / 打开一张卡以后，小图画好了就当场先解码好、补进画面上已经有的那几格（收藏、卡册）。
+  //   以前画好只存起来：回到收藏那页先是只有文字的一块，要等页面重搭、再去资料库拿图、再解码才换成小图，中间空一小段（作者反馈）
+  const thumbOk = new Set(); // 解码过的小图网址：格子里直接用，不再等 onload
+  const fillThumb = (t, u) => {
+    let im = t.querySelector(":scope > .eco-img");
+    if (!im) t.append((im = Object.assign(el("img", "eco-img"), { alt: "" })));
+    const ok = thumbOk.has(u);
+    im.decoding = ok ? "sync" : "async";
+    if (!ok) im.loading = "lazy";
+    im.onload = () => t.classList.add("has-img");
+    im.src = u;
+    if (im.complete && im.naturalWidth) t.classList.add("has-img");
+  };
+  const showThumb = (id) =>
+    CF.art.url(THUMB(id)).then(async (u) => {
+      if (!u) return;
+      const pre = Object.assign(new Image(), { src: u });
+      await (pre.decode ? pre.decode() : new Promise((ok) => (pre.onload = pre.onerror = ok))).catch(() => {});
+      thumbOk.add(u);
+      document.querySelectorAll(`.mini .eco[data-thumb="${CSS.escape(id)}"]`).forEach((t) => fillThumb(t, u));
+    });
+  const thumbNow = (c) => ensureThumb(c).then((ok) => ok && showThumb(c.id));
+  // 收藏里有打开过、还没有小图的卡（撕开没等光效放完就回来了）：页面换好以后就先画，不等原本的 3.7 秒
+  const thumbWant = new Set(), thumbFail = new Set(); // 画不出来的这次开着就不再试
+  const thumbSoon = (c) => {
+    if (thumbWant.has(c.id) || thumbFail.has(c.id) || !CF.share?.thumb) return;
+    thumbWant.add(c.id);
+    setTimeout(() => thumbNow(c).then((ok) => ok || thumbs()[c.id] || thumbFail.add(c.id)).finally(() => thumbWant.delete(c.id)), 600);
+  };
   // 换了卡面、字体、两颗开关以后，已经画好的静态小图还是旧样子：回到收藏时闲着一张一张重画（一次一张、中间歇一下），
   //   画好就把画面上那一格换掉。样式没变过就什么都不做
   const thumbStyle = () => JSON.stringify([CF.view.bareOn(), CF.view.skillsOn(), store.get("cf.face"), CF.fonts.cur()[0]]);
@@ -1438,7 +1468,7 @@
       const c = CF.forge.get(id);
       if (!c) return idle(next);
       ensureThumb(c).then((ok) => {
-        if (ok) CF.art.url(THUMB(id)).then((u) => u && document.querySelectorAll(`[data-id="${CSS.escape(id)}"] .eco-img`).forEach((im) => (im.src = u)));
+        if (ok) showThumb(id);
         setTimeout(() => idle(next), 300);
       });
     };
@@ -1485,12 +1515,9 @@
     if (eco()) {
       const t = ecoTile(c), th = thumbs()[c.id];
       if (th) {
-        const im = Object.assign(el("img", "eco-img"), { alt: "", decoding: "async", loading: "lazy" });
-        const set = (u) => { if (!u) return; im.onload = () => t.classList.add("has-img"); im.src = u; };
         const u = CF.art.peek(THUMB(c.id));
-        u !== undefined ? set(u) : CF.art.url(THUMB(c.id)).then(set);
-        t.append(im);
-      }
+        u !== undefined ? u && fillThumb(t, u) : CF.art.url(THUMB(c.id)).then((v) => v && fillThumb(t, v));
+      } else thumbSoon(c);
       return t;
     }
     const v = c.slab ? CF.view.slab(c, { mini: true }) : CF.view.front(c, { mini: true }); // 装进评级盒的显示盒子
@@ -3410,7 +3437,7 @@
         held.spin(-180);
         setTimeout(unveil, 140);
         // 小图等整段演出放完再画（canvas 画图很吃主线程，放在翻面时画会掉帧）
-        setTimeout(() => ensureThumb(card), 3700); // 出卡光效 3.4 秒才收完
+        setTimeout(() => thumbNow(card), 3700); // 出卡光效 3.4 秒才收完
       };
       // 抽卡分两段（全用 WAAPI 只动 transform / opacity，交给合成器跑，不每帧改样式、不裁切）：
       //   ① 包里那张小卡（约包宽 87%，和实物一样比包窄）从撕口竖着整张抽出来，包同时往下沉；
@@ -3747,9 +3774,9 @@
     // 打开了完整的卡，闲下来就画一张静态小图存起来（节能模式的收藏用；Safari 无 requestIdleCallback，等转场与立绘解码完再画）
     //   撕包的卡在撕开以后才画（finish 里）；刚抽到的卡等翻面亮相、光环放完才画，不然正好压在翻面上掉帧
     if (sealed) {}
-    else if (fresh) setTimeout(() => ensureThumb(card), 3800);
-    else if (window.requestIdleCallback) window.requestIdleCallback(() => ensureThumb(card), { timeout: 2000 });
-    else setTimeout(() => ensureThumb(card), 700);
+    else if (fresh) setTimeout(() => thumbNow(card), 3800);
+    else if (window.requestIdleCallback) window.requestIdleCallback(() => thumbNow(card), { timeout: 2000 });
+    else setTimeout(() => thumbNow(card), 700);
     // 翻面亮相、撕包只播一次：卡页不留在 kept 里，从空间场景、编辑页回来会重新搭这页，
     //   所以把堆栈里这一格换成普通卡页（还没撕开的照样是卡包）
     if ((fresh || sealed) && stack.length) stack[stack.length - 1] = () => cardPage(id, { sealed: isSealed({ id }) });
