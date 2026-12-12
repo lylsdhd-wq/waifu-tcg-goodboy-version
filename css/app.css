@@ -226,7 +226,20 @@ body.bare .eco-top { display: none; }
 @keyframes wig { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
 .mini.dragging { z-index: 9; transition: none; cursor: grabbing; filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.45)); }
 .big-hd .btn.icon { margin-bottom: 2px; }
-.sort-move { margin-top: 14px; }
+.sort-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.sort-acts .btn.wide { margin-top: 0; }
+/* 多选删卡：格子右下一个圈，勾了填满；顶上只留「全选」「完成」；底栏换成一颗「删除 N 张」 */
+.pick-acts { display: flex; align-items: center; gap: 6px; }
+#app.picking .hd-acts > .btn.icon, #app.picking .hd > .btn.icon:not(:first-child) { display: none; }
+.grid.picking .mini { cursor: pointer; }
+.pick-dot { position: absolute; z-index: 3; right: 8px; bottom: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, 0.28); display: grid; place-items: center; pointer-events: none; transition: background-color 0.15s, border-color 0.15s; }
+.pick-dot .ic { width: 15px; height: 15px; stroke-width: 3; color: var(--on-accent); opacity: 0; }
+.mini.picked .pick-dot { border-color: var(--accent); background: var(--accent); }
+.mini.picked .pick-dot .ic { opacity: 1; }
+.pick-bar { position: fixed; z-index: 21; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; transition: transform 0.55s var(--ease), opacity 0.4s var(--ease); }
+.pick-bar.away { transform: translateY(150%); opacity: 0; pointer-events: none; transition-duration: 0.42s, 0.3s; }
+.pick-bar .btn { min-height: 52px; padding: 0 28px; border: 0; border-radius: 26px; background: var(--warn); color: var(--bg); font-size: 16px; font-weight: 700; }
+.pick-bar .btn:active, .pick-bar .btn.is-pressed { transform: scale(0.96); }
 .menu-list .btn.mrow.on { color: var(--accent); font-weight: 700; }
 .mini.stack { isolation: isolate; margin-bottom: 26px; }
 .mini.stack .mini-in, .mini.stack .eco { z-index: 1; }

@@ -363,7 +363,8 @@
     navDir = dir;
     // 底栏：只在分页（收藏、设置）出现；亮着的是现在这一个，底色滑过去
     const ti = stack.length === 1 ? TABS.indexOf(v) : -1;
-    dock.classList.toggle("away", ti < 0);
+    if (choosing && choosing.view !== v) endPick(); // 换了页（返回、边缘滑回、点开别处）就不再多选
+    dock.classList.toggle("away", ti < 0 || !!choosing);
     if (ti >= 0) {
       dock.style.setProperty("--t", ti);
       dock.querySelectorAll(".tab").forEach((b, i) => b.classList.toggle("on", i === ti));
@@ -480,6 +481,11 @@
   // 底栏：收藏｜抽｜设置。放在页面外面（页面换页时会缩放、移动，底栏写在页面里会跟着跑掉），只在收藏页出现，其他页滑下去藏起来
   //   收藏、设置是分页：点了原地切过去（不进返回记录），再点一次同一个就捲回最上面
   const dock = el("nav", "dock glass away");
+  // 多选删卡（收藏、系列页）：{ view 在哪一页, ids 勾了哪些, grid 现在的格子, allBtn 顶上的全选 }；换页就收掉
+  let choosing = null;
+  const pickDel = btn("删除", "trash", "pick-del", () => deletePicked());
+  const pickBar = el("div", "pick-bar away");
+  pickBar.append(pickDel);
   // 底栏换分页：离开收藏时把这页留着（连捲到哪里），收藏没改过的话切回来直接接着用，不重新搭几十张卡
   let homeKeep = null;
   const tab = (view) => {
@@ -1273,7 +1279,7 @@
   const dockBtns = [btn(null, "grid", "tab", () => tab(home)), btn(null, "plus", "draw", addCardSheet), btn(null, "settings", "tab", () => tab(settings))];
   ["收藏", "添加新卡", "设置"].forEach((t, i) => dockBtns[i].setAttribute("aria-label", t));
   dock.append(el("span", "ind"), ...dockBtns);
-  document.body.append(dock);
+  document.body.append(dock, pickBar);
   // 顶栏：往下捲了才变成玻璃
   const stuck = () => cur?.querySelector(".hd")?.classList.toggle("stuck", cur.scrollTop > 6);
   document.addEventListener("scroll", (e) => e.target === cur && stuck(), { capture: true, passive: true });
@@ -1534,22 +1540,39 @@
         if (k === now) b.append(icon("check", "chev"));
         list.append(b);
       }
-      body.append(list, btn("挪位置", "grid", "primary wide sort-move", () => {
-        arranging = true;
-        sh.close();
-        setTimeout(() => render(0), 300);
-      }));
+      const two = el("div", "sort-acts");
+      two.append(
+        btn("选择", "check", "wide pick-go", () => (sh.close(), setTimeout(startPick, 300))),
+        btn("挪位置", "grid", "wide sort-move", () => {
+          arranging = true;
+          sh.close();
+          setTimeout(() => render(0), 300);
+        })
+      );
+      body.append(list, two);
     });
   }
-  // 收藏、系列页顶上：排法的按钮；挪位置的时候换成「完成」
+  // 收藏、系列页顶上：排法的按钮；挪位置的时候换成「完成」，多选的时候换成「全选」「完成」
   const sortBtn = () => {
+    if (choosing) {
+      const box = el("span", "pick-acts");
+      choosing.allBtn = btn("全选", null, "ghost sm pick-all", () => {
+        const cells = [...(choosing.grid?.querySelectorAll(".mini[data-id]") || [])];
+        const on = !cells.every((c) => c.classList.contains("picked"));
+        for (const c of cells) markPick(c, on);
+        paintPick();
+      });
+      box.append(choosing.allBtn, btn("完成", "check", "primary sm pick-done", () => (endPick(), redraw())));
+      return box;
+    }
     if (arranging) return btn("完成", "check", "primary sm sort-done", () => ((arranging = false), render(0)));
     const b = btn(null, "sliders", "icon", sortSheet);
-    b.setAttribute("aria-label", "排列");
+    b.setAttribute("aria-label", "排列与选择");
     return b;
   };
   function miniGrid(items, { onOrder } = {}) {
     const grid = el("div", "grid");
+    const pick = choosing && !onOrder; // 展示柜（自己的顺序）不多选
     items.forEach((x, i) => {
       const c = x.card;
       const cell = el("div", "mini tap" + (x.stack ? " stack" : "") + (navDir === 0 && !calm ? " rise" : "")); // 推进来的页本身在滑，不再一张张浮；打字筛选时也不浮
@@ -1565,7 +1588,13 @@
         cell.addEventListener("click", () => !arranging && show(() => seriesPage(x.stack.name)));
       } else {
         cell.dataset.id = c.id;
-        cell.addEventListener("click", () => !arranging && show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: cell }));
+        cell.addEventListener("click", () => !arranging && !pick && show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: cell }));
+        if (pick) {
+          const dot = el("span", "pick-dot");
+          dot.append(icon("check"));
+          cell.append(dot);
+          markPick(cell, choosing.ids.has(c.id));
+        }
       }
       grid.append(cell);
     });
@@ -1574,7 +1603,15 @@
       const w = grid.querySelector(".mini")?.clientWidth;
       if (w) grid.style.setProperty("--k", (w / MINI_W).toFixed(4));
     }).observe(grid);
-    if (arranging) arrangeGrid(grid, onOrder);
+    if (pick) {
+      grid.classList.add("picking");
+      grid.addEventListener("click", (e) => {
+        const cell = e.target.closest(".mini[data-id]");
+        if (cell) (markPick(cell, !cell.classList.contains("picked")), paintPick());
+      });
+      choosing.grid = grid;
+      queueMicrotask(paintPick); // 格子放进页面以后才数
+    } else if (arranging) arrangeGrid(grid, onOrder);
     else holdToArrange(grid);
     return grid;
   }
@@ -1605,11 +1642,73 @@
     grid.addEventListener("pointercancel", stop);
     grid.addEventListener("contextmenu", (e) => e.target.closest(".mini") && e.preventDefault()); // 长按不跳出系统的图片选单
   }
+  // ── 多选删卡 ──
+  // 重画这一页，捲到的位置不变、卡不重新浮
+  const redraw = () => {
+    const y = cur?.scrollTop || 0;
+    calm = true;
+    try { render(0); } finally { calm = false; }
+    if (cur) cur.scrollTop = y;
+  };
+  function startPick() {
+    if (!stack.length) return;
+    arranging = false;
+    choosing = { view: stack.at(-1), ids: new Set(), grid: null, allBtn: null };
+    CF.rev = (CF.rev || 0) + 1; // 留着的旧页不带勾
+    redraw();
+  }
+  function endPick() {
+    if (!choosing) return;
+    choosing = null;
+    CF.rev = (CF.rev || 0) + 1;
+    paintPick();
+  }
+  function markPick(cell, on) {
+    cell.classList.toggle("picked", on);
+    cell.setAttribute("aria-pressed", String(on));
+    if (on) choosing.ids.add(cell.dataset.id);
+    else choosing.ids.delete(cell.dataset.id);
+  }
+  // 画面上勾着的（筛选藏起来的不算，删不到看不见的卡）
+  const livePicked = () => (choosing?.grid?.isConnected ? [...choosing.grid.querySelectorAll(".mini.picked[data-id]")].map((c) => c.dataset.id) : []);
+  function paintPick() {
+    $app.classList.toggle("picking", !!choosing);
+    pickBar.classList.toggle("away", !choosing);
+    if (!choosing) return;
+    const n = livePicked().length, all = choosing.grid?.isConnected ? choosing.grid.querySelectorAll(".mini[data-id]").length : 0;
+    pickDel.disabled = !n;
+    pickDel.lastChild.textContent = n ? `删除 ${n} 张` : "删除";
+    if (choosing.allBtn) {
+      choosing.allBtn.hidden = !all;
+      choosing.allBtn.firstChild.textContent = all && n === all ? "全不选" : "全选";
+    }
+  }
+  function deletePicked() {
+    const ids = livePicked();
+    if (!ids.length) return;
+    const ser = stack.length > 1 ? CF.forge.seriesOf(CF.forge.get(ids[0])) : ""; // 在系列页：删光了就回收藏
+    const del = CF.forge.removeSoftMany(ids);
+    endPick();
+    if (ser && !CF.forge.all().some((c) => CF.forge.seriesOf(c) === ser)) back();
+    else redraw();
+    toast(`删掉了 ${ids.length} 张`, {
+      ms: 6000,
+      act: del && {
+        label: "撤销",
+        on: () => {
+          if (!del.undo()) return;
+          CF.rev = (CF.rev || 0) + 1;
+          toast("放回去了");
+          if (cur && !cur.querySelector(".flip")) redraw();
+        },
+      },
+    });
+  }
   // ── 轻量搜索、筛选与九宫格活页卡册（Binder View） ──
   const flt = { open: false, q: "", tag: "" };
   let calm = false; // 打字筛选时重画格子，卡不再一张张重新浮上来
   const binderPages = {};
-  const isBinder = () => !arranging && store.get("cf.viewMode") === "binder";
+  const isBinder = () => !arranging && !choosing && store.get("cf.viewMode") === "binder";
   const applyFilter = (cards) => {
     const q = flt.q.trim().toLowerCase();
     return cards.filter((c) => {
@@ -2150,7 +2249,7 @@
         body.append(binderView(ordered, { key: "home" }));
         return;
       }
-      if (fltActive()) {
+      if (fltActive() || choosing) { // 多选时一张张摊开，不收成一叠
         body.append(miniGrid(sortItems(filtered.map((card) => ({ card })))));
         return;
       }

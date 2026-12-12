@@ -73,6 +73,31 @@ CF.forge = (() => {
       },
     };
   }
+  // 一次删好几张：只存一次、一个撤销整批放回原位
+  function removeSoftMany(ids, ms = 6000) {
+    const want = new Set(ids), list = all();
+    const gone = list.map((c, at) => ({ c, at })).filter((x) => want.has(x.c.id));
+    if (!gone.length) return null;
+    const keys = new Set(gone.map((x) => x.c.id));
+    save(list.filter((c) => !keys.has(c.id)));
+    U.store.set(TRASH, [...(U.store.get(TRASH) || []).filter((x) => !keys.has(x.id)), ...gone.map(({ c }) => ({ id: c.id, layers: (c.spatial?.layers || []).map((l) => l.id) }))]);
+    const forget = () => U.store.set(TRASH, (U.store.get(TRASH) || []).filter((x) => !keys.has(x.id)));
+    const t = setTimeout(() => { for (const { c } of gone) timers.delete(c.id); forget(); for (const { c } of gone) purge(c.id, c); }, ms);
+    for (const { c } of gone) timers.set(c.id, t);
+    return {
+      n: gone.length,
+      undo() {
+        if (!gone.every(({ c }) => timers.get(c.id) === t)) return false;
+        clearTimeout(t);
+        for (const { c } of gone) timers.delete(c.id);
+        forget();
+        const now = all(), have = new Set(now.map((c) => c.id));
+        for (const { c, at } of gone) if (!have.has(c.id)) now.splice(Math.min(at, now.length), 0, c);
+        save(now);
+        return true;
+      },
+    };
+  }
   function sweepTrash() {
     const t = U.store.get(TRASH);
     if (!t?.length) return;
@@ -968,5 +993,5 @@ CF.forge = (() => {
   }
 
   if (typeof setTimeout === "function") setTimeout(sweepTrash, 1500);
-  return { all, get, put, setBacks, remove, removeSoft, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, realOf, fxRare, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  return { all, get, put, setBacks, remove, removeSoft, removeSoftMany, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, realOf, fxRare, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();
