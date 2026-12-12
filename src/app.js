@@ -1572,13 +1572,17 @@
   };
   function miniGrid(items, { onOrder } = {}) {
     const grid = el("div", "grid");
+    if (reuseK) grid.style.setProperty("--k", reuseK); // 第一帧就照旧的大小，不等量格子
     const pick = choosing && !onOrder; // 展示柜（自己的顺序）不多选
     items.forEach((x, i) => {
       const c = x.card;
       const cell = el("div", "mini tap" + (x.stack ? " stack" : "") + (navDir === 0 && !calm ? " rise" : "")); // 推进来的页本身在滑，不再一张张浮；打字筛选时也不浮
       cell.style.aspectRatio = c.slab ? "80.3 / 135.8" : "5 / 7";
       cell.style.setProperty("--d", Math.min(i, 12)); // 一张接一张浮上来
-      cell.append(miniOf(c));
+      const kept = reuseMinis?.get(c.id);
+      if (kept) reuseMinis.delete(c.id);
+      cell.append(kept || miniOf(c));
+      cell.dataset.cid = c.id; // 收成一叠的那格也记着封面是哪张，重画时拿得回来
       cell.dataset.key = sortKey(x);
       if (x.stack) {
         // 同一个系列收在一起：一叠，下面写系列名和几张，点开是这个系列
@@ -1644,10 +1648,18 @@
   }
   // ── 多选删卡 ──
   // 重画这一页，捲到的位置不变、卡不重新浮
+  // 进出多选、删卡、撤销：同一页重画，小图节点原样搬到新的格子里（不重建、不重新解图，一帧都不闪）
+  let reuseMinis = null, reuseK = "";
   const redraw = () => {
     const y = cur?.scrollTop || 0;
+    reuseMinis = new Map();
+    for (const cell of cur?.querySelectorAll(".grid .mini, .binder-grid .mini") || []) {
+      const id = cell.dataset.cid || cell.dataset.id, n = cell.firstElementChild;
+      if (id && n && !reuseMinis.has(id)) reuseMinis.set(id, n);
+    }
+    reuseK = cur?.querySelector(".grid")?.style.getPropertyValue("--k") || "";
     calm = true;
-    try { render(0); } finally { calm = false; }
+    try { render(0); } finally { calm = false; reuseMinis = null; reuseK = ""; }
     if (cur) cur.scrollTop = y;
   };
   function startPick() {
@@ -1723,6 +1735,7 @@
   };
   function makeFilterBar(allCards, onChange) {
     const bar = el("div", "flt-bar");
+    if (calm) bar.style.animation = "none"; // 原地重画（进出多选）时不再淡进来
     const sbox = el("div", "flt-search");
     const inp = Object.assign(el("input"), { type: "search", value: flt.q, placeholder: "搜卡名、系列、原作或稀有度…" });
     let tm = 0;
