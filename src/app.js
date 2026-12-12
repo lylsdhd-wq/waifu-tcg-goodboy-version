@@ -623,22 +623,86 @@
       body.append(box);
     });
   }
-  // 卡包本体（撕卡包开包仪式和爽一爽共用）：顶条另外放，这里是封口以下那一截
-  function packBody(count, ser) {
+  // 拟真卡包（撕卡包开包仪式、爽一爽、收藏小图共用）：一张烤好的正面图 assets/pack-bd2.webp（BD2，1:2.04，鼓包明暗、封口压纹、
+  //   锯齿边、挂孔挖空都在图里），上面只叠一道跟着倾斜走的白色反光（普通透明度渐层，不用混合模式）。
+  //   顶条（上封口，带挂孔）和包身是两层同样大小、同一张图，各自用一条撕口折线裁开：顶条往下多盖 0.6cqw，没撕时接缝看不出来；
+  //   撕开后包身露出一圈白色薄边，包口里面是银色内壁（在卡后面）。顶条背面另一张小图（深蓝封口），十包撕开时封条翻过来看得到。
+  //   形状单位都是 cqw（包宽 = 100，包高 204）；撕口在上封口下沿（约 33.8cqw）
+  const PK_IMG = "assets/pack-bd2.webp";
+  const PK = { H: 204, T: 33.8, LH: 36.4, OV: 0.6, HX: 50.1, HY: 17.09, HR: 6.24, MOUTH: 9.5 };
+  let pkPre = null;
+  const pkWarm = () => {
+    if (pkPre) return;
+    pkPre = Object.assign(new Image(), { decoding: "async", src: PK_IMG }); // 先载好、解码好；同一个网址整个 App 只解码一次
+    pkPre.decode?.().catch(() => {});
+  };
+  const pkGeo = (() => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
+    const N = 50;
+    const xs = [], tear = [], back = [];
+    for (let k = 0; k <= N; k++) {
+      const u = k / N;
+      xs.push(u * 100);
+      // 撕口：两道慢慢起伏 + 一点碎齿（撕开的铝箔不会是直线）
+      tear.push(PK.T + 0.5 * Math.sin(u * 8.2 + ph[0]) + 0.3 * Math.sin(u * 19.5 + ph[1]) + (rnd() - 0.5) * 0.5);
+      // 包口后面那片（内壁）的撕边：中间最高，往两边收到撕口
+      back.push(PK.T - PK.MOUTH * Math.pow(Math.sin(Math.PI * u), 0.55) + 0.35 * Math.sin(u * 23 + ph[2]) + (rnd() - 0.5) * 0.45);
+    }
+    const f = (v) => +v.toFixed(2);
+    const pts = (ys, dy, hgt, rev) => {
+      const a = xs.map((x, k) => `${f(x)}% ${f(((ys[k] + dy) / hgt) * 100)}%`);
+      return rev ? a.reverse() : a;
+    };
+    const ring = (hy, hgt) => {
+      const a = [];
+      for (let k = 0; k <= 24; k++) {
+        const t = (k / 24) * Math.PI * 2;
+        a.push(`${f(PK.HX + PK.HR * Math.sin(t))}% ${f(((hy - PK.HR * Math.cos(t)) / hgt) * 100)}%`);
+      }
+      return a;
+    };
+    const lidPoly = (flip) => {
+      const L = PK.LH;
+      const ys = tear.map((y) => (flip ? L - y - PK.OV : y + PK.OV));
+      const hy = flip ? L - PK.HY : PK.HY;
+      const top = flip ? `${f(PK.HX)}% 100%` : `${f(PK.HX)}% 0%`;
+      const edge = flip ? ["100% 100%"] : ["100% 0%"];
+      const end = flip ? ["0% 100%"] : ["0% 0%"];
+      // evenodd：外框 → 回到起点 → 沿一条线进挂孔绕一圈 → 回起点，挂孔就是挖空的
+      return `polygon(evenodd, ${[top, ...edge, ...pts(ys, 0, L, true), ...end, top, ...ring(hy, L)].join(", ")})`;
+    };
+    const inTop = PK.T - PK.MOUTH - 1, inH = PK.MOUTH + 2.4; // 内壁那块：撕口往上 MOUTH、往下 1.4（藏在包身后面）
+    return {
+      body: `polygon(${[...pts(tear, 0, PK.H), "100% 100%", "0% 100%"].join(", ")})`,
+      rim: `polygon(${[...pts(tear, -0.2, PK.H), ...pts(tear, 0.5, PK.H, true)].join(", ")})`,
+      lid: lidPoly(false),
+      lidBack: lidPoly(true),
+      lidRim: `polygon(${[...pts(tear, PK.OV - 0.5, PK.LH), ...pts(tear, PK.OV + 0.2, PK.LH, true)].join(", ")})`,
+      inner: `polygon(${[...pts(back, -inTop, inH), "100% 100%", "0% 100%"].join(", ")})`,
+      innerSilver: `polygon(${[...pts(back, 0.35 - inTop, inH), "100% 100%", "0% 100%"].join(", ")})`,
+    };
+  })();
+  // 撕口在包上的高度（包宽的几分之几）：抽卡时算包口在屏幕上哪里
+  const PK_MOUTH = PK.T / 100;
+  const shine = () => '<i class="pk-shine"><i><b></b></i></i>';
+  // 一包：顶条（正面、背面）+ 内壁 + 包身。返回 { lid, inner, body }，卡和光由调用的人插在中间
+  function packParts() {
+    pkWarm();
+    const lid = el("div", "pack-top");
+    lid.innerHTML = `<div class="pk-lf">${shine()}<i class="pk-rim"></i></div><div class="pk-lb"></div>`;
+    lid.firstChild.style.clipPath = lid.firstChild.style.webkitClipPath = pkGeo.lid;
+    lid.lastChild.style.clipPath = lid.lastChild.style.webkitClipPath = pkGeo.lidBack;
+    lid.querySelector(".pk-rim").style.clipPath = pkGeo.lidRim;
+    const inner = el("i", "pk-inner");
+    inner.style.clipPath = inner.style.webkitClipPath = pkGeo.inner;
+    inner.style.setProperty("--clip", pkGeo.innerSilver);
     const body = el("div", "pack-body");
-    body.innerHTML =
-      '<i class="pk-wrinkle"></i><i class="pk-holo"><b></b></i><i class="pk-glare"></i><i class="pk-sheen"></i>' +
-      '<i class="pk-perf"></i><i class="pk-seam"></i>' +
-      '<div class="pk-crest"><i class="pk-ring"></i><i class="pk-ticks"></i><i class="pk-dia"></i><i class="pk-star"></i></div>' +
-      '<div class="pk-logo"><b>WAIFU</b><span>TRADING CARD GAME</span></div>' +
-      '<div class="pk-plate"></div>' +
-      '<div class="pk-meta"><span>BOOSTER PACK</span><em></em></div>' +
-      '<i class="pk-crimp"></i>';
-    body.querySelector(".pk-meta em").textContent = count;
-    const plate = body.querySelector(".pk-plate");
-    if (ser) plate.textContent = ser;
-    else plate.remove();
-    return body;
+    body.innerHTML = `${shine()}<i class="pk-rim"></i><i class="pk-seam"></i>`;
+    body.style.clipPath = body.style.webkitClipPath = pkGeo.body;
+    body.querySelector(".pk-rim").style.clipPath = pkGeo.rim;
+    return { lid, inner, body };
   }
   // 撕开时包口的光（照ポケポケ的出货演出）：包口后面几道柔边的宽光束往上微微散开，底下一片淡淡的柔雾，几颗四角星闪、往上飘的小光点。
   //   整团光放在卡包后面、以包口为中心，每一层的渐层在自己盒子边上都淡到 0（没有硬边），光束的底在包口以下、被包身挡住，所以不会盖到包。
@@ -873,20 +937,19 @@
         anchor.style.setProperty("--tier", tier);
         anchor.style.setProperty("--i", i); // 0 = 最前面；越往后越高
         anchor.style.zIndex = 10 - i;
+        if (!i) anchor.classList.add("front"); // 只有最前面那包的反光会动
         const float = el("div", "pack-float"), tilt = el("div", "pack-tilt"), foil = el("div", "pack-foil");
-        const lid = el("div", "pack-top");
-        lid.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
+        const { lid, inner: wall, body } = packParts();
         const sparks = el("div", "pk-sparks");
         // 包里那张卡（卡背朝外）：藏在包身后面，顶端对齐撕口，撕开后往上抽出来
         const inside = el("div", "pk-card" + (c?.slab ? " is-slab" : "")); // 评级盒卡出包时就是评级盒（背面朝前），和翻过来的一致
         if (c) inside.append(c.slab ? CF.view.slab(c, { mini: true, back: true }) : CF.view.reverse({ mini: true, card: c }));
-        const body = packBody("1 CARD", c ? CF.forge.seriesOf(c) : "");
-        foil.append(inside, el("i", "pk-beam"), lid, body, sparks);
+        foil.append(wall, inside, el("i", "pk-beam"), body, lid, sparks);
         tilt.append(foil);
         float.append(tilt);
         anchor.append(float);
         grid.append(anchor);
-        return { anchor, sparks, tier, inside, body };
+        return { anchor, sparks, tier, inside, body, wall };
       });
       const pick = btn(st.ser || "全部收藏", "down", "sm ghost pull-ser", serSheet);
       pick.append(pick.firstChild); // 字在前、箭头在后
@@ -947,7 +1010,11 @@
             const g = grid.getBoundingClientRect();
             const ok = D.width > 0 && D.height > 0;
             const cx = ok ? D.left + D.width / 2 : g.left + g.width / 2, cy0 = ok ? D.top + D.height / 2 : g.top + g.height / 2;
-            packs.forEach((p) => p.body.animate([{ transform: "none", opacity: 1 }, { transform: "translate3d(0, 30%, 0)", opacity: 0 }], { duration: 360, easing: "ease-in", fill: "forwards" }));
+            const fall = [{ transform: "none", opacity: 1 }, { transform: "translate3d(0, 30%, 0)", opacity: 0 }];
+            packs.forEach((p) => {
+              p.body.animate(fall, { duration: 360, easing: "ease-in", fill: "forwards" });
+              p.wall.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-in", fill: "forwards" }); // 包口内壁跟着包身一起收掉
+            });
             const flies = packs.map((p, i) => {
               const r = p.inside.getBoundingClientRect();
               const sc = 1 - i * 0.008; // 叠摞时这包缩的比例：屏幕上的位移要换回包里的坐标
@@ -1385,11 +1452,8 @@
   };
   const isSealed = (c) => sealedNow().has(c.id) || (eco() && !thumbs()[c.id] && !openedNow().has(c.id));
   const packTile = (c) => {
-    const p = el("div", "pack-tile");
-    const ser = CF.forge.seriesOf(c);
-    p.append(el("i", "pk-holo"), el("i", "pk-star"), el("span", "pk-brand", "WAIFU"), el("span", "pk-tcg", "TRADING CARD GAME"));
-    if (ser) p.append(el("span", "pk-ser", ser));
-    return p;
+    pkWarm();
+    return el("div", "pack-tile"); // 整包按格子高放、居中，不裁（CSS 背景图 contain）
   };
   const miniOf = (c) => {
     if (isSealed(c)) return packTile(c);
@@ -3238,12 +3302,10 @@
       const float = el("div", "pack-float");
       const tilt = el("div", "pack-tilt");
       const foil = el("div", "pack-foil");
-      const top = el("div", "pack-top");
-      top.innerHTML = '<i class="pk-crimp"></i><i class="pk-notch"></i><b class="pk-open">OPEN&nbsp;HERE</b>';
-      const body = packBody("1 CARD", CF.forge.seriesOf(card));
+      const { lid: top, inner: wall, body } = packParts();
       const beam = el("i", "pk-beam");
       const sparks = el("div", "pk-sparks");
-      foil.append(beam, top, body, sparks);
+      foil.append(wall, beam, body, top, sparks);
       tilt.append(foil);
       float.append(tilt);
       anchor.append(float);
@@ -3329,7 +3391,8 @@
         const F = flip.getBoundingClientRect();
         const A = anchor.getBoundingClientRect();
         if (!F.width || !A.width) return (stage.classList.add("done"), finish(), setTimeout(() => stage.remove(), 700));
-        const open0 = body.getBoundingClientRect().top + 2;
+        const Fo = foil.getBoundingClientRect();
+        const open0 = Fo.top + Fo.width * PK_MOUTH + 2; // 撕口（上封口下沿）在屏幕上的高度
         const s0 = Math.min(1, (A.width * 0.8) / F.width);
         const left0 = A.left + A.width / 2 - (F.width * s0) / 2, top0 = open0 + 8;
         const drop = Math.max(F.bottom - open0 + 40, A.height * 0.6);
