@@ -249,20 +249,20 @@ await test("real-card rarity: built-in BD2 table, fx priority, travels with .wtc
   arts.clear();
   const R = CF.util.realRar;
   // 内置表：不用导入就有，系列名大小写、别名都认得
-  assert.equal(R.get("Brown Dust II").find((x) => x.c === "TDSP").fx, "SP");
+  assert.equal(R.get("Brown Dust II").find((x) => x.c === "TSP").fx, "SP");
   assert.deepEqual(plain(R.get("BD2")), plain(R.get("BROWN DUST II")));
   assert.equal(R.get("没有这个系列").length, 0);
-  const card = F.normalize({ name: "鋼の君主", rarity: "SP", cleanFace: true, realRar: " tdsp ", from: "BROWN DUST II", stats: [] }, { id: "bd2-1" });
-  assert.equal(card.realRar, "TDSP");
+  const card = F.normalize({ name: "鋼の君主", rarity: "SP", cleanFace: true, realRar: " tsp ", from: "BROWN DUST II", stats: [] }, { id: "bd2-1" });
+  assert.equal(card.realRar, "TSP");
   // 特效音效：实卡罕贵度 → 纯净卡 SEC → 本体稀有度
   assert.equal(F.fxRare(card), "SP");
   assert.equal(F.fxRare({ ...card, realRar: "C" }), "N");
-  assert.equal(F.fxRare({ ...card, realRar: "TSP" }), "SEC"); // 不在表里：照纯净卡
+  assert.equal(F.fxRare({ ...card, realRar: "XYZ" }), "SEC"); // 不在表里：照纯净卡
   assert.equal(F.fxRare({ ...card, realRar: undefined }), "SEC");
   assert.equal(F.fxRare({ ...card, cleanFace: false, realRar: undefined }), "SP");
   // 本机改过的表盖过内置；改回内置
-  R.set("BROWN DUST II", [{ c: "TDSP", fx: "SEC" }, { c: "TDSP", fx: "N" }, { c: "", fx: "SR" }]);
-  assert.deepEqual(plain(R.get("BROWN DUST II")), [{ c: "TDSP", fx: "SEC" }]);
+  R.set("BROWN DUST II", [{ c: "TSP", fx: "SEC" }, { c: "TSP", fx: "N" }, { c: "", fx: "SR" }]);
+  assert.deepEqual(plain(R.get("BROWN DUST II")), [{ c: "TSP", fx: "SEC" }]);
   assert.equal(F.fxRare(card), "SEC");
   assert.ok(R.reset("BROWN DUST II"));
   assert.equal(F.fxRare(card), "SP");
@@ -275,7 +275,7 @@ await test("real-card rarity: built-in BD2 table, fx priority, travels with .wtc
   store.clear();
   R.set("MY SET", [{ c: "N", fx: "R" }]);
   const got = await F.importZip(new Uint8Array(await zipBlob.arrayBuffer()));
-  assert.equal(got.find((c) => c.name === "鋼の君主").realRar, "TDSP");
+  assert.equal(got.find((c) => c.name === "鋼の君主").realRar, "TSP");
   assert.deepEqual(plain(R.get("MY SET")), [{ c: "N", fx: "R" }, { c: "UR", fx: "SEC" }]);
   assert.equal(R.get("BROWN DUST II").length, 16);
 });
@@ -283,7 +283,8 @@ await test("real-card rarity: built-in BD2 table, fx priority, travels with .wtc
 await test("real-card rarity: old cards get filled once from the card number", async () => {
   store.clear();
   const R = CF.util.realRar;
-  assert.equal(R.guess("BROWN DUST II", "BRD/W139-T11SP TSP"), "TDSP"); // 写错的代号不在表里：按卡号
+  assert.equal(R.guess("BROWN DUST II", "BRD/W139-T11SP TSP"), "TSP");
+  assert.equal(R.guess("BROWN DUST II", "BRD/W139-T11SP TDSP"), "TSP"); // 代号不在表里：按卡号
   assert.equal(R.guess("BD2", "BRD/W139-P02EX PR+"), "PR+");
   assert.equal(R.guess("BROWN DUST II", "BRD/W139-122S"), "PR");
   assert.equal(R.guess("BROWN DUST II", "BRD/W139-999 XX"), "");
@@ -295,12 +296,18 @@ await test("real-card rarity: old cards get filled once from the card number", a
     { v: 2, id: "d", name: "d", title: "XYZ-1 SR", from: "MY SET" },
   ];
   store.set("cf.cards", JSON.stringify(old));
-  assert.equal(F.get("a").realRar, "TDSP");
+  assert.equal(F.get("a").realRar, "TSP");
   const list = F.all();
-  assert.deepEqual(list.map((c) => c.realRar), ["TDSP", "SP", undefined, undefined]);
+  assert.deepEqual(list.map((c) => c.realRar), ["TSP", "SP", undefined, undefined]);
   // 只跑一次：之后清掉的不会被补回来
   store.set("cf.cards", JSON.stringify(list.map((c) => ({ ...c, realRar: undefined }))));
   assert.equal(F.all()[0].realRar, undefined);
+  // 改过名的代号：已经补成 TDSP 的卡、自己的表里的 TDSP 都换成 TSP，只换一次
+  store.delete("cf.rrFill2");
+  store.set("cf.cards", JSON.stringify([{ ...old[0], realRar: "TDSP" }, old[1]]));
+  store.set("cf.realRar", JSON.stringify({ "BROWN DUST II": [{ c: "TDSP", fx: "SEC" }, { c: "SP", fx: "SP" }] }));
+  assert.deepEqual(F.all().map((c) => c.realRar), ["TSP", "SP"]);
+  assert.deepEqual(plain(R.get("BROWN DUST II")), [{ c: "TSP", fx: "SEC" }, { c: "SP", fx: "SP" }]);
 });
 
 console.log(`\nAll ${passed} tests passed.`);

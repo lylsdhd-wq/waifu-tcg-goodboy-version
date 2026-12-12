@@ -5,7 +5,8 @@ CF.forge = (() => {
   const U = CF.util, C = CF.check;
   const KEY = "cf.cards";
   // 收藏：旧格式的卡（v1：traits、look、front）读出来时换成新格式，存回去一次
-  //   实卡罕贵度出来前的卡：第一次读收藏时按卡号补上（只补空的，补过记 cf.rrFill，不再扫）
+  //   实卡罕贵度出来前的卡：第一次读收藏时按卡号补上（只补空的，补过记 cf.rrFill，不再扫）；
+  //   改过名的代号（TDSP → TSP）也在这里换一次（cf.rrFill2）
   function all() {
     let list = U.store.get(KEY) || [], dirty = false;
     if (list.some((c) => !(c?.v >= 2))) {
@@ -23,6 +24,17 @@ CF.forge = (() => {
       });
       U.store.set("cf.rrFill", 1);
     }
+    if (!U.store.peek("cf.rrFill2")) {
+      U.realRar.renameOwn();
+      list = list.map((c) => {
+        const r = c?.realRar && U.realRar.renamed(seriesOf(c), c.realRar);
+        if (!r) return c;
+        dirty = true;
+        CF.rev = (CF.rev || 0) + 1;
+        return { ...c, realRar: r };
+      });
+      U.store.set("cf.rrFill2", 1);
+    }
     if (dirty) U.store.set(KEY, list);
     return list;
   }
@@ -35,7 +47,7 @@ CF.forge = (() => {
   };
   // 拿一张：从只读快取里找（不用每次把整份收藏解析一遍），找到了给一份拷贝（拿去改不会动到快取）
   const get = (id) => {
-    if (!U.store.peek("cf.rrFill")) all();
+    if (!U.store.peek("cf.rrFill2")) all();
     const c = (U.store.peek(KEY) || []).find((x) => x?.id === id);
     if (!c) return null;
     if (!(c.v >= 2)) return all().find((x) => x.id === id) || null;

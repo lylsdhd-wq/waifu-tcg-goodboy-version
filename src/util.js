@@ -121,16 +121,18 @@ CF.util = (() => {
   //   内置表跟着 app 走（不用导入就有）；自己改过的表存在 cf.realRar（{ 系列: [{ c, fx }] }），盖过内置表
   const BD2 = [
     ["AGR", "SEC"], ["SEC", "SEC"], ["SSP", "SSP"], ["SP", "SP"], ["RRR", "LR"], ["SR", "SR"], ["RR", "R"], ["R", "R"], ["U", "N"], ["C", "N"], ["CR", "R"],
-    ["TDSP", "SP"], ["TDP", "SSR"], ["TD", "N"],
+    ["TSP", "SP"], ["TDP", "SSR"], ["TD", "N"],
     ["PR+", "SEC"], ["PR", "SSR"],
   ].map(([c, fx]) => ({ c, fx }));
   const RR_BUILTIN = { "BROWN DUST II": BD2 };
-  // 卡号 → 代号（给没标的旧卡自动补用）：官方卡表逐张核对过的号，加上预组固定的 T 号规则（无后缀 TD、S＝TDP、SP＝TDSP）
+  // 卡号 → 代号（给没标的旧卡自动补用）：官方卡表逐张核对过的号，加上预组固定的 T 号规则（无后缀 TD、S＝TDP、SP＝TSP，照卡面印的）
   const RR_NUM = {
     "BROWN DUST II": (n) =>
       ({ "077": "RR", "077S": "SR", "077SP": "SP", "077EX": "SEC", P02S: "PR", P02EX: "PR+", "122S": "PR" })[n] ||
-      ((m) => (m ? { "": "TD", S: "TDP", SP: "TDSP" }[m[1]] : ""))(/^T\d+([A-Z]*)$/.exec(n)) || "",
+      ((m) => (m ? { "": "TD", S: "TDP", SP: "TSP" }[m[1]] : ""))(/^T\d+([A-Z]*)$/.exec(n)) || "",
   };
+  // 改过名的代号（旧名 → 新名）：读收藏时把卡和自己的表跟着换一次
+  const RR_RENAME = { "BROWN DUST II": { TDSP: "TSP" } };
   const RR_ALIAS = { "BROWN DUST 2": "BROWN DUST II", BROWNDUST2: "BROWN DUST II", BD2: "BROWN DUST II", "ブラウンダスト2": "BROWN DUST II" };
   const rrKey = (name) => ((k) => RR_ALIAS[k] || k)(str(name, 40).toUpperCase().replace(/\s+/g, " "));
   const rrCode = (v) => str(v, 12).toUpperCase().replace(/\s+/g, "");
@@ -170,6 +172,21 @@ CF.util = (() => {
       return was || null;
     },
     own: (name) => !!(store.peek("cf.realRar") || {})[rrKey(name)],
+    // 换掉改过名的代号：给一张卡（回新代号或 ""）；不给卡就把自己的表里的旧名换掉
+    renamed(name, code) {
+      const map = RR_RENAME[rrKey(name)];
+      return (map && map[code]) || "";
+    },
+    renameOwn() {
+      const all = store.get("cf.realRar") || {};
+      let hit = false;
+      for (const [k, map] of Object.entries(RR_RENAME)) {
+        if (!all[k]) continue;
+        all[k] = rrList(all[k].map((x) => (map[rrCode(x?.c)] ? { ...x, c: map[rrCode(x.c)] } : x)));
+        hit = true;
+      }
+      if (hit) store.set("cf.realRar", all);
+    },
     // 按卡名里的卡号猜代号：卡号后面写的代号在表里就用它，不在就查 RR_NUM；都没有回 ""
     guess(name, title) {
       const k = rrKey(name), t = realRar.get(k);
