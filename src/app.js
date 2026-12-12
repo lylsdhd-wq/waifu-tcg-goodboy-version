@@ -643,6 +643,12 @@
       return im.decode ? im.decode() : new Promise((ok, no) => ((im.onload = ok), (im.onerror = no)));
     })).then(() => (pkIsReady = true), () => ((pkReadyP = null), (pkKeep.length = 0), false)));
   const pkWarm = () => void pkReady();
+  // 收藏、卡册里的未拆封卡包小图用另一张缩好的小图（320 宽，assets/pack-bd2-tile.webp）。以前直接拿 900×1836 的大图当 CSS 背景，
+  //   导入一批卡后一下子冒出很多格，Safari 要等大图解码完才画，小图会空一小段（作者反馈）。小图 App 一开就抓好、解码好，
+  //   格子里用 <img decoding=sync>，画的时候直接用解码好的那份
+  const PK_TILE = "assets/pack-bd2-tile.webp";
+  const pkTileIm = Object.assign(new Image(), { decoding: "async", src: PK_TILE });
+  pkTileIm.decode?.().catch(() => {});
   // 卡包出现前等图：解码好了就直接出现；还没好就先藏着（.pk-wait），好了（或等太久）再淡入
   const pkGate = (stage) => {
     if (pkIsReady) return;
@@ -1470,8 +1476,9 @@
   };
   const isSealed = (c) => sealedNow().has(c.id) || (eco() && !thumbs()[c.id] && !openedNow().has(c.id));
   const packTile = (c) => {
-    pkWarm();
-    return el("div", "pack-tile"); // 整包按格子高放、居中，不裁（CSS 背景图 contain）
+    const p = el("div", "pack-tile"); // 整包按格子高放、居中，不裁（object-fit contain）
+    p.innerHTML = `<img class="pk-tile-im" src="${PK_TILE}" alt="" decoding="sync" draggable="false">`;
+    return p;
   };
   const miniOf = (c) => {
     if (isSealed(c)) return packTile(c);
