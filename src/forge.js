@@ -369,6 +369,7 @@ CF.forge = (() => {
       ...((x) => (x && x !== "top" ? { popMode: x } : {}))(["top", "all", "inner", "none"].includes("popMode" in c ? c.popMode : meta.popMode) ? ("popMode" in c ? c.popMode : meta.popMode) : ""),
       ...(("cleanFace" in c ? c.cleanFace : meta.cleanFace) ? { cleanFace: true } : {}),
       ...((x) => (x ? { price: x } : {}))("price" in c ? priceOk(c.price) : priceOk(meta.price)),
+      ...((x) => (x ? { realRar: x } : {}))(U.realRar.code("realRar" in c ? c.realRar : meta.realRar)), // 实卡罕贵度（系列表里的代号）
     };
     if (out.source?.opts) {
       const o = U.effOpts(out.source.opts);
@@ -526,6 +527,10 @@ CF.forge = (() => {
 
   // 系列：评级盒上写了系列就是它，没有就看照参考卡归进的系列 from，再没有是原作卡的作品名
   const seriesOf = (c) => String(c?.slab?.series || c?.from || (c?.source?.kind === "canon" ? c?.source?.work : "") || "").trim();
+  // 实卡罕贵度：这张卡的代号在它系列表里的那一项（不在表里就是 null）
+  const realOf = (c) => (c?.realRar ? U.realRar.get(seriesOf(c)).find((x) => x.c === c.realRar) || null : null);
+  // 特效音效用哪一档：标了实卡罕贵度的照表上的档；没标的纯净卡照 SEC；其他照本体稀有度（抽卡概率不走这里）
+  const fxRare = (c) => realOf(c)?.fx || (c?.cleanFace ? "SEC" : c?.rarity);
 
   async function make(input, { onStep, onText, signal, onCard, onThought, onRetry } = {}) {
     onStep?.("写卡");
@@ -893,7 +898,13 @@ CF.forge = (() => {
     }
     const backNames = !ids && U.store.get("cf.backNames"); // 整份备份：预设卡背改过的名字也带上
     const shelves = !ids && CF.shelves ? CF.shelves.dump() : []; // 整份备份：展示柜也带上
-    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets, ...(backNames && Object.keys(backNames).length ? { backNames } : {}), ...(shelves.length ? { shelves } : {}) };
+    // 卡用到的系列罕贵度表跟着走（内置表也带，旧版 app 收到照样有）
+    const realRar = {};
+    for (const c of cards) {
+      const k = U.realRar.key(seriesOf(c)), t = k && !realRar[k] && U.realRar.get(k);
+      if (t?.length) realRar[k] = t;
+    }
+    const manifest = { format: "card-forge-bundle", v: 1, t: Date.now(), cards, assets, ...(backNames && Object.keys(backNames).length ? { backNames } : {}), ...(shelves.length ? { shelves } : {}), ...(Object.keys(realRar).length ? { realRar } : {}) };
     entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(manifest)) });
     return new Blob(makeZip(entries), { type: "application/zip" });
   }
@@ -915,6 +926,7 @@ CF.forge = (() => {
       put(card);
       imported.push(card);
     }
+    if (mf.realRar && typeof mf.realRar === "object") for (const [k, t] of Object.entries(mf.realRar)) U.realRar.merge(k, t);
     if (mf.shelves && CF.shelves) CF.shelves.load(mf.shelves, idMap);
     if (mf.backNames && typeof mf.backNames === "object" && CF.backs) {
       const have = U.store.get("cf.backNames") || {};
@@ -956,5 +968,5 @@ CF.forge = (() => {
   }
 
   if (typeof setTimeout === "function") setTimeout(sweepTrash, 1500);
-  return { all, get, put, setBacks, remove, removeSoft, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
+  return { all, get, put, setBacks, remove, removeSoft, removeAll, replacePlayerName, anonymizePlayer, lift, pack, unpack, receive, copy, slabLabel, newCert, normalize, migrate, problems, stats, standard, cleanNotes, notes, world, seriesOf, realOf, fxRare, make, rewrite, polish, exportJSON, importJSON, cleanCard, exportZip, importZip };
 })();

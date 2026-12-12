@@ -1692,3 +1692,17 @@ body.sheet-open { overflow: hidden; }
 .pack-stage.ripping:not(.done) .pk-seam { opacity: 0.95; transform: scaleX(1); transition: transform 0.12s linear, opacity 0.2s var(--ease);
   background: linear-gradient(90deg, transparent, #e6fbff 10%, #fff 50%, #e6fbff 90%, transparent); box-shadow: 0 0 2.6cqw 0.6cqw rgba(140, 232, 255, 0.7), 0 0 0.8cqw rgba(255, 255, 255, 0.9); }
 @media (prefers-reduced-motion: reduce) { .pk-burst, .pk-burst > i, .pkb-ray::before { animation: none !important; } .pkb-star, .pkb-dot { display: none; } }
+
+/* 实卡罕贵度表：一行是 删 · 代号 · 特效音效档 · 拖动；系列页大标题下「罕贵度表」 */
+.ser-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.btn.ser-rr { min-height: 44px; padding: 0 14px; font-size: 14px; border-radius: 12px; }
+.rr-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 6px 6px 4px; background: var(--card); transition: background 0.16s; }
+.rr-row + .rr-row::before { content: ""; position: absolute; left: 52px; right: 0; top: 0; height: 1px; background: var(--line); }
+.rr-row.lift { background: var(--bg2); }
+.rr-row .btn.rr-x { width: 44px; height: 44px; min-height: 44px; color: var(--muted); }
+.rr-row .rr-c { flex: 1; min-width: 0; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.rr-row.bad .rr-c { border-color: var(--warn); }
+.rr-row .rr-fx { flex: none; width: 92px; padding-left: 10px; padding-right: 6px; }
+.rr-grip { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--faint); touch-action: none; cursor: grab; }
+.rr-grip:active { color: var(--text); }
+.rr-grip .ic { width: 20px; height: 20px; }

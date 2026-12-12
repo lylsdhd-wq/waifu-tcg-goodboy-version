@@ -244,4 +244,40 @@ await test("exportJSON & exportZip replace sharer player name with 玩家 withou
   delete CF.gemini;
 });
 
+await test("real-card rarity: built-in BD2 table, fx priority, travels with .wtcg.zip and merges", async () => {
+  store.clear();
+  arts.clear();
+  const R = CF.util.realRar;
+  // 内置表：不用导入就有，系列名大小写、别名都认得
+  assert.equal(R.get("Brown Dust II").find((x) => x.c === "TDSP").fx, "SP");
+  assert.deepEqual(plain(R.get("BD2")), plain(R.get("BROWN DUST II")));
+  assert.equal(R.get("没有这个系列").length, 0);
+  const card = F.normalize({ name: "鋼の君主", rarity: "SP", cleanFace: true, realRar: " tdsp ", from: "BROWN DUST II", stats: [] }, { id: "bd2-1" });
+  assert.equal(card.realRar, "TDSP");
+  // 特效音效：实卡罕贵度 → 纯净卡 SEC → 本体稀有度
+  assert.equal(F.fxRare(card), "SP");
+  assert.equal(F.fxRare({ ...card, realRar: "C" }), "N");
+  assert.equal(F.fxRare({ ...card, realRar: "TSP" }), "SEC"); // 不在表里：照纯净卡
+  assert.equal(F.fxRare({ ...card, realRar: undefined }), "SEC");
+  assert.equal(F.fxRare({ ...card, cleanFace: false, realRar: undefined }), "SP");
+  // 本机改过的表盖过内置；改回内置
+  R.set("BROWN DUST II", [{ c: "TDSP", fx: "SEC" }, { c: "TDSP", fx: "N" }, { c: "", fx: "SR" }]);
+  assert.deepEqual(plain(R.get("BROWN DUST II")), [{ c: "TDSP", fx: "SEC" }]);
+  assert.equal(F.fxRare(card), "SEC");
+  assert.ok(R.reset("BROWN DUST II"));
+  assert.equal(F.fxRare(card), "SP");
+  // 自己建的系列表跟着卡包走；收到的那边有表就只补缺的代号、顺序不动
+  R.set("MY SET", [{ c: "UR", fx: "SEC" }, { c: "N", fx: "N" }]);
+  const own = F.normalize({ name: "x", rarity: "R", realRar: "UR", from: "my set", stats: [] }, { id: "my-1" });
+  F.put(card);
+  F.put(own);
+  const zipBlob = await F.exportZip([card.id, own.id]);
+  store.clear();
+  R.set("MY SET", [{ c: "N", fx: "R" }]);
+  const got = await F.importZip(new Uint8Array(await zipBlob.arrayBuffer()));
+  assert.equal(got.find((c) => c.name === "鋼の君主").realRar, "TDSP");
+  assert.deepEqual(plain(R.get("MY SET")), [{ c: "N", fx: "R" }, { c: "UR", fx: "SEC" }]);
+  assert.equal(R.get("BROWN DUST II").length, 16);
+});
+
 console.log(`\nAll ${passed} tests passed.`);

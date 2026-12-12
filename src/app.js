@@ -784,7 +784,7 @@
     w.append(main);
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // 光效和音效用的稀有度：纯净卡不显示稀有度，光和声音都按 SEC 算（作者：纯净卡默认 SEC）；自己写的稀有度照 SR
-    const fxR = (c) => (c.cleanFace ? "SEC" : c.rarity);
+    const fxR = (c) => CF.forge.fxRare(c); // 实卡罕贵度 → 纯净卡 SEC → 本体稀有度
     const hitOf = (c) => CF.view.tierOf(fxR(c));
     const cardAt = (i) => CF.forge.get(st.hand[i]);
     // 小图先解码好（img.decode）：一摞划走那一刻大卡换成小图，换的时候不用再解码，不会顿一下
@@ -1406,7 +1406,7 @@
   };
   // 收藏的排法（作者要的）：cf.sort = new 最新 | old 最早 | rare 稀有度 | name 名字 | own 自己排；
   //   自己排照 cf.order（卡的 id；收成一叠的系列是 "s:" + 系列名），没排过的新卡排在最前面
-  const SORTS = [["new", "最新"], ["old", "最早"], ["rare", "稀有度"], ["name", "名字"], ["own", "自己排"]];
+  const SORTS = [["new", "最新"], ["old", "最早"], ["rare", "稀有度"], ["real", "实卡罕贵度"], ["name", "名字"], ["own", "自己排"]];
   const sortKey = (x) => (x.stack ? "s:" + x.stack.name : x.card.id);
   let arranging = false; // 正在挪位置（收藏、系列页）
   function sortItems(items) {
@@ -1425,10 +1425,21 @@
     const r = (x) => K(x).r ??= Math.max(...cs(x).map((c) => CF.view.tierOf(c.rarity)));
     const n = (x) => K(x).n ??= (x.stack ? x.stack.name : CF.view.fullName(x.card));
     const at = (x) => K(x).a ??= pos.get(sortKey(x)) ?? -1;
+    // 实卡罕贵度：在自己系列表里排第几（越前越高）；没标的排最后
+    const tables = new Map();
+    const rrAt = (c) => {
+      if (!c.realRar) return 999;
+      const k = CF.forge.seriesOf(c);
+      if (!tables.has(k)) tables.set(k, CF.util.realRar.get(k).map((x) => x.c));
+      const i = tables.get(k).indexOf(c.realRar);
+      return i < 0 ? 998 : i;
+    };
+    const rr = (x) => K(x).rr ??= Math.min(...cs(x).map(rrAt));
     const by = {
       new: (a, b) => t(b) - t(a),
       old: (a, b) => t(a) - t(b),
       rare: (a, b) => r(b) - r(a) || t(b) - t(a),
+      real: (a, b) => rr(a) - rr(b) || t(b) - t(a),
       name: (a, b) => n(a).localeCompare(n(b), "zh-Hans-CN"),
       own: (a, b) => (at(a) < 0 || at(b) < 0 ? at(a) - at(b) || t(b) - t(a) : at(a) - at(b)),
     }[m] || ((a, b) => t(b) - t(a));
@@ -1607,7 +1618,7 @@
       if (flt.tag === "spatial" && !c.spatial?.on) return false;
       if (flt.tag === "sealed" && !isSealed(c)) return false;
       if (!q) return true;
-      const hay = [CF.view.fullName(c), c.title, c.job, CF.forge.seriesOf(c), c.source?.work, c.slab?.label, c.slab?.series, c.rarity].filter(Boolean).join(" ").toLowerCase();
+      const hay = [CF.view.fullName(c), c.title, c.job, CF.forge.seriesOf(c), c.source?.work, c.slab?.label, c.slab?.series, c.rarity, c.realRar].filter(Boolean).join(" ").toLowerCase();
       return hay.includes(q);
     });
   };
@@ -2203,7 +2214,9 @@
     const hd = header(name, { right: [fBtn, shareBtn, vBtn, sortBtn()] });
     hd.classList.add("hd-fold");
     const big = el("div", "ser-hd");
-    big.append(el("h1", null, name), el("small", null, `${cards.length} 张`));
+    const meta = el("div", "ser-meta");
+    meta.append(el("small", null, `${cards.length} 张`), btn("罕贵度表", null, "ghost ser-rr", () => show(() => realRarPage(name))));
+    big.append(el("h1", null, name), meta);
     w.append(hd, big, fltWrap, body);
     const fold = () => hd.classList.toggle("show-t", big.getBoundingClientRect().bottom < hd.getBoundingClientRect().bottom);
     requestAnimationFrame(() => big.closest(".page")?.addEventListener("scroll", fold, { passive: true }));
@@ -2227,6 +2240,102 @@
       else body.append(miniGrid(ordered));
     };
     paintList();
+    return w;
+  }
+
+  // ── 实卡罕贵度表：一个系列一张，从高到低；右边是这个代号的特效音效档。改一格就存，删掉有 6 秒撤销，按住右边拖着排 ──
+  function realRarPage(name) {
+    const R = CF.util.realRar;
+    const w = el("div");
+    w.append(header(`${name} · 罕贵度表`));
+    const sub = el("div", "set-sub");
+    const sec = el("div", "set-sec");
+    const box = el("div", "set-group rr-list");
+    sec.append(el("h3", "set-h", "代号 · 特效音效"), box);
+    let rows = R.get(name); // 刚加、还没打字的那一行 c 是空的，存的时候不算
+    const save = () => (R.set(name, rows), bump());
+    const dupOf = (x) => !!x.c && rows.some((y) => y !== x && y.c === x.c);
+    const markDup = () => box.querySelectorAll(".rr-row").forEach((r) => r.classList.toggle("bad", dupOf(r._x)));
+    const rowOf = (x) => {
+      const r = el("div", "rr-row");
+      r._x = x;
+      const del = btn(null, "x", "icon rr-x", () => {
+        const at = rows.indexOf(x);
+        rows.splice(at, 1);
+        save();
+        paint();
+        if (!x.c) return;
+        toast(`删掉了 ${x.c}`, { ms: 6000, act: { label: "撤销", on: () => {
+          const now = R.get(name);
+          if (!now.some((y) => y.c === x.c)) now.splice(Math.min(at, now.length), 0, { c: x.c, fx: x.fx });
+          R.set(name, now);
+          bump();
+          if (w.isConnected) (rows = R.get(name)), paint();
+          toast("放回去了");
+        } } });
+      });
+      del.setAttribute("aria-label", "删掉");
+      const code = Object.assign(input(x.c, "代号"), { className: "rr-c", maxLength: 12, autocapitalize: "characters", autocomplete: "off", spellcheck: false });
+      code.oninput = () => ((x.c = R.code(code.value)), markDup(), save());
+      code.addEventListener("change", () => (code.value = x.c));
+      const fx = el("select", "rr-fx");
+      for (const k of [...CF.util.RARITY].reverse()) fx.append(Object.assign(el("option", null, k), { value: k, selected: k === x.fx }));
+      fx.onchange = () => ((x.fx = fx.value), save());
+      fx.setAttribute("aria-label", "特效音效");
+      const grip = el("span", "rr-grip");
+      grip.append(icon("grip"));
+      grip.setAttribute("aria-label", "按住拖动排顺序");
+      grip.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        grip.setPointerCapture?.(e.pointerId);
+        r.classList.add("lift");
+        const move = (ev) => {
+          const at = [...box.children].indexOf(r), prev = box.children[at - 1], next = box.children[at + 1];
+          if (prev && ev.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) box.insertBefore(r, prev);
+          else if (next && ev.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) box.insertBefore(next, r);
+        };
+        const up = () => {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", up);
+          grip.removeEventListener("pointercancel", up);
+          r.classList.remove("lift");
+          const next = [...box.children].map((n) => n._x);
+          if (next.some((y, i) => y !== rows[i])) (rows = next), save();
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", up);
+        grip.addEventListener("pointercancel", up);
+      });
+      r.append(del, code, fx, grip);
+      return r;
+    };
+    const resetBtn = btn("改回内置", "undo", "ghost wide", () => {
+      const was = R.reset(name);
+      bump();
+      rows = R.get(name);
+      paint();
+      toast("改回内置了", { ms: 6000, act: { label: "撤销", on: () => {
+        if (was) R.set(name, was);
+        bump();
+        if (w.isConnected) (rows = R.get(name)), paint();
+        toast("改回去了");
+      } } });
+    });
+    const paint = () => {
+      box.replaceChildren(...rows.map(rowOf));
+      box.hidden = !rows.length;
+      markDup();
+      resetBtn.hidden = !(R.builtin(name) && R.own(name));
+    };
+    const add = btn("加一种", "plus", "ghost wide", () => {
+      rows.push({ c: "", fx: "SR" });
+      paint();
+      box.lastChild?.querySelector("input")?.focus();
+    });
+    paint();
+    sec.append(add, resetBtn);
+    sub.append(sec);
+    w.append(sub);
     return w;
   }
 
@@ -2855,7 +2964,7 @@
       const autoTop = () => `${new Date(card.created || Date.now()).getFullYear()} WAIFU TCG${sl.series ? " " + sl.series : ""}`.toUpperCase();
       const psaRows = [
         ["top", "系列行", autoTop],
-        ["craft", "工艺行", () => String(card.rarity || "").toUpperCase() || "如 SSR FULL ART"],
+        ["craft", "工艺行", () => String(card.realRar || card.rarity || "").toUpperCase() || "如 SSR FULL ART"],
       ].map(([k, label, ph]) => {
         const row = el("div", "cell");
         const inp = Object.assign(input(sl[k] || "", ph()), { className: "v", maxLength: 48, autocapitalize: "characters" });
@@ -2979,7 +3088,7 @@
     const held = CF.view.holder(frontEl, rearEl, { depth: card.slab ? 6.3 / 80.3 : 0.6 / 63.5, radius: card.slab ? 3.5 / 80.3 : 0.051, start: fresh || sealed ? 180 : 0, spatial: spOn, spatialMode: spMode });
     inner.append(held.el);
     flip.append(inner);
-    if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(card.cleanFace ? "SEC" : card.rarity), held.spin(-180)); }, 520);
+    if (fresh && !sealed) setTimeout(() => { if (w.isConnected) (CF.sfx?.reveal(CF.forge.fxRare(card)), held.spin(-180)); }, 520);
     if (sealed) {
       // ── 撕卡包开包仪式 ──
       //   卡包：深紫黑压纹铝箔 + 上下锯齿热封 + 斜向镭射带 + 鎏金徽记，平时轻轻浮着、跟着手指微微倾斜、扫光掠过。
@@ -2987,7 +3096,7 @@
       //   出卡：SSR 起卡包先抖一下蓄力；卡从撕口里被抽出来（卡往上、包往下，撕口以下的部分一直藏在包里），
       //   边抽边放大落到卡页的位置，包随即落下淡出；卡翻到正面时按稀有度放光（光晕、冲击环、光芒、粒子，SP 起白闪）。
       //   全程只动 transform / opacity（抽卡那段每帧同时算位置和撕口裁切，保证卡永远不会穿到包前面）。
-      const fxRare = card.cleanFace ? "SEC" : card.rarity; // 纯净卡不显示稀有度，光和声音按 SEC
+      const fxRare = CF.forge.fxRare(card); // 光和声音：实卡罕贵度 → 纯净卡 SEC → 本体稀有度
       const tier = CF.view.tierOf(fxRare);
       const rc = CF.view.rclass(fxRare);
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -3075,7 +3184,7 @@
         flip.classList.remove("is-sealed");
         flip.style.transform = flip.style.transformOrigin = flip.style.clipPath = flip.style.webkitClipPath = "";
         if (!w.isConnected) return;
-        CF.sfx?.reveal(card.cleanFace ? "SEC" : card.rarity); // 纯净自绘卡不显示稀有度，翻面音效按 SEC 配
+        CF.sfx?.reveal(fxRare); // 实卡罕贵度 → 纯净卡 SEC → 本体稀有度
         held.spin(-180);
         setTimeout(unveil, 140);
         // 小图等整段演出放完再画（canvas 画图很吃主线程，放在翻面时画会掉帧）
@@ -3820,6 +3929,17 @@
         return box;
       })()),
       row(field("稀有度", raritySelect(card, "rarity", { own: true })), field("职阶", bind(card, "job", input(card.job)))),
+      // 实卡罕贵度：这个系列有罕贵度表（或这张已经标了）才有这一格；只管显示和特效音效
+      ...((t) => (t.length || card.realRar ? [field("实卡罕贵度", (() => {
+        const box = el("div", "rsel");
+        const sel = el("select");
+        const opts = [["", "—"], ...t.map((x) => [x.c, x.c])];
+        if (card.realRar && !t.some((x) => x.c === card.realRar)) opts.push([card.realRar, card.realRar + " · 表外"]);
+        for (const [v, n] of opts) sel.append(Object.assign(el("option", null, n), { value: v, selected: v === (card.realRar || "") }));
+        sel.onchange = () => (sel.value ? (card.realRar = sel.value) : delete card.realRar);
+        box.append(sel);
+        return box;
+      })())] : []))(CF.util.realRar.get(CF.forge.seriesOf(card))),
       // 作品（卡面右上角那颗）：原作卡可以自己改（作者：我改不了作品标签）
       ...(card.source?.kind === "canon" ? [field("作品", (() => {
         const i = input(card.source.work || "");

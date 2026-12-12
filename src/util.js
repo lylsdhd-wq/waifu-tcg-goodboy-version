@@ -117,7 +117,64 @@ CF.util = (() => {
       return n;
     },
   };
-  return { store, el, uid, clone, str, series, THEMES, RARITY, STATS, SECTIONS, HOT, PICK_PARTS, SEX_PARTS, isSexPart, KINKS, ROLES, FEELS, OPTS, RENAME, CUPS, FIG_RANGE, figOk, shape, opts, effOpts };
+  // 实卡罕贵度：每个系列一张表（从高到低的代号，每个代号对一档本体特效音效 fx），只管显示和特效音效，不管抽卡概率。
+  //   内置表跟着 app 走（不用导入就有）；自己改过的表存在 cf.realRar（{ 系列: [{ c, fx }] }），盖过内置表
+  const BD2 = [
+    ["AGR", "SEC"], ["SEC", "SEC"], ["SSP", "SSP"], ["SP", "SP"], ["RRR", "LR"], ["SR", "SR"], ["RR", "R"], ["R", "R"], ["U", "N"], ["C", "N"], ["CR", "R"],
+    ["TDSP", "SP"], ["TDP", "SSR"], ["TD", "N"],
+    ["PR+", "SEC"], ["PR", "SSR"],
+  ].map(([c, fx]) => ({ c, fx }));
+  const RR_BUILTIN = { "BROWN DUST II": BD2 };
+  const RR_ALIAS = { "BROWN DUST 2": "BROWN DUST II", BROWNDUST2: "BROWN DUST II", BD2: "BROWN DUST II", "ブラウンダスト2": "BROWN DUST II" };
+  const rrKey = (name) => ((k) => RR_ALIAS[k] || k)(str(name, 40).toUpperCase().replace(/\s+/g, " "));
+  const rrCode = (v) => str(v, 12).toUpperCase().replace(/\s+/g, "");
+  const rrList = (list) => {
+    const out = [], seen = new Set();
+    for (const x of Array.isArray(list) ? list : []) {
+      const c = rrCode(x?.c);
+      if (!c || seen.has(c)) continue;
+      seen.add(c);
+      out.push({ c, fx: RARITY.includes(x?.fx) ? x.fx : "SR" });
+    }
+    return out.slice(0, 40);
+  };
+  const realRar = {
+    key: rrKey,
+    code: rrCode,
+    builtin: (name) => !!RR_BUILTIN[rrKey(name)],
+    // 这个系列的表（新的一份，可以改）；没有就是空的
+    get(name) {
+      const k = rrKey(name);
+      if (!k) return [];
+      const own = (store.peek("cf.realRar") || {})[k];
+      return clone(own ? rrList(own) : RR_BUILTIN[k] || []);
+    },
+    set(name, list) {
+      const k = rrKey(name);
+      if (!k) return;
+      const all = store.get("cf.realRar") || {};
+      all[k] = rrList(list);
+      store.set("cf.realRar", all);
+    },
+    // 改回内置表（自己那份拿掉）；回传拿掉的那份，撤销用
+    reset(name) {
+      const k = rrKey(name), all = store.get("cf.realRar") || {}, was = all[k];
+      delete all[k];
+      store.set("cf.realRar", all);
+      return was || null;
+    },
+    own: (name) => !!(store.peek("cf.realRar") || {})[rrKey(name)],
+    // 卡包带来的表：本机有的照本机的顺序，只把没有的代号接在后面
+    merge(name, list) {
+      const k = rrKey(name), add = rrList(list);
+      if (!k || !add.length) return;
+      const have = realRar.get(k);
+      const more = add.filter((x) => !have.some((h) => h.c === x.c));
+      if (!more.length && have.length) return;
+      realRar.set(k, [...have, ...more]);
+    },
+  };
+  return { store, el, uid, clone, str, series, realRar, THEMES, RARITY, STATS, SECTIONS, HOT, PICK_PARTS, SEX_PARTS, isSexPart, KINKS, ROLES, FEELS, OPTS, RENAME, CUPS, FIG_RANGE, figOk, shape, opts, effOpts };
 })();
 
 // 立绘：图片太大放不进 localStorage，存在 IndexedDB（卡的 id → Blob）
@@ -435,6 +492,7 @@ CF.shelves = (() => {
 
 CF.icon = (() => {
   const P = {
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
     move: '<path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>',
     award: '<path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',

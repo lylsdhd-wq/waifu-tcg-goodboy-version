@@ -1149,7 +1149,7 @@ void main(){
       sl.cgc1 || card.name || sl.label || "",
       sl.cgc2 || `WAIFU TCG (${year})`,
       sl.cgc3 || [sl.series, serial(card.id || card.name)].filter(Boolean).join(" - "),
-      sl.cgc4 || [card.rarity || "", card.border === "fractured" ? "Fractured Foil" : ""].filter(Boolean).join(" - "),
+      sl.cgc4 || [card.realRar || card.rarity || "", card.border === "fractured" ? "Fractured Foil" : ""].filter(Boolean).join(" - "),
     ];
   }
 
@@ -1181,7 +1181,7 @@ void main(){
       nEl.textContent = nEl.dataset.raw = (sl.label || "").toUpperCase();
       label.querySelector(".sl-no").textContent = `#${serial(card.id || card.name)}`;
       const v = label.querySelector(".sl-var");
-      const rar = String(card.rarity || "").toUpperCase();
+      const rar = String(card.realRar || card.rarity || "").toUpperCase(); // 标了实卡罕贵度的先写它
       v.textContent = sl.craft ? sl.craft.toUpperCase() : rar;
       if (!sl.craft) {
         const signed = card._sign ? Promise.resolve(true) : card.id ? Promise.resolve(CF.art?.url?.(SIGN(card.id))).then(Boolean, () => false) : Promise.resolve(false);
