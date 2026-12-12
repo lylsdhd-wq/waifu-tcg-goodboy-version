@@ -1650,16 +1650,20 @@
   // 重画这一页，捲到的位置不变、卡不重新浮
   // 进出多选、删卡、撤销：同一页重画，小图节点原样搬到新的格子里（不重建、不重新解图，一帧都不闪）
   let reuseMinis = null, reuseK = "";
-  const redraw = () => {
-    const y = cur?.scrollTop || 0;
+  // keptMinis(root, fn)：root 里的小图按卡 id 收起来，fn 里新建的格子（网格、卡册都算）照用
+  function keptMinis(root, fn) {
     reuseMinis = new Map();
-    for (const cell of cur?.querySelectorAll(".grid .mini, .binder-grid .mini") || []) {
+    for (const cell of root?.querySelectorAll(".grid .mini, .binder-grid .mini") || []) {
       const id = cell.dataset.cid || cell.dataset.id, n = cell.firstElementChild;
       if (id && n && !reuseMinis.has(id)) reuseMinis.set(id, n);
     }
-    reuseK = cur?.querySelector(".grid")?.style.getPropertyValue("--k") || "";
+    reuseK = root?.querySelector(".grid")?.style.getPropertyValue("--k") || "";
     calm = true;
-    try { render(0); } finally { calm = false; reuseMinis = null; reuseK = ""; }
+    try { fn(); } finally { calm = false; reuseMinis = null; reuseK = ""; }
+  }
+  const redraw = () => {
+    const y = cur?.scrollTop || 0;
+    keptMinis(cur, () => render(0));
     if (cur) cur.scrollTop = y;
   };
   function startPick() {
@@ -1790,7 +1794,9 @@
         const slot = el("div", "binder-slot filled tap");
         const cell = el("div", "mini");
         cell.dataset.id = c.id;
-        cell.append(miniOf(c));
+        const kept = reuseMinis?.get(c.id);
+        if (kept) reuseMinis.delete(c.id);
+        cell.append(kept || miniOf(c));
         slot.append(cell);
         slot.onclick = () => { if (!swiped) show(() => cardPage(c.id, { sealed: isSealed(c) }), { from: slot }); };
         grid.append(slot);
@@ -1955,7 +1961,16 @@
     wallBtn.setAttribute("aria-label", "截成长图");
     const more = btn(null, "more", "icon", () => shelfMenu(id));
     more.setAttribute("aria-label", "挑卡、改名、删除");
-    const right = arranging ? [sortBtn()] : [...(cards.length ? [wallBtn] : []), more];
+    // 九宫格卡册：跟收藏、系列页同一个开关（cf.viewMode），照柜子自己的顺序
+    const vBtn = btn(null, isBinder() ? "grid" : "book", "icon", () => {
+      const next = isBinder() ? "grid" : "binder";
+      store.set("cf.viewMode", next);
+      CF.rev = (CF.rev || 0) + 1; // 后面留着的收藏、系列页也换过来
+      vBtn.replaceChildren(icon(next === "binder" ? "grid" : "book"));
+      keptMinis(body, paintList);
+    });
+    vBtn.setAttribute("aria-label", "切换网格与九宫格卡册");
+    const right = arranging ? [sortBtn()] : [...(cards.length ? [wallBtn, vBtn] : []), more];
     w.append(header("展示柜", { right }));
     // 柜子的名牌：大名字、张数，下面一排小胶囊写各稀有度几张（高的在前）
     const top = el("div", "sh-top");
@@ -1979,7 +1994,10 @@
       w.append(e, btn("挑卡", "plus", "primary wide", () => pickCards(id)));
       return w;
     }
-    w.append(miniGrid(cards.map((card) => ({ card })), { onOrder: (keys) => CF.shelves.order(id, keys) }));
+    const body = el("div");
+    const paintList = () => body.replaceChildren(isBinder() ? binderView(cards, { key: "sh:" + id }) : miniGrid(cards.map((card) => ({ card })), { onOrder: (keys) => CF.shelves.order(id, keys) }));
+    paintList();
+    w.append(body);
     return w;
   }
   function shelfMenu(id) {
